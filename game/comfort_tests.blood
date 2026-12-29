@@ -1,0 +1,72 @@
+/// Essais du confort de construction : pipette, réglages copiés, annulation.
+namespace filon
+
+/// Vise le bâtiment de la case, comme le ferait le joueur.
+fn face(mut w: World, x: i32, y: i32) {
+    w.hx = x
+    w.hy = y
+    w.hover = at(w, x, y)
+    aim(mut w)
+}
+fn bld_at(w: World, x: i32, y: i32) -> Bld { w.blds[(at(w, x, y) - 1).to_u64()] }
+
+test "la pipette reprend l'orientation et la recette, et les machines posées les suivent" {
+    let w = blank_world()
+    w.level = 4
+    put_bld(mut w, SMELTER, 20, 20, 3)
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    face(mut w, 20, 20)
+    assert sample(mut w)
+    assert w.tool == SMELTER && w.dir == 3
+    assert click_at(mut w, 30, 20) == PLACED && click_at(mut w, 40, 20) == PLACED
+    assert bld_at(w, 30, 20).recipe == 3 && bld_at(w, 30, 20).dir == 3 && bld_at(w, 40, 20).recipe == 3
+}
+
+test "la recette reprise est oubliée en changeant d'outil" {
+    let w = blank_world()
+    w.level = 4
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    face(mut w, 20, 20)
+    assert sample(mut w)
+    take(mut w, BELT)
+    take(mut w, SMELTER)
+    assert click_at(mut w, 30, 20) == PLACED
+    assert bld_at(w, 30, 20).recipe == 0
+}
+
+test "la pipette ignore la base, le vide et le sol ; une foreuse garde le minerai de son gisement" {
+    let w = blank_world()
+    face(mut w, 48, 48)
+    assert !sample(mut w) && w.tool == 0
+    face(mut w, 10, 10)
+    assert !sample(mut w)
+    put_bld(mut w, MINER, 33, 46, 2)
+    face(mut w, 33, 46)
+    assert sample(mut w) && w.tool == MINER && w.dir == 2
+    assert click_at(mut w, 47, 67) == PLACED
+    assert bld_at(w, 47, 67).recipe == COAL
+}
+
+test "la pipette sur un croisement ou un élévateur donne le convoyeur" {
+    let w = blank_world()
+    put_bld(mut w, CROSS, 20, 20, 1)
+    face(mut w, 20, 20)
+    assert sample(mut w) && w.tool == BELT && w.dir == 1
+    let _ = put_at(mut w, LIFT, 24, 20, 2, 0, 1)
+    face(mut w, 24, 20)
+    assert sample(mut w) && w.tool == BELT && w.dir == 2
+}
+
+test "rien de la mémoire du joueur n'est sauvegardé, et une partie rechargée l'oublie" {
+    let w = blank_world()
+    assert kept().to_u64() <= std.mem.size_of<World>() - std.mem.size_of<Memo>() - LAND_POINTS * 4
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    face(mut w, 20, 20)
+    assert sample(mut w)
+    g_shape(mut w)
+    assert w.memo.held.kind == 0
+    assert sample(mut w)
+    reset(mut w, 5)
+    assert w.memo.held.kind == 0
+}

@@ -1,0 +1,34 @@
+/// Réglages repris d'un bâtiment à un autre, et ce que le joueur garde en mémoire sans le sauvegarder.
+namespace filon
+
+/// Vit dans `World` après `path` : `wipe` le vide à chaque partie nouvelle ou rechargée.
+@repr(C) @derive(Copy)
+pub struct Memo {
+    /// Bâtiment repris à la pipette, tant que l'outil reste en main (`kind` 0 : aucun).
+    held: Bld,
+}
+pub const NO_MEMO: Memo = Memo { held: NO_BLD }
+
+pub fn wipe(mut w: World) { w.memo.held = NO_BLD }
+
+/// Donne au bâtiment `id` les réglages de `from` ; faux s'ils ne sont pas du même type.
+/// Un nouveau réglage de `Bld` se reprend ici.
+pub fn tune(mut w: World, id: u32, from: Bld) -> bool {
+    if id == 0 || w.blds[(id - 1).to_u64()].kind != from.kind { return false }
+    set_recipe(mut w, id, from.recipe)
+}
+
+/// Pipette : reprend en main le bâtiment visé, son orientation et ses réglages.
+pub fn sample(mut w: World) -> bool {
+    if w.hover == 0 || w.riding != 0 { return false }
+    let b = w.blds[(w.hover - 1).to_u64()]
+    let tool = if b.kind == CROSS || b.kind == LIFT { BELT } else { b.kind }
+    if tool == HUB { return false }
+    // L'outil déjà en main garde son étage et son tracé.
+    if w.tool != tool { take(mut w, tool) }
+    if w.tool != tool { return false }
+    if w.laying == 0 { w.dir = b.dir }
+    w.memo.held = b
+    aim(mut w)
+    true
+}

@@ -62,6 +62,7 @@ pub fn take(mut w: World, tool: u32) {
     w.tool = if tool == REMOVE || (tool >= MINER && tool <= GENERATOR || is_car(tool)) && tier_of(tool) <= w.level { tool } else { 0 }
     w.laying = 0
     w.height = 0
+    w.memo.held = NO_BLD
     aim(mut w)
 }
 
@@ -323,8 +324,11 @@ pub fn click(mut w: World) -> u32 {
         } else {
             return BLOCKED
         }
+        let new = at_level(w, s.x, s.y, s.z)
+        let held = w.memo.held
+        let _ = tune(mut w, new, held)
         // Une longue ligne se matérialise de proche en proche.
-        w.age[(at_level(w, s.x, s.y, s.z) - 1).to_u64()] = -0.05 * i.to_f32()
+        w.age[(new - 1).to_u64()] = -0.05 * i.to_f32()
     }
     if w.tool == BELT {
         // Arrivé dans le vide, on enchaîne ; arrivé dans un bâtiment, le tracé est fini.

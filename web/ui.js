@@ -17,7 +17,7 @@ function labelKeys() {
   const move = ["KeyW", "KeyA", "KeyS", "KeyD"].map(kb).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Clic molette", "pipette"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -477,10 +477,13 @@ function interact() {
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
 }
-/** Pipette : reprend en main le bâtiment visé. */
+/** Pipette : reprend en main le bâtiment visé, avec son orientation et sa recette. */
 function sample() {
-  const k = { [CROSS]: BELT, [LIFT]: BELT }[f[38]] ?? f[38];
-  if (k && k !== HUB && f[36] !== k) choose(k);
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  const kind = f[38], recipe = f[39];
+  if (!game.sample()) return;
+  sound.act(R.STARTED);
+  if (recipe && kind !== MINER) toast(`${KIND[kind]} : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
 }
 function ship() {
   if (!game.ship()) return;

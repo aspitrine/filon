@@ -12,7 +12,7 @@ fn blank_world() -> World {
         trees: [Tree { x: 0.0, z: 0.0, scale: 0.0, yaw: 0.0, kind: 0 }; 5400],
         path: [Step { x: 0, y: 0, dir: 0, from: 0, kind: 0, z: 0, z2: 0 }; 120], dist: [0; 36864], queue: [0; 36864],
         body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
-        cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041],
+        cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041], memo: NO_MEMO,
     }
     reset(mut w, 5)
     w

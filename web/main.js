@@ -59,6 +59,7 @@ async function loadGame() {
     tool: (t) => w.g_tool(world, t),
     click: () => w.g_click(world) >>> 0,
     height: (z) => w.g_height(world, z),
+    sample: () => w.g_sample(world) === 1,
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     ship: () => w.g_ship(world) === 1,
