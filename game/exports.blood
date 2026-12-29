@@ -134,11 +134,12 @@ pub fn g_kept() -> u32 { kept() }
 pub fn g_warp(mut w: World, x: f32, z: f32) {
     w.px = x
     w.pz = z
-    w.py = ground(w, x, z)
+    w.py = if w.cave == 0 { ground(w, x, z) } else { cave_floor(w.cave, x) }
 }
-/// Monter dans un véhicule ou en descendre ; le ranger.
+/// Franchir le seuil à pied.
 @export("g_cross")
 pub fn g_cross(mut w: World) -> u32 { if cross_threshold(mut w) { 1 } else { 0 } }
+/// Monter dans un véhicule ou en descendre ; le ranger.
 @export("g_board")
 pub fn g_board(mut w: World) -> u32 { if board(mut w) { 1 } else { 0 } }
 @export("g_pack")

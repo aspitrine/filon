@@ -1,11 +1,22 @@
 /// Les salles ont leur propre repère. Le seuil est à l'ouest, la galerie part vers l'est.
 namespace filon
 
-const CAVES: u32 = 1
+const ICE_CAVE: u32 = 1
+const SALT_CAVE: u32 = 2
+const ROOT_CAVE: u32 = 3
+const POOL_CAVE: u32 = 4
+const CAVES: u32 = 4
 const CRYSTALS: u32 = 3
 const EXIT_X: f32 = -12.0
 
-fn cave_mouth(id: u32) -> (f32, f32) { (36.0, -62.0) }
+fn cave_mouth(id: u32) -> (f32, f32) {
+    match id {
+        SALT_CAVE => (138.0, 14.0),
+        ROOT_CAVE => (-108.0, 16.0),
+        POOL_CAVE => (60.0, 192.0),
+        _ => (36.0, -62.0),
+    }
+}
 
 fn at_mouth(x: f32, z: f32) -> bool {
     for id in 1..CAVES + 1 {
@@ -23,7 +34,26 @@ fn reserved(x: i32, z: i32) -> bool {
     false
 }
 
-fn cave_floor(id: u32, x: f32) -> f32 { 0.0 }
+fn cave_floor(id: u32, x: f32) -> f32 {
+    if id == POOL_CAVE { -clampf((x + 8.0) * 0.75, 0.0, 6.0) } else { 0.0 }
+}
+
+fn cave_blocked(w: World, x: f32, z: f32, y: f32) -> bool {
+    if x.abs() > 11.4 || z.abs() > 6.2 || y + TALL > 5.0 { return true }
+    if w.cave == ICE_CAVE && z.abs() > 4.7 && y + TALL > 3.25 { return true }
+    if x < -10.7 && z.abs() < 3.5 { return true }
+    y < cave_support(w, x, z) - STEP
+}
+
+/// La foreuse et la géode portent le joueur qui atterrit dessus ou plonge à leur verticale.
+fn cave_support(w: World, x: f32, z: f32) -> f32 {
+    for kind in GEODE..BORER + 1 {
+        if kind == GEODE && w.cave_found & cache_bit(w.cave, kind) != 0 { continue }
+        let p = cache_at(w.cave, kind)
+        if far_from(x, z, p.x, p.z) < (if kind == GEODE { 1.25 } else { 1.65 }) { return p.y + 2.2 }
+    }
+    cave_floor(w.cave, x)
+}
 
 fn crystal(id: u32, i: u32) -> math.Vec3 {
     let (x, z): (f32, f32) = match i {
@@ -31,7 +61,7 @@ fn crystal(id: u32, i: u32) -> math.Vec3 {
         1 => (3.0, 5.0),
         _ => (9.0, -4.5),
     }
-    v(x, cave_floor(id, x) + 0.9, z)
+    v(x, cave_floor(id, x) + 0.9, if id == SALT_CAVE || id == POOL_CAVE { -z } else { z })
 }
 
 fn crystal_bit(id: u32, i: u32) -> u32 { 1 << ((id - 1) * CRYSTALS + i) }
@@ -98,7 +128,8 @@ fn cache_bit(id: u32, kind: u32) -> u32 { 1 << (8 + 2 * (id - 1) + kind) }
 
 fn cache_at(id: u32, kind: u32) -> math.Vec3 {
     let x: f32 = if kind == GEODE { 1.0 } else { 8.0 }
-    v(x, cave_floor(id, x), if kind == GEODE { -5.0 } else { 1.5 })
+    let z: f32 = if kind == GEODE { -5.0 } else { 1.5 }
+    v(x, cave_floor(id, x), if id == SALT_CAVE || id == POOL_CAVE { -z } else { z })
 }
 
 fn near_cache(w: World) -> u32 {
@@ -112,7 +143,8 @@ fn near_cache(w: World) -> u32 {
 }
 
 fn cache_lot(id: u32, kind: u32) -> Lot {
-    if kind == BORER { lot(CIRCUIT, 12) } else { lot(BAUXITE, 60) }
+    if kind == BORER { return lot(CIRCUIT, 12) }
+    lot(match id { SALT_CAVE => QUARTZ, ROOT_CAVE => RESIN, POOL_CAVE => OIL, _ => BAUXITE }, 60)
 }
 
 fn take_cache(mut w: World, kind: u32) -> u32 {

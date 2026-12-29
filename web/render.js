@@ -631,7 +631,7 @@ function makeRenderer(canvas, game) {
     const ex = f[16], ey = f[17], ez = f[18];
     for (let id = 0; id < MODELS; id++) {
       const m = models[id], total = f[FIRST_COUNT + id], from = HEADER + m.base * STRIDE;
-      const shady = id !== PUFF && id !== GRASS && id !== BEACON, sorted = m.cards > 0;
+      const shady = !f[EXTRA + 43] && id !== PUFF && id !== GRASS && id !== BEACON, sorted = m.cards > 0;
       let n = 0, nv = 0, n0 = 0, n1 = 0;
       if (id === GUN) { if (total) inView[n++] = 0; } // dans le repère de la caméra : toujours visible
       else for (let i = 0; i < total; i++) {
@@ -956,7 +956,8 @@ function makeRenderer(canvas, game) {
       for (let id = 0; id < MODELS; id++) if (id !== PUFF && id !== BEACON) drawOne(mixed, id, SOLID);
       gl.depthMask(false);
       gl.useProgram(waterP.p);
-      if (!cave) drawTiles(waterVao, sea, (b, o) => boxSeen(eyePlanes, b, o, false));
+      if (f[EXTRA + 60]) drawOne(near, f[EXTRA + 60], SOLID);
+      else if (!cave) drawTiles(waterVao, sea, (b, o) => boxSeen(eyePlanes, b, o, false));
       gl.useProgram(objP.p);
       drawOne(mixed, BEACON, SOLID);
       gl.uniform1f(objP.u.soft, 1);

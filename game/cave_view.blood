@@ -19,12 +19,13 @@ fn cave_model(id: u64, mut out: [f32]) -> u64 {
         n = boulder(mut out, n, v(-0.55, 3.55, 0.0), v(1.7, 1.1, 3.0), 62, 11, 6, STONE)
         slab(mut out, n, 0.5, 2.76, 0.0, 0.24, 0.16, 1.56, HAZARD)
     } else {
-        let n = slab(mut out, 0, 0.0, -0.5, 0.0, 14.0, 0.5, 10.0, STONE)
+        let n: u64 = 0
+        if id == M_ROOM { n = slab(mut out, n, 0.0, -0.5, 0.0, 14.0, 0.5, 10.0, STONE) }
         n = slab(mut out, n, 0.0, 7.6, 0.0, 14.0, 0.5, 10.0, STONE)
         for k in 0..2u64 {
             let side = 2.0 * k.to_f32() - 1.0
-            n = slab(mut out, n, side * 13.6, 3.0, 0.0, 0.5, 5.0, 10.0, STONE)
-            n = slab(mut out, n, 0.0, 3.0, side * 9.6, 14.0, 5.0, 0.5, STONE)
+            n = slab(mut out, n, side * 13.6, 0.0, 0.0, 0.5, 7.5, 10.0, STONE)
+            n = slab(mut out, n, 0.0, 0.0, side * 9.6, 14.0, 7.5, 0.5, STONE)
         }
         n
     }
@@ -63,26 +64,35 @@ fn cave_view(w: World, c: Cam, mut out: [f32], base: Base) -> bool {
         out[EXTRA + 58] = l.item.to_f32()
         out[EXTRA + 59] = l.n.to_f32()
     }
-    let color = v(0.24, 0.28, 0.35)
+    out[EXTRA + 60] = 0.0
     if w.cave == 0 {
         for id in 1..CAVES + 1 {
             let (x, z) = cave_mouth(id)
-            emit(mut out, base, M_MOUTH, Inst { p: v(x, ground(w, x, z), z), color, extra: 1.0 })
+            emit(mut out, base, M_MOUTH, Inst { p: v(x, ground(w, x, z), z), color: cave_tint(id), extra: 1.0 })
         }
         return false
     }
+    let color = cave_tint(w.cave)
     cave_light(w, c, mut out)
     draw_cache(w, mut out, base, GEODE)
     draw_cache(w, mut out, base, BORER)
     if w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
-    emit(mut out, base, M_ROOM, Inst { p: v(0.0, 0.0, 0.0), color, extra: 1.0 })
+    let room = Inst { p: v(0.0, 0.0, 0.0), color, extra: 1.0 }
+    let flooded = w.cave == POOL_CAVE
+    emit(mut out, base, if flooded { M_GALLERY } else { M_ROOM }, room)
+    if flooded {
+        emit(mut out, base, M_POOL_FLOOR, room)
+        out[EXTRA + 60] = M_POOL_FLOOR.to_f32()
+    }
+    formations(w, mut out, base)
     emit(mut out, base, M_MOUTH, Inst { p: v(EXIT_X, 0.0, 0.0), color, extra: 1.0 })
     for i in 0..40i32 {
         let a = i % 20
         let side: f32 = if i < 20 { 1.0 } else { -1.0 }
         let x = if a < 12 { a.to_f32() * 2.0 - 11.0 } else { 13.9 * side }
         let z = if a < 12 { 9.9 * side } else { a.to_f32() * 2.0 - 31.0 }
-        for j in 0..3i32 {
+        let low: i32 = if flooded { -2 } else { 0 }
+        for j in low..3i32 {
             let r = hash(i, j)
             let (s, k) = (r * 6.28).sin_cos()
             emit(mut out, base, M_CRAG, Inst { p: v(x, j.to_f32() * 3.0 + r, z), scale: 0.92 + r * 0.38, c: k, s, color: color.scale(0.6 + r * 0.6), extra: 1.0 })
@@ -148,5 +158,102 @@ fn draw_cache(w: World, mut out: [f32], base: Base, kind: u32) {
     if full {
         put_light(mut out, LIGHTS + 4 + out[LIGHTS].to_u64() * 8, p.add(v(0.0, 2.6, 0.0)), 9.0, color.scale(5.0), 0.0)
         out[LIGHTS] += 1.0
+    }
+}
+
+const M_GALLERY: u64 = 121
+const M_POOL_FLOOR: u64 = 122
+const M_SALT: u64 = 123
+const M_ROOT: u64 = 124
+const M_ICE: u64 = 125
+
+/// Les mêmes triangles servent au sol rocheux et au shader d'eau qui en lit la profondeur.
+fn pool_floor(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in -7..7i32 {
+        let x = i.to_f32() * 2.0
+        let a = cave_floor(POOL_CAVE, x)
+        let b = cave_floor(POOL_CAVE, x + 2.0)
+        let normal = v(a - b, 2.0, 0.0).normalize_or_zero()
+        for j in -5..5i32 {
+            let z = j.to_f32() * 2.0
+            n = quad(mut out, n, v(x, a, z), v(x, a, z + 2.0), v(x + 2.0, b, z + 2.0), v(x + 2.0, b, z), normal, STONE, 0.0, 0.0)
+        }
+    }
+    n
+}
+
+fn cave_tint(id: u32) -> math.Vec3 {
+    match id {
+        SALT_CAVE => v(0.61, 0.39, 0.29),
+        ROOT_CAVE => v(0.22, 0.25, 0.10),
+        POOL_CAVE => v(0.12, 0.28, 0.26),
+        _ => v(0.24, 0.28, 0.35),
+    }
+}
+
+fn salt_model(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..12i32 {
+        let r = 0.20 + hash(i, 2) * 0.34
+        let h = 0.35 + hash(i, 5) * 1.55
+        let x = hash(i, 7) * 2.5 - 1.25
+        let z = hash(i, 8) * 1.6 - 0.8
+        n = block(mut out, n, x, h - 0.2, z, r, h, r, 0.03, if i % 3 == 0 { GLOW } else { CREAM })
+        n = slab(mut out, n, x, 2.0 * h - 0.13, z, r * 0.8, 0.08, r * 0.8, GLOW)
+    }
+    n
+}
+
+fn root_model(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..5i32 {
+        let x = i.to_f32() * 0.65 - 1.3
+        let z = hash(i, 2) * 1.5 - 0.75
+        let r = 0.26 + 0.5 * hash(i, 5)
+        let p = v(x, 3.4, z)
+        n = hose(mut out, n, v(-x, 7.6, -z), v(x + z * 3.0, 5.4, z * 2.0), p, r, r * 0.62, 9, 9, 0.1, BARK)
+        n = hose(mut out, n, p, v(-x, 0.6, -z), v(x * 2.4, -0.25, z * 2.6), r * 0.62, 0.12, 10, 8, 0.12, BARK)
+        n = hose(mut out, n, v(x, 6.7, z), v(x - z, 4.0, z * 2.6), v(x, 2.5 + r, z * 2.6), 0.08, 0.01, 8, 5, 0.0, LEAF)
+        n = lump(mut out, n, v(x, 2.5 + r, z * 2.6), v(0.10, 0.18, 0.10), 0.0, 8, 5, GLOW)
+    }
+    n
+}
+
+fn ice_model(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..9i32 {
+        let h = 0.6 + hash(i, 2) * 2.4
+        let r = h * 0.12
+        n = cone(mut out, n, 1, v(i.to_f32() * 0.36 - 1.44, -h, hash(i, 7) - 0.5), 0.01, r, h, 6, GLOW)
+    }
+    n
+}
+
+fn formations(w: World, mut out: [f32], base: Base) {
+    let salt = w.cave == SALT_CAVE
+    let tree = w.cave == ROOT_CAVE
+    let wet = w.cave == POOL_CAVE
+    let glow = if salt { v(1.0, 0.56, 0.28) } else if tree { v(0.38, 1.0, 0.17) } else if wet { v(0.04, 0.9, 0.69) } else { v(0.24, 0.66, 1.0) }
+    for i in 0..16i32 {
+        let x = (i / 2).to_f32() * 3.0 - 10.5
+        let z = sign(i.to_u64()) * (8.0 + hash(i, 23))
+        let r = hash(i, 26)
+        let (s, c) = (r - 0.5).sin_cos()
+        if tree {
+            emit(mut out, base, M_ROOT, Inst { p: v(x, 0.0, z), c, s, color: glow, glow: 2.4 })
+        } else if salt {
+            emit(mut out, base, M_SALT, Inst { p: v(x, 0.0, z), c, s, scale: 0.72 + r * 0.91, color: glow, glow: 0.55 })
+        } else if wet {
+            emit(mut out, base, M_ROOT, Inst { p: v(x, -0.75, z), c, s, color: glow, glow: 1.2 })
+            emit(mut out, base, M_KELP, Inst { p: v(x, cave_floor(w.cave, x), z * 0.78), scale: 1.6 + r, color: glow, extra: 1.0 })
+        } else {
+            emit(mut out, base, M_ICE, Inst { p: v(x, 6.7, z * 0.78), c, s, scale: 0.6 + r * 0.8, color: glow, glow: 0.43 })
+        }
+        if i % 3 == 1 {
+            let p = v(x, if wet { 0.35 } else { 2.7 }, z * 0.78)
+            put_light(mut out, LIGHTS + 4 + out[LIGHTS].to_u64() * 8, p, 10.0, glow.scale(if tree { 4.2 } else { 2.0 }), 0.0)
+            out[LIGHTS] += 1.0
+        }
     }
 }

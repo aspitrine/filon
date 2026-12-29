@@ -84,7 +84,7 @@ fn reach(k: u32) -> (f32, f32) { if k < 4 { (0.28 * dx(k).to_f32(), 0.28 * dy(k)
 
 /// Type du bâtiment qui empêche de se tenir en (x, z) à la hauteur `y`, ou 0.
 pub fn blocked(w: World, x: f32, z: f32, y: f32) -> u32 {
-    if w.cave != 0 { return if x.abs() > 11.6 || z.abs() > 7.6 || y + TALL > 6.5 { WALL } else { 0 } }
+    if w.cave != 0 { return if cave_blocked(w, x, z, y) { WALL } else { 0 } }
     for k in 0..5u32 {
         let (rx, rz) = reach(k)
         for level in 0..LEVELS {
@@ -102,7 +102,7 @@ pub fn blocked(w: World, x: f32, z: f32, y: f32) -> u32 {
 
 /// Sol sous les pieds, pour un joueur à la hauteur `y`.
 pub fn floor_at(w: World, x: f32, z: f32, y: f32) -> f32 {
-    if w.cave != 0 { return cave_floor(w.cave, x) }
+    if w.cave != 0 { return cave_support(w, x, z) }
     let best = ground(w, x, z)
     for k in 0..5u32 {
         let (rx, rz) = reach(k)
@@ -216,7 +216,7 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
         b.vz -= gz * 16.0 * dt
     }
     let (bx, bz): (f32, f32) = if w.cave == 0 && grounded { carry(w, w.py) } else { (0.0, 0.0) }
-    let stuck = blocked(w, w.px, w.pz, w.py) != 0 || wooded(w, w.px, w.pz)
+    let stuck = w.cave == 0 && (blocked(w, w.px, w.pz, w.py) != 0 || wooded(w, w.px, w.pz))
     let mx = clampf(w.px + (b.vx + bx) * dt, -265.0, 361.0)
     let nx = fence(w, w.px, w.pz, mx, w.py, 0)
     if nx != mx { b.vx = 0.0 }
@@ -311,7 +311,8 @@ fn swim(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
     if b.breath <= 0.0 {
         // À bout de souffle : la base récupère son pionnier.
         w.rescues += 1
-        w.body.breath = 1.0
+        w.cave = 0
+        w.body = RESTED
         w.px = 44.0
         w.pz = 54.5
         w.py = 0.0

@@ -65,6 +65,8 @@ function assign(i, tool) { slots = slots.map((k) => (k === tool ? 0 : k)); slots
 const lacks = (k) => game.kinds[k].cost.some(([item, n]) => f[STOCK + item] < n);
 const lockedKind = (k) => game.kinds[k].tier > f[48];
 function refreshBar() {
+  set("caveBar", !!below(), (hidden) => { $("bar").hidden = hidden; });
+  if (below()) return;
   [...$("bar").children].forEach((b, i) => {
     const k = Number(b.dataset.tool);
     set("bar" + i, `${f[36] === k && k > 0}|${k > 0 && lockedKind(k)}|${k > 0 && lacks(k)}`, (v) => {
@@ -121,7 +123,7 @@ function refreshOrder() {
     li.children[1].textContent = `${v} / ${n}`;
     li.querySelector("b").style.transform = `scaleX(${v / n})`;
   }));
-  set("ready", f[49] === 1, (v) => { $("ship").disabled = !v; });
+  set("ready", !below() && f[49] === 1, (v) => { $("ship").disabled = !v; });
   set("hint", hint(), (v) => { $("hint").textContent = v; $("hint").hidden = !v; });
   const supply = Math.round(f[46]), demand = Math.round(f[47]);
   set("mwOut", supply, (v) => { $("mwOut").textContent = `${v} MW`; });
@@ -149,6 +151,7 @@ function refreshBank() {
   set("bankBar", Math.round(charged() * 200), (v) => { $("bank").querySelector("b").style.transform = `scaleX(${v / 200})`; });
 }
 function hint() {
+  if (below() && f[EXTRA + 60]) return "Plongez pour fouiller le fond. Surveillez votre air et remontez avec " + (coarse ? "Saut" : kk("jump")) + ".";
   if (below()) return "Approchez des cristaux pour les ramasser. La sortie est à l’ouest.";
   const n = (k) => f[TALLY + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
   if (f[51] > 0 && level < game.orders.length) return "La fusée est en vol. Elle reviendra se poser pour la commande suivante ; la station, elle, grandit dans le ciel.";
@@ -347,7 +350,7 @@ function keepPlan(e) {
 function bindPlans() { $("planSave").onsubmit = keepPlan; }
 
 // ── Invite sous le viseur ───────────────────────────────────────────────────
-const CAVE = ["", "Grotte de glace"];
+const CAVE = ["", "Grotte de glace", "Cathédrale de sel", "Grotte des racines", "Galerie inondée"];
 const below = () => f[EXTRA + 43];
 function surfaceOnly() {
   if (!below()) return false;
@@ -579,7 +582,13 @@ function refreshMap() {
   for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
   g.putImageData(cloud, 0, 0);
   c.drawImage(fog, 0, 0, W, W);
-  game.caves.forEach(({ x, z }, i) => { if (f[EXTRA + 49] & (2 << i)) dot(x, z, 11, "#ffcb70"); });
+  game.caves.forEach(({ x, z }, i) => {
+    if (!(f[EXTRA + 49] & (2 << i))) return;
+    dot(x, z, 14, "#ffcb70");
+    c.fillStyle = "#14171a";
+    c.beginPath(); c.arc(X(x), X(z), 7, Math.PI, 2 * Math.PI); c.fill();
+    c.fillRect(X(x) - 7, X(z), 14, 8);
+  });
   game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), X(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
   c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
   c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
@@ -1294,7 +1303,7 @@ function react() {
     if (now.swim && !was.swim) sound.step(true);
     if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
     if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
-    if (now.rescues !== was.rescues) toast("À bout de souffle. La base vous a récupéré.", 4000);
+    if (now.rescues !== was.rescues) { panel()?.close(); digging = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
     const met = now.places & ~was.places;
     if (met) { sound.discover(); PLACE.forEach(([name], i) => { if ((met >> i) & 1) banner(`Région découverte (${ones(now.places)} / ${PLACE.length})`, name); }); }
   }
