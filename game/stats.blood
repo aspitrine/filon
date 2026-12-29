@@ -124,7 +124,7 @@ pub fn halt_reason(w: World, b: Bld) -> u32 {
             let r = work(w, b)
             if b.t <= 0.0 && b.out > r.out.n { FULL } else if b.t <= 0.0 && !supplied(b, r) { NO_INPUT } else if w.ratio < STARVED { NO_POWER } else { RUNNING }
         }
-        GENERATOR => if b.t <= 0.0 && b.a == 0 { NO_FUEL } else { RUNNING },
+        GENERATOR | FUEL_GEN => if b.t <= 0.0 && b.a == 0 { NO_FUEL } else { RUNNING },
         _ => RUNNING,
     }
 }

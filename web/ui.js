@@ -46,7 +46,7 @@ const itemIcon = (i) => img(icons.item[i]);
 // ── Barre de raccourcis ─────────────────────────────────────────────────────
 let slots = [1, 2, 3, 4, 5, 6, 7, 12, 13, 0];
 try { const s = JSON.parse(localStorage.getItem("filon.bar")); if (Array.isArray(s) && s.length === 10) slots = s.map((k) => (ABOUT[k] ? k : 0)); } catch {}
-const shortName = (k) => (k === GENERATOR ? "Centrale" : KIND[k]);
+const shortName = (k) => (k === GENERATOR ? "Centrale" : k === FUEL_GEN ? "Turbine" : KIND[k]);
 function buildBar() {
   forget("bar");
   const key = (k, label, tool) => {
@@ -143,7 +143,7 @@ function hint() {
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
   if (f[EXTRA + 42]) return "Une amélioration à choisir au terminal de la base.";
-  if (starved()) return level >= 3 ? "Le courant manque et tout ralentit. Ravitaillez une centrale, ou ajoutez des panneaux et des éoliennes." : level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
+  if (starved()) return level >= 7 ? "Le courant manque et tout ralentit. La centrale à carburant donne 200 MW ; le carburant se raffine du pétrole." : level >= 3 ? "Le courant manque et tout ralentit. Ravitaillez une centrale, ou ajoutez des panneaux et des éoliennes." : level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
   if (level === 0) {
     if (!n(MINER)) return "Prenez la foreuse et posez-la sur un gisement de fer, à l'ouest de la base.";
     if (!n(SMELTER)) return "Posez une fonderie entre la foreuse et la base.";
@@ -195,14 +195,16 @@ function powerLines(kind, watts) {
   const line = (t) => el("div", "soft", t), percent = (v) => `${Math.round(v * 100)} %`;
   if (kind === BATTERY) return [line(`Réserve : ${number.format(Math.round(f[EXTRA + 11]))} / ${number.format(f[EXTRA + 12])} MJ`), line(`${number.format(Math.round(f[EXTRA + 12] / f[TALLY + BATTERY]))} MJ par batterie`)];
   if (SOURCES.includes(kind)) return [line(`Site : ${percent(f[EXTRA + 9])}`), line(`${kind === WIND ? "Vent" : "Ensoleillement"} ${percent(2 * f[40])}`)];
-  return [line(kind === GENERATOR ? `Fournit ${Math.round(f[EXTRA + 8])} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
+  return [line(game.kinds[kind].burns ? `Fournit ${Math.round(f[EXTRA + 8])} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
 }
 /** État de la machine visée : texte, et vrai si tout va bien. */
 function status() {
   const kind = f[38], why = f[EXTRA + 16];
   if (why === 2) return [`attend : ${game.recipes[f[39]].in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]).join(", ").toLowerCase()}`, false];
+  const fuel = game.kinds[kind]?.burns;
+  if (why === 5) return [`attend du ${ITEM[fuel].toLowerCase()}`, false];
   if (why) return [HALT[why].state, false];
-  if (kind === GENERATOR) return [`${Math.round(f[EXTRA + 8])} MW`, true];
+  if (fuel) return [`${Math.round(f[EXTRA + 8])} MW`, true];
   if (SOURCES.includes(kind)) return [`${Math.round(f[EXTRA + 8])} MW`, true];
   if (kind === BATTERY) return [`chargées à ${Math.round(charged() * 100)} %`, f[EXTRA + 11] > 0];
   return [f[40] > 0 || kind === MINER ? "en marche" : "prête", true];
@@ -215,7 +217,7 @@ const HALT = [null,
   { name: "Entrée vide", state: "entrée vide", color: "#ffd21f", shape: "M1 3H19L10 19Z" },
   { name: "Sortie pleine", state: "sortie bloquée", color: "#ff4a3d", shape: "M3 3H17V17H3Z" },
   { name: "Manque de courant", state: "ralentie par le manque de courant", color: "#4fd2ff", shape: "M13 0L3 12H9L6 20L17 7H11Z" },
-  { name: "Sans combustible", state: "attend du charbon", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" }];
+  { name: "Sans combustible", state: "sans combustible", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" }];
 function haltIcon(why) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "-1 -1 22 22");
@@ -479,7 +481,7 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
-  if (kind !== MINER && kind !== GENERATOR && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
+  if (kind !== MINER && !game.kinds[kind].burns && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
@@ -502,7 +504,7 @@ function refreshMachine() {
   set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
     if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
-    else if (kind === GENERATOR) ins = [slot(4, f[RESERVES], "12 / min")];
+    else if (game.kinds[kind].burns) ins = [slot(game.kinds[kind].burns, f[RESERVES], perMinute(1, game.kinds[kind].burn))];
     else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time / haste))); outs = [slot(r.out, f[43], perMinute(r.n, r.time / haste))]; }
     const bar = el("i", "", el("b", "p"));
     $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, ...powerLines(kind, watts)), el("div", "side", ...outs));

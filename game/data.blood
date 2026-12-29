@@ -71,11 +71,12 @@ pub const BATTERY: u32 = 21
 
 /// Assemble trois ou quatre ingrédients.
 pub const MIXER: u32 = 18
+pub const FUEL_GEN: u32 = 22
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | MIXER => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | MIXER | FUEL_GEN => true,
         _ => false,
     }
 }
@@ -154,6 +155,7 @@ pub fn cost(kind: u32) -> Three {
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
         BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
         MIXER => Three { a: lot(PLATE, 30), b: lot(REINFORCED, 10), c: lot(CIRCUIT, 8) },
+        FUEL_GEN => Three { a: lot(STEEL, 20), b: lot(PIPE, 12), c: lot(CIRCUIT, 6) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -165,7 +167,7 @@ pub fn tier_of(kind: u32) -> u32 {
         GENERATOR | BUGGY => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,
-        MIXER => 7,
+        MIXER | FUEL_GEN => 7,
         _ => 0,
     }
 }
@@ -182,6 +184,11 @@ pub fn watts(kind: u32) -> f32 {
 }
 pub const HUB_POWER: f32 = 50.0
 pub const COAL_POWER: f32 = 75.0
+/// Le carburant porte quatre fois l'énergie du charbon, et sa centrale vaut presque trois des autres.
+pub const FUEL_POWER: f32 = 200.0
+/// Combustible d'une centrale (0 : n'en brûle pas) et durée d'une unité, en secondes.
+pub fn burns(kind: u32) -> u32 { match kind { GENERATOR => COAL, FUEL_GEN => FUEL, _ => 0 } }
+pub fn burn_time(kind: u32) -> f32 { match kind { GENERATOR => 5.0, FUEL_GEN => 8.0, _ => 0.0 } }
 /// Les sources gratuites à l'usage donnent bien moins que le charbon ; le lieu fait varier ce chiffre.
 pub const SOLAR_POWER: f32 = 18.0
 /// En plaine et par vent moyen ; jusqu'à deux fois et demie plus sur un sommet.
@@ -195,6 +202,7 @@ pub fn store(kind: u32) -> f32 { if kind == BATTERY { BATTERY_STORE } else { 0.0
 pub fn rating(kind: u32) -> f32 {
     match kind {
         GENERATOR => COAL_POWER,
+        FUEL_GEN => FUEL_POWER,
         SOLAR => SOLAR_POWER,
         WIND => WIND_POWER,
         _ => 0.0,

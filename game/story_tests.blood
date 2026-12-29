@@ -327,3 +327,19 @@ test "les améliorations ont des effets réels" {
     assert haste(w, MINER) == perk(w, B_DRILL) && (haste(w, MINER) - 1.2).abs() < 0.0001 && haste(w, MAKER) == 1.5
     assert perk(w, B_JET) == 2.0 && (perk(w, B_CAR) - 1.3).abs() < 0.0001
 }
+
+test "la centrale à carburant brûle du carburant, plus longtemps et plus fort que le charbon" {
+    let w = blank_world()
+    assert tier_of(FUEL_GEN) == 7 && reachable(FUEL, tier_of(FUEL_GEN)) && is_tool(FUEL_GEN)
+    w.level = 7
+    let _ = put_bld(mut w, FUEL_GEN, 20, 20, 0)
+    let _ = put_bld(mut w, GENERATOR, 30, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    assert halt_reason(w, w.blds[i]) == NO_FUEL
+    assert !push(mut w, 20, 20, 0, COAL) && !push(mut w, 30, 20, 0, FUEL)
+    assert push(mut w, 20, 20, 0, FUEL)
+    run(mut w, 7)
+    assert (w.supply - hub_power(w) - FUEL_POWER).abs() < 0.001 && halt_reason(w, w.blds[i]) == RUNNING
+    run(mut w, 2)
+    assert w.supply == hub_power(w) && halt_reason(w, w.blds[i]) == NO_FUEL
+}

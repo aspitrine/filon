@@ -21,6 +21,8 @@ pub fn story_model(id: u64, mut out: [f32]) -> u64 {
         M_NOZZLE => nozzle(mut out),
         M_MIXER => mixer(mut out),
         M_TABLE => carousel(mut out),
+        M_FUEL_PLANT => fuel_plant(mut out),
+        M_TURBO => turbo(mut out),
         M_HULL => hull_piece(mut out),
         M_SAIL => sail(mut out),
         M_HABITAT => capsule(mut out),
@@ -196,6 +198,44 @@ fn nozzle(mut out: [f32]) -> u64 {
     n = cone(mut out, n, 1, v(0.0, 0.28, 0.0), 0.15, 0.11, 0.13, 18, PAINT)
     for k in 0..2u64 { n = hose(mut out, n, v(sign(k) * 0.14, 0.34, 0.0), v(sign(k) * 0.26, 0.28, 0.0), v(sign(k) * 0.13, 0.12, 0.0), 0.022, 0.022, 6, 7, 0.0, DARK) }
     cone(mut out, n, 1, v(0.0, 0.41, 0.0), 0.06, 0.05, 0.05, 10, DARK)
+}
+
+// ── Centrale à carburant ────────────────────────────────────────────────────
+
+/// Une haute cuve, une turbine sous son capot et deux cheminées fines.
+fn fuel_plant(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    let q: [f32; 24] = [0.0; 24]
+    let tank: [f32; 16] = [0.0, 0.0, 0.60, 0.02, 0.64, 0.10, 0.64, 1.75, 0.58, 1.95, 0.42, 2.10, 0.20, 2.18, 0.0, 2.20]
+    for i in 0..16u64 { q[i] = tank[i] }
+    n = lathe(mut out, n, 1, v(-0.66, 0.30, 0.0), q, 8, 28, PAINT)
+    for i in 0..3u64 { n = ring(mut out, n, 1, v(-0.66, 0.62 + 0.62 * i.to_f32(), 0.0), 0.645, 0.030, 32, if i == 1 { HAZARD } else { METAL }) }
+    n = cone(mut out, n, 1, v(-0.66, 2.48, 0.0), 0.12, 0.10, 0.12, 14, LAMP)
+    // Turbine : un bloc clair, coiffé d'une couronne où tourne le rotor.
+    n = block(mut out, n, 0.55, 0.82, 0.0, 0.58, 0.50, 0.80, 0.14, CREAM)
+    n = cone(mut out, n, 1, v(0.55, 1.34, 0.0), 0.50, 0.50, 0.05, 32, DARK)
+    n = ring(mut out, n, 1, v(0.55, 1.50, 0.0), 0.56, 0.060, 36, PAINT)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = display(mut out, n, 1.15, 0.86, s * 0.40, 0.015, 0.20, 0.24, 0.01)
+        n = hose(mut out, n, v(-0.66, 1.90, s * 0.55), v(-0.10, 2.15, s * 0.80), v(0.35, 1.25, s * 0.66), 0.085, 0.085, 16, 12, 0.0, METAL)
+        let stack: [f32; 12] = [0.21, 0.0, 0.17, 0.20, 0.13, 0.50, 0.12, 2.85, 0.17, 3.02, 0.10, 3.00]
+        for i in 0..12u64 { q[i] = stack[i] }
+        n = lathe(mut out, n, 1, v(0.0, 0.30, s * 1.02), q, 6, 18, DARK)
+        n = ring(mut out, n, 1, v(0.0, 2.80, s * 1.02), 0.135, 0.030, 18, HAZARD)
+    }
+    n
+}
+
+/// Rotor à huit pales, à plat sur la turbine.
+fn turbo(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, v(0.0, -0.10, 0.0), 0.14, 0.06, 0.22, 18, HAZARD)
+    for i in 0..8u64 {
+        let (s, c) = (i.to_f32() * std.f32.TAU / 8.0).sin_cos()
+        n = bar(mut out, n, v(c * 0.10, 0.0, s * 0.10), v(c * 0.46, 0.0, s * 0.46), 0.022, METAL)
+        n = block(mut out, n, c * 0.34, 0.015, s * 0.34, 0.07, 0.015, 0.07, 0.008, METAL)
+    }
+    n
 }
 
 // ── Façonneuse ──────────────────────────────────────────────────────────────
