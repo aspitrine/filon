@@ -118,6 +118,8 @@ pub struct World {
     grid: [u16; 786432],
     /// Fondations : un bit par case (voir `decor.blood`).
     floor: [u32; 8192],
+    /// Fiches des ports de fret : réserves et drones en vol (voir `transport.blood`).
+    ports: [Port; 64],
     // À partir d'ici, tout se recalcule : la sauvegarde s'arrête avant (voir `kept`).
     path: [Step; 120],
     memo: Memo,
@@ -249,6 +251,7 @@ pub fn reset(mut w: World, seed: u32) {
     for i in 0..MAX_BLDS { w.blds[i] = NO_BLD }
     for i in 0..FLOOR_WORDS { w.floor[i] = 0 }
     for i in 0..CELLS * LEVELS.to_u64() { w.grid[i] = 0 }
+    for i in 0..MAX_PORTS { w.ports[i] = NO_PORT }
     w.stock[PLATE.to_u64()] = 150
     w.stock[ROD.to_u64()] = 40
     put_bld(mut w, HUB, 48, 48, 0)
@@ -270,10 +273,11 @@ pub fn put_at(mut w: World, kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32
             break
         }
     }
-    if slot == MAX_BLDS { return false }
+    if slot == MAX_BLDS || kind == DRONE_PORT && free_port(w) == MAX_PORTS { return false }
     let node = node_at(x, y)
     w.blds[slot] = Bld { kind, x, y, dir, z, z2, recipe: if is_miner(kind) && node < NODES { NODE[node].item } else { 0 }, opt: if kind == SORTER { SORT_DEFAULT } else { survey(w, kind, x, y) }, ..NO_BLD }
     w.age[slot] = 0.0
+    commission(mut w, slot)
     if slot.to_u32() + 1 > w.top { w.top = slot.to_u32() + 1 }
     occupy(mut w, w.blds[slot], slot.to_u32() + 1)
     fell(mut w, x, y, half(kind).to_f32() + 0.9)
@@ -292,6 +296,7 @@ fn occupy(mut w: World, b: Bld, id: u32) {
 }
 
 pub fn erase(mut w: World, i: u64) {
+    release_port(mut w, i)
     forget_halt(mut w, i)
     occupy(mut w, w.blds[i], 0)
     w.blds[i] = NO_BLD
@@ -300,7 +305,7 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == MIXER || kind == CHEST }
+pub fn has_exit(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == MIXER || kind == CHEST || kind == DRONE_PORT }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
@@ -344,6 +349,7 @@ pub fn deliver(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32, lead: f3
             if w.stock[k] < 99999 { w.stock[k] += 1 }
             return true
         }
+        DRONE_PORT => return feed_port(mut w, b, item),
         GENERATOR | FUEL_GEN => {
             if item != burns(b.kind) || b.a >= 8 { return false }
             b.a += 1
@@ -396,6 +402,8 @@ pub fn simulate(mut w: World, dt: f32) {
             LAMPPOST => demand += run_lamp(mut w, i, dt)
             // Le décor est inerte.
             WALKWAY | STAIRS | WALL | SIGN => continue,
+            TELEPORTER => demand += run_teleporter(mut w, i, dt)
+            DRONE_PORT => demand += run_port(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
         watch(mut w, i, dt)

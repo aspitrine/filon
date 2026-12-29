@@ -59,6 +59,9 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
         GENERATOR => (0.0, 1.60),
         FUEL_GEN => (0.0, 2.40),
         SOLAR => (0.0, 1.25),
+        DRONE_PORT => (0.0, DECK_TOP),
+        // La plate-forme se gravit ; les quatre pylônes arrêtent.
+        TELEPORTER => (0.0, if px.abs() > 1.0 && pz.abs() > 1.0 { 2.6 } else { PAD_TOP }),
         BATTERY => (0.0, 1.72),
         LAMPPOST => (0.0, if px.abs() < 0.16 && pz.abs() < 0.16 { 2.5 } else { 0.0 }),
         WIND => {

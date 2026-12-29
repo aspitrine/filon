@@ -106,6 +106,26 @@ pub fn g_flows(w: World, mut out: [f32]) -> u32 { flows(w, mut out).to_u32() }
 /// Machines arrêtées, pour la carte et le panneau (voir `halts`).
 @export("g_halts")
 pub fn g_halts(w: World, mut out: [f32]) -> u32 { halts(w, mut out).to_u32() }
+/// Repères de la carte : `what` 0 pose en (x, z) ; 1 change la couleur (`value`), 2 supprime,
+/// 3 suit le repère `id`. Renvoie son numéro plus un, ou 0.
+@export("g_mark")
+pub fn g_mark(mut w: World, what: u32, id: u32, value: u32, x: f32, z: f32) -> u32 {
+    if what == MARK_ADD { add_mark(mut w, x, z) } else { edit_mark(mut w, what, id, value) }
+}
+@export("g_marks")
+pub fn g_marks(w: World, mut out: [f32]) -> u32 { mark_list(w, mut out).to_u32() }
+/// Téléporteurs : la liste des destinations, puis le voyage.
+@export("g_teleports")
+pub fn g_teleports(w: World, mut out: [f32]) -> u32 { teleport_list(w, mut out).to_u32() }
+@export("g_teleport")
+pub fn g_teleport(mut w: World, id: u32) -> u32 { teleport(mut w, id) }
+/// Fret : les ports (voir `port_list`), le contenu de l'un d'eux, et la liaison de `from` vers `to`.
+@export("g_ports")
+pub fn g_ports(w: World, from: u32, mut out: [f32]) -> u32 { port_list(w, from, mut out).to_u32() }
+@export("g_port")
+pub fn g_port(w: World, id: u32, mut out: [f32]) -> u32 { port_cargo(w, id, mut out).to_u32() }
+@export("g_link")
+pub fn g_link(mut w: World, from: u32, to: u32) -> u32 { link_ports(mut w, from, to) }
 /// Octets à sauvegarder, au début de la partie.
 @export("g_kept")
 pub fn g_kept() -> u32 { kept() }
@@ -309,6 +329,13 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_plan_check(words)
     n += g_plan_read(mut w, words)
     n += g_flows(w, mut out)
+    n += g_mark(mut w, 0, 0, 0, 0.0, 0.0)
+    n += g_marks(w, mut out)
+    n += g_teleports(w, mut out)
+    n += g_teleport(mut w, 0)
+    n += g_ports(w, 0, mut out)
+    n += g_port(w, 0, mut out)
+    n += g_link(mut w, 0, 0)
     n += g_halts(w, mut out)
     n += g_draw(w, 1.0, mut out)
     n += g_terrain(w, mut out)

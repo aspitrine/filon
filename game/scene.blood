@@ -24,10 +24,10 @@ pub const ATMO: u64 = STOCK + ITEMS
 pub const LIGHTS: u64 = ATMO + ATMO_FLOATS
 pub const HEADER: u64 = LIGHTS + LIGHTS_FLOATS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 109
+pub const MODELS: u64 = 116
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 109] = [
+pub const CAP: [u32; 116] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -51,6 +51,9 @@ pub const CAP: [u32; 109] = [
     1500,
     // Décoration.
     4000, 1600, 2000, 3000, 900, 900, 400, 400, 400, 1800, 3600, 500,
+    // Transport : téléporteur et son anneau, port, drone, rotors, caisse, signal de liaison.
+    500, 200,
+    200, 64, 256, 64, 64,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -118,6 +121,13 @@ const M_FAST_STRAIGHT: u64 = 64
 const M_FAST_LEFT: u64 = 65
 const M_FAST_RIGHT: u64 = 66
 const M_MINER2: u64 = 67
+const M_TELEPORTER: u64 = 109
+const M_TELE_RING: u64 = 110
+const M_PORT: u64 = 111
+const M_DRONE: u64 = 112
+const M_ROTOR: u64 = 113
+const M_CARGO: u64 = 114
+const M_SIGN_LINK: u64 = 115
 const DETAIL: f32 = 42.0
 // Modèles de `story_models.blood`, dans cet ordre.
 const M_SHARD: u64 = 68
@@ -161,7 +171,7 @@ fn family(m: u64) -> u32 {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
         M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST | M_SORTER | M_FAST_STRAIGHT | M_FAST_LEFT | M_FAST_RIGHT | M_DECK | M_STAIR | 104 | 105 | M_WALL | M_SIGNBOARD => ON_LINE,
-        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_MINER2 | M_SOLAR | M_TURBINE | M_BATTERY | M_MIXER | M_FUEL_PLANT => ON_MACHINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_MINER2 | M_SOLAR | M_TURBINE | M_BATTERY | M_MIXER | M_FUEL_PLANT | M_TELEPORTER | M_PORT => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
     }
@@ -184,6 +194,8 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         BATTERY => (M_BATTERY, MODELS),
         MIXER => (M_MIXER, M_TABLE),
         FUEL_GEN => (M_FUEL_PLANT, M_TURBO),
+        TELEPORTER => (M_TELEPORTER, MODELS),
+        DRONE_PORT => (M_PORT, M_DRONE),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         CHEST => (M_CHEST, MODELS),
@@ -305,6 +317,8 @@ pub fn paint(kind: u32) -> math.Vec3 {
         WALKWAY | STAIRS => math.Vec3.new(0.90, 0.55, 0.06),
         WALL => math.Vec3.new(0.52, 0.50, 0.46),
         SIGN => math.Vec3.new(0.10, 0.36, 0.50),
+        TELEPORTER => math.Vec3.new(0.36, 0.24, 0.92),
+        DRONE_PORT => math.Vec3.new(0.06, 0.45, 0.80),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -326,6 +340,8 @@ fn tall(kind: u32) -> f32 {
         MIXER => 2.8,
         FUEL_GEN => 3.0,
         LAMPPOST => 2.6,
+        TELEPORTER => 2.6,
+        DRONE_PORT => 2.2,
         _ => 2.3,
     }
 }
@@ -467,7 +483,7 @@ fn struck(w: World, x: i32, y: i32, p: math.Vec3) -> u32 {
         let floor = lo.to_f32() * RISE + footing(w, b.kind, b.x, b.y)
         let top = if b.kind == LIFT {
             hi.to_f32() * RISE + 0.6
-        } else if b.kind == HUB || b.kind == WIND {
+        } else if b.kind == HUB || b.kind == WIND || b.kind == TELEPORTER {
             let (_, roof) = bulk(w, b, p.x, p.z)
             roof
         } else {
@@ -498,7 +514,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 109] }
+struct Base { at: [u64; 116] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -556,7 +572,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 109] }
+    let base = Base { at: [0; 116] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -578,6 +594,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     weather(w, c.eye, mut out)
     lights(w, c.eye, mut out)
     decor_status(w, mut out)
+    transport_status(w, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
@@ -592,6 +609,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     draw_signs(w, c, mut out, base)
     draw_cars(w, mut out, base)
     draw_station(w, c, mut out, base)
+    draw_drones(w, c.eye, mut out, base)
     draw_ghost(w, mut out, base)
     draw_zone(w, mut out, base)
     if w.drone == 0 && w.riding == 0 && w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
@@ -779,7 +797,7 @@ fn draw_signs(w: World, c: Cam, mut out: [f32], base: Base) {
         let y = b.z.to_f32() * RISE + std.f32.max(tall(b.kind), 3.0) + 0.5 + 0.45 * size + 0.08 * (w.t * 2.5).sin()
         // Vu d'aplomb, le signal garde le cap de la caméra.
         let (cs, sn) = if flat > 1.0 { (vx / flat, vz / flat) } else { (-w.yaw.cos(), -w.yaw.sin()) }
-        emit(mut out, base, M_SIGN + why.to_u64() - 1, Inst { p: math.Vec3.new(p.x, y, p.z), scale: size, c: cs, s: sn, color: sign_color(why), alpha: 0.95, extra: 2.0 })
+        emit(mut out, base, if why == NO_LINK { M_SIGN_LINK } else { M_SIGN + why.to_u64() - 1 }, Inst { p: math.Vec3.new(p.x, y, p.z), scale: size, c: cs, s: sn, color: sign_color(why), alpha: 0.95, extra: 2.0 })
     }
 }
 
@@ -870,6 +888,11 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             // Les voyants s'allument avec la charge de la réserve commune.
             let full = w.charge / std.f32.max(out[EXTRA + X_CAPACITY], 1.0)
             emit(mut out, base, M_BATTERY, Inst { glow: full, ..body })
+        }
+        DRONE_PORT => emit(mut out, base, M_PORT, body)
+        TELEPORTER => {
+            emit(mut out, base, M_TELEPORTER, body)
+            if body.extra == 0.0 && b.busy > 0.05 { draw_teleport_field(w, i, mut out, base, p) }
         }
         HUB => {
             emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
@@ -1163,6 +1186,8 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             MIXER => M_MIXER,
             FUEL_GEN => M_FUEL_PLANT,
             LAMPPOST => M_LAMPPOST,
+            TELEPORTER => M_TELEPORTER,
+            DRONE_PORT => M_PORT,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => sped(st.kind, if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT }),

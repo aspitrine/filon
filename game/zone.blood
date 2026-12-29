@@ -276,7 +276,7 @@ pub fn zone_copy(mut w: World) -> u32 {
         // Une foreuse tire son minerai du gisement où on la pose.
         w.memo.zone.piece[k] = Bld {
             kind: b.kind, x: b.x - (lx + hx) / 2, y: b.y - (ly + hy) / 2, dir: b.dir, z: b.z, z2: b.z2,
-            recipe: if is_miner(b.kind) { 0 } else { b.recipe }, opt: if is_source(b.kind) || b.kind == CHEST { 0 } else { b.opt }, ..NO_BLD
+            recipe: if is_miner(b.kind) { 0 } else { b.recipe }, opt: if is_source(b.kind) || b.kind == CHEST { 0 } else { carried_opt(b) }, ..NO_BLD
         }
         k += 1
     }
@@ -387,7 +387,11 @@ fn check(mut w: World) {
     w.memo.zone.skipped = skipped
     w.memo.zone.blocked = blocked
     w.memo.zone.unset = unset
-    w.memo.zone.full = if used + count.to_u64() > MAX_BLDS { 1 } else { 0 }
+    // Les fiches de fret sont comptées à part.
+    let ports: u64 = 0
+    for i in 0..w.memo.zone.n.to_u64() { if w.memo.zone.piece[i].kind == DRONE_PORT && w.memo.zone.state[i] == FREE { ports += 1 } }
+    for i in 0..MAX_PORTS { if w.ports[i].owner != 0 { ports += 1 } }
+    w.memo.zone.full = if used + count.to_u64() > MAX_BLDS || ports > MAX_PORTS { 1 } else { 0 }
 }
 
 /// Le bilan, avec le stock et le palier du moment : ils changent sans que la case visée bouge.
@@ -467,7 +471,7 @@ fn read_piece(data: [u32], i: u64) -> Bld {
     if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT || kind == STAIRS) || half(kind) > 0 && z != 0 { return NO_BLD }
     if kind == STAIRS && z2 != z + 1 || kind == WALKWAY && z == 0 || (kind == WALL || kind == SIGN) && z != 0 { return NO_BLD }
     if kind == SIGN && data[o + 5].to_u64() >= ITEMS { return NO_BLD }
-    let opt = if is_source(kind) { 0 } else { data[o + 5] }
+    let opt = if is_source(kind) || is_transport(kind) { 0 } else { data[o + 5] }
     if kind == CHEST && opt != 0 || kind == LIFT && opt > 1 || kind == CROSS && opt > 3 { return NO_BLD }
     if kind == SORTER {
         if opt >> 24 != 0 { return NO_BLD }

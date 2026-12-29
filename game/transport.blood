@@ -1,0 +1,559 @@
+/// Transport et carte : repères, téléporteurs et ports de fret.
+namespace filon
+
+// ── Repères ─────────────────────────────────────────────────────────────────
+
+/// Couleurs proposées ; leurs teintes sont dans la page.
+pub const MARK_COLORS: u32 = 6
+/// `Mark.used` : libre, posé, ou suivi par la boussole (un seul à la fois).
+pub const MARK_SET: u32 = 1
+pub const MARK_FOLLOWED: u32 = 2
+
+pub const MARK_ADD: u32 = 0
+pub const MARK_TINT: u32 = 1
+pub const MARK_DROP: u32 = 2
+pub const MARK_FOLLOW: u32 = 3
+
+/// Première couleur encore libre, pour que deux voisins se distinguent.
+fn spare_color(w: World) -> u32 {
+    let taken: u32 = 0
+    let n: u32 = 0
+    for i in 0..MARKS {
+        if w.marks[i].used == 0 { continue }
+        taken = taken | (1 << w.marks[i].color)
+        n += 1
+    }
+    for c in 0..MARK_COLORS { if (taken >> c) & 1 == 0 { return c } }
+    n % MARK_COLORS
+}
+
+/// Pose un repère dans le premier emplacement libre : son numéro plus un, ou 0 s'ils sont tous pris.
+pub fn add_mark(mut w: World, x: f32, z: f32) -> u32 {
+    let lo = LOW.to_f32()
+    let hi = (LOW + SIZE).to_f32()
+    for i in 0..MARKS {
+        if w.marks[i].used != 0 { continue }
+        let color = spare_color(w)
+        w.marks[i] = Mark { used: MARK_SET, x: clampf(x, lo, hi), z: clampf(z, lo, hi), color }
+        return i.to_u32() + 1
+    }
+    0
+}
+
+/// Change la couleur d'un repère (`value`), le supprime ou le suit. `id` : numéro plus un.
+/// Renvoie 0 si rien n'a changé.
+pub fn edit_mark(mut w: World, what: u32, id: u32, value: u32) -> u32 {
+    if id == 0 || id.to_u64() > MARKS || w.marks[(id - 1).to_u64()].used == 0 { return 0 }
+    let i = (id - 1).to_u64()
+    if what == MARK_TINT {
+        w.marks[i].color = value % MARK_COLORS
+    } else if what == MARK_DROP {
+        w.marks[i] = NO_MARK
+    } else if what == MARK_FOLLOW {
+        let on = w.marks[i].used != MARK_FOLLOWED
+        for k in 0..MARKS { if w.marks[k].used == MARK_FOLLOWED { w.marks[k].used = MARK_SET } }
+        if on { w.marks[i].used = MARK_FOLLOWED }
+    } else {
+        return 0
+    }
+    id
+}
+
+/// Pour la page : numéro plus un, x, z, couleur et « suivi » de chaque repère posé.
+pub fn mark_list(w: World, mut out: [f32]) -> u64 {
+    let o: u64 = 0
+    for i in 0..MARKS {
+        let m = w.marks[i]
+        if m.used == 0 { continue }
+        out[o] = (i + 1).to_f32()
+        out[o + 1] = m.x
+        out[o + 2] = m.z
+        out[o + 3] = m.color.to_f32()
+        out[o + 4] = if m.used == MARK_FOLLOWED { 1.0 } else { 0.0 }
+        o += 5
+    }
+    o
+}
+
+// ── Bâtiments de transport ──────────────────────────────────────────────────
+
+pub fn is_transport(kind: u32) -> bool { kind == TELEPORTER || kind == DRONE_PORT }
+
+/// Un bâtiment de transport est nommé d'après sa région et un numéro, gardé dans `opt`.
+pub fn region_of(w: World, b: Bld) -> u32 { biome(w, b.x.to_f32() + 0.5, b.y.to_f32() + 0.5) }
+/// Région et numéro en un nombre, pour la page.
+pub fn name_code(w: World, b: Bld) -> u32 { if is_transport(b.kind) { b.opt * 8 + region_of(w, b) } else { 0 } }
+
+/// Le numéro `n` est-il porté par un autre bâtiment de même sorte dans la région de `skip` ?
+fn number_taken(w: World, skip: u64, n: u32) -> bool {
+    let me = w.blds[skip]
+    let area = region_of(w, me)
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if i != skip && b.kind == me.kind && b.opt == n && region_of(w, b) == area { return true }
+    }
+    false
+}
+
+/// À la pose : le plus petit numéro libre de la région, et pour un port sa fiche de fret. `a` en
+/// garde le numéro plus un.
+pub fn commission(mut w: World, i: u64) {
+    if !is_transport(w.blds[i].kind) { return }
+    let n: u32 = 1
+    while number_taken(w, i, n) { n += 1 }
+    w.blds[i].opt = n
+    if w.blds[i].kind != DRONE_PORT { return }
+    let r = free_port(w)
+    w.ports[r] = Port { owner: i.to_u32() + 1, ..NO_PORT }
+    w.blds[i].a = r.to_u32() + 1
+}
+
+/// Une copie (pipette, zone, plan) ne reprend ni le numéro ni la liaison : ils tiennent au lieu, et
+/// la liaison d'un port recopié ailleurs viserait n'importe quoi. On la refait à la main.
+pub fn carried_opt(b: Bld) -> u32 { if is_transport(b.kind) { 0 } else { b.opt } }
+
+/// Annuler un démontage rend au bâtiment son numéro, s'il est resté libre, et à un port sa liaison.
+/// Ce qu'il contenait est déjà au stock.
+pub fn restore_transport(mut w: World, i: u64, from: Bld) {
+    if from.opt != 0 && !number_taken(w, i, from.opt) { w.blds[i].opt = from.opt }
+    if from.kind == DRONE_PORT { w.blds[i].turn = from.turn }
+}
+
+// ── Téléporteurs ────────────────────────────────────────────────────────────
+
+/// Hauteur de la plate-forme : on y monte sans sauter.
+pub const PAD_TOP: f32 = 0.3
+
+pub const TP_DONE: u32 = 1
+pub const TP_OFF_PAD: u32 = 2
+pub const TP_NO_POWER: u32 = 3
+pub const TP_GONE: u32 = 4
+pub const TP_OCCUPIED: u32 = 5
+pub const TP_VEHICLE: u32 = 6
+
+pub fn run_teleporter(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    animate(mut b, w.ratio >= STARVED, 1.0, dt)
+    w.blds[i] = b
+    watts(TELEPORTER)
+}
+
+/// Téléporteur sur lequel le joueur se tient à pied : son numéro plus un, ou 0.
+pub fn on_pad(w: World) -> u32 {
+    if w.riding != 0 || w.drone == 1 || (w.py - PAD_TOP).abs() > 0.25 { return 0 }
+    let id = at(w, w.px.floor().to_i32(), w.pz.floor().to_i32())
+    if id != 0 && w.blds[(id - 1).to_u64()].kind == TELEPORTER { id } else { 0 }
+}
+
+/// Une place libre sur la plate-forme : au centre, sinon autour. Faux s'il n'y en a aucune.
+fn landing(w: World, b: Bld) -> (bool, f32, f32) {
+    for k in 0..9i32 {
+        // Le centre d'abord.
+        let j = (k + 4) % 9
+        let x = b.x.to_f32() + 0.5 + 0.6 * (j % 3 - 1).to_f32()
+        let z = b.y.to_f32() + 0.5 + 0.6 * (j / 3 - 1).to_f32()
+        if blocked(w, x, z, PAD_TOP) != 0 { continue }
+        let parked: bool = false
+        for c in 0..CARS { if w.cars[c].kind != 0 && far_from(x, z, w.cars[c].x, w.cars[c].z) < 2.2 && (w.cars[c].y - PAD_TOP).abs() < 2.0 { parked = true } }
+        if !parked { return (true, x, z) }
+    }
+    (false, 0.0, 0.0)
+}
+
+fn teleporter_at(w: World, id: u32) -> bool { id != 0 && id <= w.top && w.blds[(id - 1).to_u64()].kind == TELEPORTER }
+
+/// Passe du téléporteur sous les pieds à celui numéro `id` (numéro plus un).
+pub fn teleport(mut w: World, id: u32) -> u32 {
+    if w.riding != 0 { return TP_VEHICLE }
+    let from = on_pad(w)
+    if from == 0 { return TP_OFF_PAD }
+    if id == from || !teleporter_at(w, id) { return TP_GONE }
+    if w.ratio < STARVED { return TP_NO_POWER }
+    let b = w.blds[(id - 1).to_u64()]
+    let (free, x, z) = landing(w, b)
+    if !free { return TP_OCCUPIED }
+    w.px = x
+    w.pz = z
+    w.py = PAD_TOP
+    w.vy = 0.0
+    w.body.vx = 0.0
+    w.body.vz = 0.0
+    w.body.slide = 0
+    w.body.air = 0.0
+    w.body.what = 0
+    w.body.hold = 0.0
+    // Face à la sortie de la plate-forme.
+    let yaw = b.dir.to_f32() * std.f32.HALF_PI
+    w.yaw = if yaw > std.f32.PI { yaw - std.f32.TAU } else { yaw }
+    w.pitch = -0.05
+    w.hover = 0
+    w.hx = -1
+    w.hy = -1
+    w.laying = 0
+    aim(mut w)
+    explore(mut w)
+    TP_DONE
+}
+
+/// Pour la page : courant suffisant ou non, puis pour chaque téléporteur son numéro plus un, son nom,
+/// x, z, sa distance et s'il y reste de la place.
+pub fn teleport_list(w: World, mut out: [f32]) -> u64 {
+    out[0] = if w.ratio >= STARVED { 1.0 } else { 0.0 }
+    let o: u64 = 1
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind != TELEPORTER { continue }
+        let (free, _, _) = landing(w, b)
+        out[o] = (i + 1).to_f32()
+        out[o + 1] = name_code(w, b).to_f32()
+        out[o + 2] = b.x.to_f32() + 0.5
+        out[o + 3] = b.y.to_f32() + 0.5
+        out[o + 4] = far_from(w.px, w.pz, b.x.to_f32() + 0.5, b.y.to_f32() + 0.5)
+        out[o + 5] = if free { 1.0 } else { 0.0 }
+        o += 6
+    }
+    o
+}
+
+/// Places réservées de l'image : téléporteur sous les pieds (numéro plus un), son nom, et le nom du
+/// bâtiment de transport visé.
+pub fn transport_status(w: World, mut out: [f32]) {
+    let pad = on_pad(w)
+    let under = if pad != 0 { w.blds[(pad - 1).to_u64()] } else { NO_BLD }
+    let seen = if w.hover != 0 { w.blds[(w.hover - 1).to_u64()] } else { NO_BLD }
+    out[EXTRA + 52] = pad.to_f32()
+    out[EXTRA + 53] = name_code(w, under).to_f32()
+    out[EXTRA + 54] = name_code(w, seen).to_f32()
+    // Liaison du port visé : le nom de l'arrivée, -1 si elle manque, -2 pour une arrivée desservie.
+    out[EXTRA + 55] = if seen.kind != DRONE_PORT {
+        0.0
+    } else if seen.turn == 0 {
+        if targeted(w, seen) { -2.0 } else { 0.0 }
+    } else if dest_of(w, seen) == 0 {
+        -1.0
+    } else {
+        name_code(w, w.blds[(dest_of(w, seen) - 1).to_u64()]).to_f32()
+    }
+}
+
+// ── Drones de fret ──────────────────────────────────────────────────────────
+//
+// Un port relié à un autre est un départ : des convoyeurs le remplissent et son drone porte les
+// objets. Les autres sont des arrivées : ils ressortent leur réserve par leur sortie.
+//
+// La liaison est la case centrale de l'arrivée (`Bld.turn`), pas un numéro de bâtiment : un numéro
+// ressert. La cargaison suit cette liaison : si elle change en vol, ou si le port visé disparaît, le
+// drone rentre avec ses objets et les garde à bord jusqu'à pouvoir repartir. Démonter un port rend
+// au stock de la base tout ce qu'il contient, et pour un départ ce que porte son drone. Rien ne se
+// perd ni ne se crée.
+
+pub const MAX_PORTS: u64 = 64
+/// Réserve d'un port et charge d'un drone, en objets.
+pub const HOLD: u32 = 90
+pub const CARGO: u32 = 30
+/// Croisière en cases par seconde, et temps ajouté à chaque trajet pour décoller et se poser.
+pub const DRONE_SPEED: f32 = 24.0
+pub const HOP: f32 = 2.5
+/// Secondes posé pour charger ou décharger ; au-delà de `LINGER`, le drone part à moitié vide.
+pub const BERTH: f32 = 3.0
+pub const LINGER: f32 = 12.0
+/// Hauteur de l'aire où le drone se pose.
+pub const DECK_TOP: f32 = 1.45
+
+pub const DOCKED: u32 = 0
+pub const OUTBOUND: u32 = 1
+pub const THERE: u32 = 2
+pub const INBOUND: u32 = 3
+
+/// Fiche d'un port. Sauvegardée avec la partie : un vol en cours reprend où il en était.
+@repr(C) @derive(Copy)
+pub struct Port {
+    /// Numéro du bâtiment plus un ; 0 : fiche libre.
+    owner: u32,
+    /// Réserve : file circulaire, de la plus ancienne place `head`.
+    head: u32, n: u32,
+    /// Objets à bord du drone.
+    load: u32,
+    phase: u32,
+    /// Temps passé posé, et avancement du trajet : 0 au départ, 1 à l'arrivée.
+    wait: f32, along: f32,
+    /// Case visée par le vol en cours.
+    to_x: i32, to_y: i32,
+    /// Altitude de croisière du vol, et surélévation du drone qui attend au-dessus d'un autre.
+    ceiling: f32, perch: f32,
+    queue: [u8; 96], cargo: [u8; 32],
+}
+pub const NO_PORT: Port = Port { owner: 0, head: 0, n: 0, load: 0, phase: 0, wait: 0.0, along: 0.0, to_x: 0, to_y: 0, ceiling: 0.0, perch: 0.0, queue: [0; 96], cargo: [0; 32] }
+
+pub fn free_port(w: World) -> u64 {
+    for r in 0..MAX_PORTS { if w.ports[r].owner == 0 { return r } }
+    MAX_PORTS
+}
+
+fn put_in(mut p: Port, item: u32) {
+    p.queue[((p.head + p.n) % 96).to_u64()] = item.to_u8()
+    p.n += 1
+}
+fn take_out(mut p: Port) -> u32 {
+    let item = p.queue[p.head.to_u64()].to_u32()
+    p.head = (p.head + 1) % 96
+    p.n -= 1
+    item
+}
+
+/// Un objet arrive par convoyeur : seul un départ en prend.
+pub fn feed_port(mut w: World, b: Bld, item: u32) -> bool {
+    if b.turn == 0 || b.a == 0 { return false }
+    let r = (b.a - 1).to_u64()
+    let p = w.ports[r]
+    if p.n >= HOLD { return false }
+    put_in(mut p, item)
+    w.ports[r] = p
+    true
+}
+
+/// Démontage : tout revient au stock.
+pub fn release_port(mut w: World, i: u64) {
+    let b = w.blds[i]
+    if b.kind != DRONE_PORT || b.a == 0 { return }
+    let r = (b.a - 1).to_u64()
+    let p = w.ports[r]
+    while p.n > 0 { w.stock[take_out(mut p).to_u64()] += 1 }
+    for k in 0..p.load.to_u64() { w.stock[p.cargo[k].to_u64()] += 1 }
+    w.ports[r] = NO_PORT
+}
+
+fn mark_of(x: i32, y: i32) -> u32 { cell(x, y).to_u32() + 1 }
+
+/// Case visée par une liaison.
+fn aim_of(link: u32) -> (i32, i32) {
+    let c = (link - 1).to_i32()
+    (c % SIZE + LOW, c / SIZE + LOW)
+}
+
+fn port_at(w: World, x: i32, y: i32) -> u32 {
+    let id = at(w, x, y)
+    if id == 0 { return 0 }
+    let b = w.blds[(id - 1).to_u64()]
+    if b.kind == DRONE_PORT && b.x == x && b.y == y { id } else { 0 }
+}
+
+/// Arrivée d'un départ : son numéro plus un, ou 0 s'il n'en a pas ou qu'elle manque.
+pub fn dest_of(w: World, b: Bld) -> u32 {
+    if b.kind != DRONE_PORT || b.turn == 0 { return 0 }
+    let (x, y) = aim_of(b.turn)
+    let id = port_at(w, x, y)
+    // Un port qui expédie à son tour ne reçoit plus.
+    if id != 0 && w.blds[(id - 1).to_u64()].turn == 0 { id } else { 0 }
+}
+
+/// Un départ vise-t-il ce port ?
+pub fn targeted(w: World, b: Bld) -> bool {
+    let mine = mark_of(b.x, b.y)
+    for r in 0..MAX_PORTS {
+        let owner = w.ports[r].owner
+        if owner != 0 && w.blds[(owner - 1).to_u64()].turn == mine { return true }
+    }
+    false
+}
+
+pub const LINK_DONE: u32 = 1
+/// Le port choisi expédie déjà : il ne peut pas recevoir.
+pub const LINK_SENDS: u32 = 2
+/// Ce port reçoit déjà : il ne peut pas expédier.
+pub const LINK_RECEIVES: u32 = 3
+pub const LINK_GONE: u32 = 4
+
+fn port_bld(w: World, id: u32) -> bool { id != 0 && id <= w.top && w.blds[(id - 1).to_u64()].kind == DRONE_PORT }
+
+/// Relie le départ `from` à l'arrivée `to` (numéros plus un), ou retire sa liaison (`to` à 0).
+pub fn link_ports(mut w: World, from: u32, to: u32) -> u32 {
+    if !port_bld(w, from) { return LINK_GONE }
+    let i = (from - 1).to_u64()
+    if to == 0 {
+        w.blds[i].turn = 0
+        return LINK_DONE
+    }
+    if to == from || !port_bld(w, to) { return LINK_GONE }
+    let d = w.blds[(to - 1).to_u64()]
+    if d.turn != 0 { return LINK_SENDS }
+    if targeted(w, w.blds[i]) { return LINK_RECEIVES }
+    w.blds[i].turn = mark_of(d.x, d.y)
+    LINK_DONE
+}
+
+/// Durée d'un trajet entre deux cases.
+pub fn leg(x: i32, y: i32, tx: i32, ty: i32) -> f32 { HOP + far_from(x.to_f32(), y.to_f32(), tx.to_f32(), ty.to_f32()) / DRONE_SPEED }
+
+/// Altitude de croisière : au-dessus du plus haut sommet survolé, avec de la marge pour les arbres.
+fn cruise(w: World, b: Bld, tx: i32, ty: i32) -> f32 {
+    let d = far_from(b.x.to_f32(), b.y.to_f32(), tx.to_f32(), ty.to_f32())
+    let steps = (d / 4.0).to_u64() + 1
+    let top: f32 = 0.0
+    for k in 0..steps + 1 {
+        let u = k.to_f32() / steps.to_f32()
+        top = std.f32.max(top, ground(w, mix(b.x.to_f32(), tx.to_f32(), u) + 0.5, mix(b.y.to_f32(), ty.to_f32(), u) + 0.5))
+    }
+    top + DECK_TOP + clampf(5.0 + d * 0.08, 5.0, 16.0)
+}
+
+/// Un pas d'un port et de son drone. Sans courant, tout se fige, en vol compris.
+pub fn run_port(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    let r = (b.a - 1).to_u64()
+    let p = w.ports[r]
+    let dest = dest_of(w, b)
+    let step = dt * w.ratio
+    let aimed_there = b.turn != 0 && b.turn == mark_of(p.to_x, p.to_y)
+    let height: f32 = 0.0
+    match p.phase {
+        DOCKED => {
+            if b.turn == 0 {
+                // Liaison retirée : la cargaison rapportée rejoint la réserve.
+                while p.load > 0 && p.n < HOLD {
+                    p.load -= 1
+                    put_in(mut p, p.cargo[p.load.to_u64()].to_u32())
+                }
+            }
+            if dest == 0 || p.n == 0 && p.load == 0 { p.wait = 0.0 } else { p.wait += step }
+            if dest != 0 && p.wait >= BERTH && (p.load > 0 || p.n >= CARGO || p.wait >= LINGER) {
+                while p.load < CARGO && p.n > 0 {
+                    p.cargo[p.load.to_u64()] = take_out(mut p).to_u8()
+                    p.load += 1
+                }
+                let (tx, ty) = aim_of(b.turn)
+                p.to_x = tx
+                p.to_y = ty
+                p.ceiling = cruise(w, b, tx, ty)
+                p.phase = OUTBOUND
+                p.along = 0.0
+                p.wait = 0.0
+            }
+        }
+        OUTBOUND => {
+            if dest == 0 || !aimed_there {
+                p.phase = INBOUND
+            } else {
+                p.along += step / leg(b.x, b.y, p.to_x, p.to_y)
+                if p.along >= 1.0 {
+                    p.along = 1.0
+                    p.phase = THERE
+                    p.wait = 0.0
+                }
+            }
+        }
+        THERE => {
+            if dest == 0 || !aimed_there {
+                p.phase = INBOUND
+            } else {
+                p.wait += step
+                // Un autre drone déjà sur l'aire : on attend au-dessus.
+                for k in 0..r {
+                    let o = w.ports[k]
+                    if o.owner != 0 && o.phase == THERE && o.to_x == p.to_x && o.to_y == p.to_y { height += 0.9 }
+                }
+                if p.wait >= BERTH {
+                    let d = (w.blds[(dest - 1).to_u64()].a - 1).to_u64()
+                    let q = w.ports[d]
+                    let moved: u32 = 0
+                    while p.load > 0 && q.n < HOLD {
+                        p.load -= 1
+                        put_in(mut q, p.cargo[p.load.to_u64()].to_u32())
+                        moved += 1
+                    }
+                    w.ports[d] = q
+                    count_flown(mut w, moved)
+                    if p.load == 0 { p.phase = INBOUND }
+                }
+            }
+        }
+        _ => {
+            p.along -= step / leg(b.x, b.y, p.to_x, p.to_y)
+            if p.along <= 0.0 {
+                p.along = 0.0
+                p.phase = DOCKED
+                p.wait = 0.0
+            }
+        }
+    }
+    p.perch += clampf(height - p.perch, -step, step)
+    // Une arrivée ressort sa réserve, dans l'ordre reçu.
+    if b.turn == 0 && p.n > 0 && push(mut w, exit_x(b), exit_y(b), b.dir, p.queue[p.head.to_u64()].to_u32()) {
+        let _ = take_out(mut p)
+    }
+    w.ports[r] = p
+    animate(mut b, p.phase != DOCKED || p.wait > 0.0, w.ratio, dt)
+    w.blds[i] = b
+    watts(DRONE_PORT)
+}
+
+/// Pourquoi ce port n'avance-t-il pas ?
+pub fn port_halt(w: World, b: Bld) -> u32 {
+    if b.a == 0 { return RUNNING }
+    let p = w.ports[(b.a - 1).to_u64()]
+    if b.turn != 0 {
+        if dest_of(w, b) == 0 { NO_LINK }
+        else if w.ratio < STARVED { NO_POWER }
+        else if p.phase == THERE && p.wait > BERTH + 0.5 { FULL }
+        else if p.phase == DOCKED && p.n == 0 && p.load == 0 { NO_INPUT }
+        else { RUNNING }
+    } else if !targeted(w, b) {
+        NO_LINK
+    } else if p.n >= HOLD {
+        FULL
+    } else if w.ratio < STARVED { NO_POWER } else { RUNNING }
+}
+
+/// Pour la page : nombre de ports, objets livrés par minute, puis une ligne de `PORT_ROW` par port :
+/// numéro plus un, nom, x, z, arrivée (numéro plus un), liaison (0 aucune, sinon le nom visé ou -1 s'il
+/// manque), reçoit, réserve, charge, état du drone, durée du trajet depuis le port `from`, position du
+/// drone, raison d'arrêt, distance au port `from`.
+pub const PORT_ROW: u64 = 16
+pub fn port_list(w: World, from: u32, mut out: [f32]) -> u64 {
+    let src = if port_bld(w, from) { w.blds[(from - 1).to_u64()] } else { NO_BLD }
+    let count: u32 = 0
+    let flying: u32 = 0
+    let o: u64 = 4
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind != DRONE_PORT { continue }
+        let p = w.ports[(b.a - 1).to_u64()]
+        let dest = dest_of(w, b)
+        let at_drone = drone_pose(w, b, p)
+        out[o] = (i + 1).to_f32()
+        out[o + 1] = name_code(w, b).to_f32()
+        out[o + 2] = b.x.to_f32() + 0.5
+        out[o + 3] = b.y.to_f32() + 0.5
+        out[o + 4] = dest.to_f32()
+        out[o + 5] = if b.turn == 0 { 0.0 } else if dest == 0 { -1.0 } else { name_code(w, w.blds[(dest - 1).to_u64()]).to_f32() }
+        out[o + 6] = if targeted(w, b) { 1.0 } else { 0.0 }
+        out[o + 7] = p.n.to_f32()
+        out[o + 8] = p.load.to_f32()
+        out[o + 9] = p.phase.to_f32()
+        out[o + 10] = if src.kind == DRONE_PORT { leg(src.x, src.y, b.x, b.y) } else { 0.0 }
+        out[o + 11] = at_drone.p.x
+        out[o + 12] = at_drone.p.z
+        out[o + 13] = port_halt(w, b).to_f32()
+        out[o + 14] = if src.kind == DRONE_PORT { far_from(src.x.to_f32(), src.y.to_f32(), b.x.to_f32(), b.y.to_f32()) } else { 0.0 }
+        out[o + 15] = p.along
+        if p.phase != DOCKED { flying += 1 }
+        count += 1
+        o += PORT_ROW
+    }
+    out[0] = count.to_f32()
+    out[1] = flown_per_minute(w)
+    out[2] = flying.to_f32()
+    out[3] = PORT_ROW.to_f32()
+    o
+}
+
+/// Contenu d'un port : ce que garde sa réserve, puis ce que porte son drone, par objet.
+pub fn port_cargo(w: World, id: u32, mut out: [f32]) -> u64 {
+    for k in 0..2 * ITEMS { out[k] = 0.0 }
+    if port_bld(w, id) {
+        let p = w.ports[(w.blds[(id - 1).to_u64()].a - 1).to_u64()]
+        for k in 0..p.n { out[p.queue[((p.head + k) % 96).to_u64()].to_u64()] += 1.0 }
+        for k in 0..p.load.to_u64() { out[ITEMS + p.cargo[k].to_u64()] += 1.0 }
+    }
+    2 * ITEMS
+}

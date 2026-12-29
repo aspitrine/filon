@@ -27,6 +27,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
 | `game/decor.blood`, `game/decor_view.blood` | Décoration et circulation : fondations ; règles, puis affichage et modèles |
+| `game/transport.blood` | Repères de la carte, téléporteurs, ports et drones de fret |
+| `game/transport_view.blood` | Modèles et affichage du transport |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Heure du jour, course du soleil et de la lune, lumière du jour |
 | `game/atmosphere.blood` | Couleurs du ciel et de la lumière selon l'heure, pour les shaders |
@@ -42,13 +44,14 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
 | `web/sound.js` | Son, entièrement synthétisé : gestes, moteur, musique et ambiance de chaque biome |
 | `web/main.js` | Lien avec le module Blood, sauvegarde |
+| `web/transport.js` | Repères sur la carte et la boussole, liste des téléporteurs, fiche des ports |
 
 ## Commandes
 
 | Touche | Action |
 |---|---|
 | ZQSD, Maj, Espace, C | Marcher, courir, sauter (maintenir : propulseur, après le palier 3), glisser ou plonger |
-| E | Utiliser ; maintenir pour extraire ou fouiller |
+| E | Utiliser ; maintenir pour extraire ou fouiller ; sur un téléporteur ou un port, choisir la destination (chiffres 1 à 9) |
 | A | Menu de construction ; 1 à 9 : barre rapide |
 | Molette ou R | Tourner ; pendant un tracé de convoyeur, orienter la dernière case |
 | T | Hauteur des convoyeurs, coffres et répartiteurs : sol, 1er étage, 2e étage |
@@ -60,9 +63,18 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | H pendant une zone | Reposer la dernière copie ; molette ou R la tourne, clic pour poser |
 | Ctrl+Z ou ⌘Z | Annuler les 20 dernières poses et démontages ; un tracé, une zone ou un démontage maintenu compte pour un |
 | Tab, M, V | Inventaire, carte, drone |
+| Carte ouverte | Cliquer ou toucher pose un repère ; le reprendre permet de le colorer, de le suivre ou de le supprimer. Au clavier : flèches (Maj pour aller vite), Entrée, Suppr |
 | P | Production : objets par minute, produits et consommés ; machines arrêtées, et repère vers la plus proche |
 
 Une zone prend les bâtiments dont la case centrale est dedans, à tous les étages, jamais la base (128 cases de côté et 400 bâtiments au plus). Sa copie garde les recettes et les réglages, pas le contenu. Elle se pose en entier ou pas du tout, contre son coût ; une foreuse qui ne tombe pas au centre d'un gisement est laissée de côté et signalée. En tactile, toucher place la copie et « Poser » la confirme.
+
+16 repères au plus, sauvegardés avec la partie. La boussole montre celui que vous suivez, même hors champ, et les trois plus proches des autres.
+
+Le téléporteur (palier 4, 10 MW en permanence) ne mène qu'à un autre téléporteur, à pied, depuis la plate-forme. Il ne répond pas quand moins de 90 % de la demande de courant est servie, ni si la plate-forme d'arrivée est encombrée. Chacun porte le nom de sa région et un numéro, qu'une copie ne reprend pas.
+
+Les ports de fret (palier 5, 8 MW chacun, 64 au plus) vont par deux ou plus : un port relié à un autre est un départ, que des convoyeurs remplissent de tous objets (90 au plus) ; son drone en porte 30 à la fois vers l'arrivée, qui les ressort par sa sortie. La destination se choisit dans la fiche du port ou sur la carte, qui trace les liaisons. Plusieurs départs peuvent viser la même arrivée ; une arrivée n'expédie pas. Un drone part plein, ou avec ce qu'il a après 12 s d'attente. Le vol dure 2,5 s plus une seconde tous les 24 m : environ 50 objets par minute à 300 m, moins qu'un convoyeur (180) à toute distance. Sans courant, il ralentit ou s'arrête en l'air.
+
+Rien ne se perd ni ne se crée en route. La liaison tient à la case de l'arrivée : si l'arrivée disparaît ou si la liaison change en vol, le drone rentre avec sa cargaison et la garde à bord jusqu'à pouvoir repartir (liaison coupée : elle rejoint la réserve et ressort par la sortie). Démonter un port rend au stock de la base ce qu'il contient, et pour un départ ce que porte son drone ; annuler repose le port et sa liaison, vides. Une copie (pipette, zone, plan) n'a ni liaison ni contenu.
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
 

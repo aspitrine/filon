@@ -28,7 +28,7 @@ function labelKeys() {
       ["Clic molette", "pipette"],
       [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
       [kk("inv"), "inventaire"],
-      [kk("map"), "carte"],
+      [kk("map"), "carte, repères"],
       [kk("stats"), "production"],
       [kk("drone"), "vue drone"],
       [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"],
@@ -187,7 +187,7 @@ function zoneWhy(verdict, z) {
   if (verdict === STAMP.BLOCKED) return `${many(z.blocked, z.slabs ? "élément" : "bâtiment")} sur une case occupée ou impraticable`;
   if (verdict === STAMP.LACKING) return "Matériaux insuffisants";
   if (verdict === STAMP.LOCKED) return `Débloqué après le palier ${z.tier}`;
-  if (verdict === STAMP.FULL) return "Limite de 4 000 bâtiments atteinte";
+  if (verdict === STAMP.FULL) return `Limite atteinte : 4 000 bâtiments ou ${PORT_MAX} ports de fret`;
   return "";
 }
 const slabbed = (n) => (n ? many(n, "dalle") : "");
@@ -360,13 +360,15 @@ function describe() {
       return f[53] ? `${name} · ${many(n, "dalle")}${lack}` : `${name} · ${act} le premier coin, puis l'opposé${lack}`;
     }
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [MINER2]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré", [WALKWAY]: "place occupée ou terrain trop haut", [STAIRS]: "il faut deux étages libres, et trois marches au plus" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (step === 2) return `${name} · ${bad(tool === DRONE_PORT && f[TALLY + DRONE_PORT] >= PORT_MAX ? `${PORT_MAX} ports au plus` : { [MINER]: "à poser sur un gisement", [MINER2]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré", [WALKWAY]: "place occupée ou terrain trop haut", [STAIRS]: "il faut deux étages libres, et trois marches au plus" }[tool] ?? "il faut un sol plat et libre")}`;
     if (ALOFT.includes(tool)) return `${name}${up}${drone ? ` · ${act} pour poser` : ""}`;
     if (f[EXTRA + 4]) return `${name} · ${act} pour ${tool === MINER2 ? "remplacer cette foreuse" : "accélérer ce tronçon"}`;
     if (isBelt(tool)) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : f[71] && RAISED.includes(tool) ? up : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
   }
+  const transport = transportLine(use);
+  if (transport) return transport;
   if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
@@ -408,7 +410,8 @@ const HALT = [null,
   { name: "Entrée vide", state: "entrée vide", color: "#ffd21f", shape: "M1 3H19L10 19Z" },
   { name: "Sortie pleine", state: "sortie bloquée", color: "#ff4a3d", shape: "M3 3H17V17H3Z" },
   { name: "Manque de courant", state: "ralentie par le manque de courant", color: "#4fd2ff", shape: "M13 0L3 12H9L6 20L17 7H11Z" },
-  { name: "Sans combustible", state: "sans combustible", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" }];
+  { name: "Sans combustible", state: "sans combustible", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" },
+  { name: "Sans liaison", state: "sans liaison", color: "#59ff9f", shape: "M6 1a5 5 0 1 1-.01 0ZM6 4a2 2 0 1 0 .01 0ZM14 9a5 5 0 1 1-.01 0ZM14 12a2 2 0 1 0 .01 0Z" }];
 function haltIcon(why) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "-1 -1 22 22");
@@ -477,6 +480,7 @@ function drawCompass() {
   let still = `${W}|${f[60]}|${f[62]}|${f[PLAYER + 24]}|${f[PLAYER + 25]}|${f[PLAYER + 12]}`;
   for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
   if (sought) still += `|${sought.id},${sought.why}`;
+  still += `|${markRev}`;
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -511,6 +515,7 @@ function drawCompass() {
   let best = null;
   game.wrecks.forEach((w, i) => { const d = Math.hypot(w.x - px, w.z - pz); if (!((f[PLAYER + 12] >> i) & 1) && d < 210 && (!best || d < best.d)) best = { ...w, d }; });
   if (best) mark(best.x, best.z, "#5ff0d6");
+  compassMarks(c, at, wrap, W, half, facing);
   if (sought) {
     // Hors du champ, le repère reste au bord, du côté où tourner.
     const d = wrap(Math.atan2(sought.x - px, pz - sought.z) * deg - facing), x = Math.min(W - 24, Math.max(24, W / 2 + (d / half) * (W / 2)));
@@ -570,6 +575,8 @@ function refreshMap() {
   c.beginPath(); c.moveTo(19, 0); c.lineTo(-12, 13); c.lineTo(-6, 0); c.lineTo(-12, -13); c.closePath();
   c.fillStyle = "#fff"; c.lineWidth = 4; c.stroke(); c.fill();
   c.restore();
+  drawTransport(c, X);
+  drawMarks(c, X);
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
@@ -577,7 +584,7 @@ function fillMapSide() {
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...halted);
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...transportLegend(line), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }
@@ -658,7 +665,7 @@ function refreshFlows() {
     if (th.getAttribute("aria-sort") !== sort) { if (sort) th.setAttribute("aria-sort", sort); else th.removeAttribute("aria-sort"); }
   }
 }
-function openStats() { counted = 0; open("stats"); refreshFlows(); }
+function openStats() { counted = 0; open("stats"); refreshFlows(); refreshFreight(); }
 function bindFlows() {
   for (const th of $("flows").querySelectorAll("th[data-sort]")) th.onclick = () => {
     // Au premier clic : les noms de A à Z, les débits du plus grand au plus petit, le solde du pire au meilleur.
@@ -672,6 +679,7 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
+  if (openTransport(kind)) return;
   if (kind === SIGN) { openSign(); return; }
   if (kind === CHEST) { openChest(); return; }
   if (kind === SORTER) { openSorter(); return; }
@@ -869,7 +877,7 @@ function show(next) {
   if (b) $(b).focus({ preventScroll: true });
 }
 async function grab() {
-  if (drone || coarse || locked()) return;
+  if (drone || coarse || locked() || panel()) return;
   try { await canvas.requestPointerLock(); }
   catch { if (state === "play" && !panel()) toast("Cliquez dans l'image pour regarder autour de vous"); }
 }
@@ -886,7 +894,7 @@ function showDrone() {
   $("hud").classList.toggle("walk", !drone);
   for (const id of ["tUse", "tJump", "tDive"]) $(id).hidden = drone;
 }
-function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); }
+function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
 function fresh() {
   won = false;
   game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -937,6 +945,7 @@ function act() {
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
   if (busy()) game.tool(0);
+  if (standing()) { openTele(); return; }
   if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
@@ -1012,7 +1021,7 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
   const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
@@ -1057,7 +1066,7 @@ function bindKeys() {
   });
   addEventListener("keyup", (e) => { keys.delete(e.code); if (actionFor(e) === "use") digging = false; });
 }
-function openMap() { open("mapD"); fillMapSide(); refreshMap(); }
+function openMap() { open("mapD"); fillMapSide(); openMapSide(); refreshMap(); }
 function bindMouse() {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousedown", (e) => {
@@ -1304,9 +1313,11 @@ function frame(now) {
     if (d?.id === "chestD") refreshChest();
     if (d?.id === "sortD") refreshSorter();
     if (d?.id === "signD" && f[55] !== machine) d.close();
+    if (d?.id === "tele") refreshTele();
+    if (d?.id === "port") refreshPort(now);
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
-    if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }
+    if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); refreshFreight(); }
     sound.hum(Math.min(0.12, f[47] * 0.0012));
     if ((sinceSave += elapsed) > 10) { sinceSave = 0; save(); }
     if (f[51] > 11 && f[48] >= game.orders.length && !won) {

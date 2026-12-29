@@ -1,0 +1,379 @@
+/// Essais du transport : repères, téléporteurs et ports de fret.
+namespace filon
+
+test "les repères se posent, changent de couleur, se suivent un à la fois et s'effacent" {
+    let w = blank_world()
+    assert add_mark(mut w, 10.0, 20.0) == 1 && add_mark(mut w, 30.0, 40.0) == 2
+    // Deux voisins n'ont pas la même couleur.
+    assert w.marks[0].color != w.marks[1].color
+    assert edit_mark(mut w, MARK_TINT, 1, 4) == 1 && w.marks[0].color == 4
+    assert edit_mark(mut w, MARK_FOLLOW, 1, 0) == 1 && edit_mark(mut w, MARK_FOLLOW, 2, 0) == 2
+    assert w.marks[0].used == MARK_SET && w.marks[1].used == MARK_FOLLOWED
+    assert edit_mark(mut w, MARK_FOLLOW, 2, 0) == 2 && w.marks[1].used == MARK_SET
+    assert edit_mark(mut w, MARK_DROP, 1, 0) == 1 && w.marks[0].used == 0
+    assert edit_mark(mut w, MARK_DROP, 1, 0) == 0 && edit_mark(mut w, MARK_TINT, 99, 1) == 0
+    // L'emplacement libéré ressert.
+    assert add_mark(mut w, 1.0, 2.0) == 1
+}
+
+test "seize repères au plus, toujours sur la carte, et une partie neuve les oublie" {
+    let w = blank_world()
+    for i in 0..16u32 { assert add_mark(mut w, i.to_f32(), 0.0) == i + 1 }
+    assert add_mark(mut w, 1.0, 1.0) == 0
+    assert edit_mark(mut w, MARK_DROP, 16, 0) == 16 && add_mark(mut w, 9999.0, -9999.0) == 16
+    assert w.marks[15].x == (LOW + SIZE).to_f32() && w.marks[15].z == LOW.to_f32()
+    let out = Vec.filled<f32>(80, 0.0)
+    assert mark_list(w, mut out) == 80 && out[0] == 1.0 && out[75] == 16.0
+    reset(mut w, 5)
+    assert mark_list(w, mut out) == 0
+}
+
+/// Pose un bâtiment de transport et le rend.
+fn built(mut w: World, kind: u32, x: i32, y: i32) -> Bld {
+    assert put_bld(mut w, kind, x, y, 0)
+    w.blds[(at(w, x, y) - 1).to_u64()]
+}
+
+/// Debout au milieu de la plate-forme.
+fn step_on(mut w: World, x: i32, y: i32) {
+    w.px = x.to_f32() + 0.5
+    w.pz = y.to_f32() + 0.5
+    w.py = PAD_TOP
+}
+
+test "le téléporteur se débloque au palier 4 et ses voisins sont numérotés par région" {
+    let w = blank_world()
+    take(mut w, TELEPORTER)
+    assert w.tool == 0
+    w.level = 4
+    take(mut w, TELEPORTER)
+    assert w.tool == TELEPORTER
+    let a = built(mut w, TELEPORTER, 20, 20)
+    let b = built(mut w, TELEPORTER, 30, 20)
+    let far = built(mut w, TELEPORTER, 188, 48)
+    assert a.opt == 1 && b.opt == 2 && far.opt == 1
+    assert region_of(w, a) == PRAIRIE && region_of(w, far) == DESERT
+    // Le numéro libéré ressert.
+    erase(mut w, (at(w, 20, 20) - 1).to_u64())
+    assert built(mut w, TELEPORTER, 40, 20).opt == 1
+}
+
+test "on passe d'un téléporteur à l'autre, à pied, sur la plate-forme et avec du courant" {
+    let w = blank_world()
+    let _ = built(mut w, TELEPORTER, 20, 20)
+    let _ = built(mut w, TELEPORTER, 188, 48)
+    let there = at(w, 188, 48)
+    run(mut w, 1)
+    assert w.demand == 20.0
+    step_on(mut w, 10, 10)
+    assert on_pad(w) == 0 && teleport(mut w, there) == TP_OFF_PAD
+    step_on(mut w, 20, 20)
+    assert teleport(mut w, on_pad(w)) == TP_GONE && teleport(mut w, at(w, 48, 48)) == TP_GONE && teleport(mut w, 999) == TP_GONE
+    w.riding = 1
+    assert teleport(mut w, there) == TP_VEHICLE
+    w.riding = 0
+    w.ratio = 0.5
+    assert teleport(mut w, there) == TP_NO_POWER && w.px == 20.5
+    w.ratio = 1.0
+    assert teleport(mut w, there) == TP_DONE
+    assert w.px == 188.5 && w.pz == 48.5 && w.py == PAD_TOP && on_pad(w) == there
+    assert blocked(w, w.px, w.pz, w.py) == 0 && biome(w, w.px, w.pz) == DESERT && (w.places >> DESERT) & 1 == 1
+}
+
+test "l'arrivée cherche une place libre, et refuse s'il n'y en a pas" {
+    let w = blank_world()
+    let _ = built(mut w, TELEPORTER, 20, 20)
+    let _ = built(mut w, TELEPORTER, 40, 20)
+    let there = at(w, 40, 20)
+    step_on(mut w, 20, 20)
+    // Un buggy garé au bord laisse de la place de l'autre côté.
+    w.cars[0] = Car { kind: BUGGY, x: 42.4, y: 0.0, z: 20.5, ..NO_CAR }
+    assert teleport(mut w, there) == TP_DONE && far_from(w.px, w.pz, 42.4, 20.5) >= 2.2
+    step_on(mut w, 20, 20)
+    w.cars[0] = Car { kind: BUGGY, x: 40.5, y: 0.0, z: 20.5, ..NO_CAR }
+    assert teleport(mut w, there) == TP_OCCUPIED && w.px == 20.5
+}
+
+test "un téléporteur privé de courant le signale" {
+    let w = blank_world()
+    let _ = built(mut w, TELEPORTER, 20, 20)
+    for k in 0..6i32 { let _ = built(mut w, TELEPORTER, 4 + 4 * k, 40) }
+    run(mut w, 5)
+    assert w.ratio < 0.9 && w.stats.halt[(at(w, 20, 20) - 1).to_u64()] == NO_POWER
+}
+
+test "une copie prend un nouveau numéro ; annuler un démontage rend le sien" {
+    let w = blank_world()
+    w.level = 4
+    w.stock[FRAME.to_u64()] = 40
+    w.stock[CABLE.to_u64()] = 200
+    w.stock[STEEL.to_u64()] = 200
+    take(mut w, TELEPORTER)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 30, 20) == PLACED
+    face(mut w, 30, 20)
+    assert sample(mut w) && click_at(mut w, 40, 20) == PLACED
+    assert bld_at(w, 40, 20).opt == 3
+    select(mut w, 25, 15, 35, 25)
+    assert zone_copy(mut w) == STARTED
+    face(mut w, 20, 30)
+    assert click(mut w) == PLACED && bld_at(w, 20, 30).opt == 4
+    zone_stop(mut w)
+    take(mut w, REMOVE)
+    assert click_at(mut w, 30, 20) == REMOVED
+    assert undo(mut w) == PLACED && bld_at(w, 30, 20).opt == 2
+}
+
+/// Un objet de plus dans la réserve du port posé en (x, y), comme s'il venait d'un convoyeur.
+fn supply(mut w: World, x: i32, y: i32, item: u32) -> bool { push(mut w, x, y, 0, item) }
+fn port_of(w: World, x: i32, y: i32) -> Port { w.ports[(bld_at(w, x, y).a - 1).to_u64()] }
+fn connect(mut w: World, x1: i32, y1: i32, x2: i32, y2: i32) -> u32 { link_ports(mut w, at(w, x1, y1), at(w, x2, y2)) }
+
+/// Tout ce qui porte cet objet : stock, réserves des ports, soutes et convoyeurs.
+fn total(w: World, item: u32) -> u32 {
+    let n = have(w, item)
+    for r in 0..MAX_PORTS {
+        let p = w.ports[r]
+        if p.owner == 0 { continue }
+        for k in 0..p.n { if p.queue[((p.head + k) % 96).to_u64()].to_u32() == item { n += 1 } }
+        for k in 0..p.load.to_u64() { if p.cargo[k].to_u32() == item { n += 1 } }
+    }
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind != BELT { continue }
+        if b.item0 == item { n += 1 }
+        if b.item1 == item { n += 1 }
+    }
+    n
+}
+
+/// Deux ports loin l'un de l'autre, reliés, avec du courant à revendre.
+fn freight_line(mut w: World, far: i32) {
+    w.level = 5
+    let _ = built(mut w, DRONE_PORT, 0, 20)
+    let _ = built(mut w, DRONE_PORT, far, 20)
+    assert connect(mut w, 0, 20, far, 20) == LINK_DONE
+}
+
+test "relier : un départ n'a qu'une arrivée, une arrivée n'expédie pas" {
+    let w = blank_world()
+    let _ = built(mut w, DRONE_PORT, 0, 20)
+    let _ = built(mut w, DRONE_PORT, 20, 20)
+    let _ = built(mut w, DRONE_PORT, 40, 20)
+    assert connect(mut w, 0, 20, 0, 20) == LINK_GONE && link_ports(mut w, at(w, 0, 20), at(w, 48, 48)) == LINK_GONE
+    assert connect(mut w, 0, 20, 40, 20) == LINK_DONE
+    // Plusieurs départs peuvent viser la même arrivée.
+    assert connect(mut w, 20, 20, 40, 20) == LINK_DONE
+    assert connect(mut w, 40, 20, 0, 20) == LINK_SENDS
+    assert targeted(w, bld_at(w, 40, 20)) && dest_of(w, bld_at(w, 0, 20)) == at(w, 40, 20)
+    let _ = built(mut w, DRONE_PORT, 60, 20)
+    assert connect(mut w, 40, 20, 60, 20) == LINK_RECEIVES
+    assert link_ports(mut w, at(w, 0, 20), 0) == LINK_DONE && bld_at(w, 0, 20).turn == 0
+    // Seul un départ prend ce qui arrive par convoyeur, et il accepte plusieurs objets.
+    assert !supply(mut w, 0, 20, IRON) && supply(mut w, 20, 20, IRON) && supply(mut w, 20, 20, COAL) && supply(mut w, 20, 20, ROD)
+    assert port_of(w, 20, 20).n == 3
+}
+
+test "du convoyeur au convoyeur : les objets traversent sans se perdre ni se créer" {
+    let w = blank_world()
+    freight_line(mut w, 200)
+    // La sortie de l'arrivée mène à la base.
+    assert rotate_to(mut w, 200, 20, 1)
+    for y in 22..47i32 { let _ = put_bld(mut w, BELT, 200, y, 1) }
+    let before = total(w, IRON)
+    for _ in 0..30u64 { assert supply(mut w, 0, 20, IRON) }
+    assert total(w, IRON) == before + 30
+    run(mut w, 2)
+    assert port_of(w, 0, 20).phase == DOCKED
+    run(mut w, 2)
+    assert port_of(w, 0, 20).phase == OUTBOUND && port_of(w, 0, 20).load == 30 && port_of(w, 0, 20).n == 0
+    let flight = leg(0, 20, 200, 20)
+    assert (flight - (HOP + 200.0 / DRONE_SPEED)).abs() < 0.001
+    run(mut w, flight.to_u64() + 1)
+    assert port_of(w, 0, 20).phase == THERE
+    run(mut w, 4)
+    assert port_of(w, 0, 20).phase == INBOUND && port_of(w, 0, 20).load == 0
+    run(mut w, 40)
+    assert port_of(w, 0, 20).phase == DOCKED && port_of(w, 200, 20).n == 0
+    assert total(w, IRON) == before + 30
+}
+
+/// Tourne le bâtiment de la case vers `dir`.
+fn rotate_to(mut w: World, x: i32, y: i32, dir: u32) -> bool {
+    let id = at(w, x, y)
+    if id == 0 { return false }
+    w.blds[(id - 1).to_u64()].dir = dir
+    true
+}
+
+test "un drone à moitié vide finit par partir" {
+    let w = blank_world()
+    freight_line(mut w, 60)
+    assert supply(mut w, 0, 20, PLATE)
+    run(mut w, 10)
+    assert port_of(w, 0, 20).phase == DOCKED
+    run(mut w, 3)
+    assert port_of(w, 0, 20).phase == OUTBOUND && port_of(w, 0, 20).load == 1
+}
+
+test "départ démonté en vol : réserve et cargaison reviennent au stock" {
+    let w = blank_world()
+    freight_line(mut w, 200)
+    let iron = total(w, IRON)
+    for _ in 0..40u64 { assert supply(mut w, 0, 20, IRON) }
+    run(mut w, 6)
+    assert port_of(w, 0, 20).phase == OUTBOUND && port_of(w, 0, 20).n == 10
+    take(mut w, REMOVE)
+    assert click_at(mut w, 0, 20) == REMOVED
+    assert have(w, IRON) == iron + 40 && total(w, IRON) == iron + 40
+    assert port_of(w, 200, 20).n == 0
+    // Annuler repose le port et sa liaison, vide : rien n'est créé.
+    assert undo(mut w) == PLACED
+    assert bld_at(w, 0, 20).turn != 0 && dest_of(w, bld_at(w, 0, 20)) == at(w, 200, 20) && total(w, IRON) == iron + 40
+    assert port_of(w, 0, 20).n == 0 && bld_at(w, 0, 20).opt == 1
+}
+
+test "copier un départ ne copie ni sa liaison ni son contenu" {
+    let w = blank_world()
+    freight_line(mut w, 100)
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    assert supply(mut w, 0, 20, IRON)
+    select(mut w, -3, 17, 3, 23)
+    assert zone_copy(mut w) == STARTED
+    face(mut w, 0, 40)
+    assert click(mut w) == PLACED
+    let copy = bld_at(w, 0, 40)
+    assert copy.kind == DRONE_PORT && copy.turn == 0 && port_of(w, 0, 40).n == 0 && copy.opt != bld_at(w, 0, 20).opt
+    assert bld_at(w, 0, 20).turn != 0 && port_of(w, 0, 20).n == 1
+}
+
+test "arrivée démontée en vol : le drone rentre avec sa cargaison et attend" {
+    let w = blank_world()
+    freight_line(mut w, 200)
+    let iron = total(w, IRON)
+    for _ in 0..30u64 { assert supply(mut w, 0, 20, IRON) }
+    run(mut w, 8)
+    assert port_of(w, 0, 20).phase == OUTBOUND
+    let half = port_of(w, 0, 20).along
+    take(mut w, REMOVE)
+    assert click_at(mut w, 200, 20) == REMOVED
+    run(mut w, 1)
+    assert port_of(w, 0, 20).phase == INBOUND && port_of(w, 0, 20).along < half
+    run(mut w, 20)
+    assert port_of(w, 0, 20).phase == DOCKED && port_of(w, 0, 20).load == 30 && total(w, IRON) == iron + 30
+    assert halt_reason(w, bld_at(w, 0, 20)) == NO_LINK
+    // Un autre bâtiment prend la place et le numéro : la liaison, tenue par la case, n'en veut pas.
+    assert put_bld(mut w, SMELTER, 200, 20, 0)
+    run(mut w, 10)
+    assert port_of(w, 0, 20).phase == DOCKED && dest_of(w, bld_at(w, 0, 20)) == 0
+    erase(mut w, (at(w, 200, 20) - 1).to_u64())
+    // Un port reposé au même endroit reprend les livraisons.
+    let _ = built(mut w, DRONE_PORT, 200, 20)
+    run(mut w, 30)
+    assert port_of(w, 0, 20).load == 0 && total(w, IRON) == iron + 30
+}
+
+test "liaison retirée en vol : la cargaison revient dans la réserve du départ" {
+    let w = blank_world()
+    freight_line(mut w, 200)
+    let iron = total(w, IRON)
+    for _ in 0..30u64 { assert supply(mut w, 0, 20, IRON) }
+    run(mut w, 8)
+    assert link_ports(mut w, at(w, 0, 20), 0) == LINK_DONE
+    assert rotate_to(mut w, 0, 20, 2)
+    run(mut w, 20)
+    // Il n'expédie plus : la réserve ressort par sa sortie, faute de convoyeur elle y reste.
+    assert port_of(w, 0, 20).load == 0 && port_of(w, 0, 20).n == 30 && total(w, IRON) == iron + 30
+}
+
+test "arrivée pleine : le drone attend sans rien perdre, et repart quand la place se libère" {
+    let w = blank_world()
+    freight_line(mut w, 60)
+    let r = (bld_at(w, 60, 20).a - 1).to_u64()
+    w.ports[r].n = HOLD - 10
+    for k in 0..(HOLD - 10).to_u64() { w.ports[r].queue[k] = ROD.to_u8() }
+    let (iron, rod) = (total(w, IRON), total(w, ROD))
+    for _ in 0..30u64 { assert supply(mut w, 0, 20, IRON) }
+    run(mut w, 30)
+    assert port_of(w, 0, 20).phase == THERE && port_of(w, 0, 20).load == 20 && port_of(w, 60, 20).n == HOLD
+    assert total(w, IRON) == iron + 30 && total(w, ROD) == rod
+    assert halt_reason(w, bld_at(w, 0, 20)) == FULL && halt_reason(w, bld_at(w, 60, 20)) == FULL
+    // Un convoyeur en sortie vide l'arrivée : seize objets tiennent dessus, le drone en pose autant.
+    for x in 62..70i32 { let _ = put_bld(mut w, BELT, x, 20, 0) }
+    run(mut w, 40)
+    assert port_of(w, 0, 20).load == 4 && port_of(w, 60, 20).n == HOLD && total(w, IRON) + total(w, ROD) == iron + rod + 30
+    w.ports[r].n = 0
+    run(mut w, 1)
+    assert port_of(w, 0, 20).load == 0 && port_of(w, 0, 20).phase == INBOUND
+}
+
+test "sans courant, le drone reste en l'air où il est" {
+    let w = blank_world()
+    freight_line(mut w, 200)
+    for _ in 0..30u64 { assert supply(mut w, 0, 20, IRON) }
+    run(mut w, 8)
+    let along = port_of(w, 0, 20).along
+    for k in 0..20i32 { let _ = built(mut w, TELEPORTER, -40 + 4 * k, 40) }
+    w.charge = 0.0
+    run(mut w, 1)
+    assert w.ratio < 0.9
+    for k in 0..20i32 { erase(mut w, (at(w, -40 + 4 * k, 40) - 1).to_u64()) }
+    assert port_of(w, 0, 20).phase == OUTBOUND && port_of(w, 0, 20).along > along && port_of(w, 0, 20).along < along + 0.15
+}
+
+test "le vol en cours est dans la partie sauvegardée" {
+    let w = blank_world()
+    let tail = std.mem.size_of<Stats>() + std.mem.size_of<Memo>()
+    assert kept().to_u64() >= std.mem.size_of<Port>() * MAX_PORTS + CELLS * 3 * 2
+    assert kept().to_u64() + tail < std.mem.size_of<World>()
+}
+
+/// Objets livrés à 300 cases par un seul drone qu'on ne laisse jamais manquer, en une minute.
+fn carried(mut w: World, far: i32) -> u32 {
+    freight_line(mut w, far)
+    let delivered: u32 = 0
+    let r = (bld_at(w, far, 20).a - 1).to_u64()
+    for _ in 0..1800u64 {
+        let _ = supply(mut w, 0, 20, IRON)
+        let _ = supply(mut w, 0, 20, IRON)
+        simulate(mut w, DT)
+        delivered += w.ports[r].n
+        w.ports[r].n = 0
+    }
+    delivered
+}
+
+test "débit : utile à 300 cases, et sous un convoyeur même à deux pas" {
+    let w = blank_world()
+    let long = carried(mut w, 300)
+    let far = blank_world()
+    let short = carried(mut far, 8)
+    // Un convoyeur porte trois objets par seconde.
+    assert long >= 30 && long <= 90
+    assert short > long && short < 180
+}
+
+test "au hasard, ni les liaisons ni les démontages ne perdent ou créent d'objets" (seed: u64, mut random: std.Tape) {
+    let w = blank_world()
+    w.level = 5
+    w.seed = seed.to_u32() | 1
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    let sent: u32 = 0
+    for _ in 0..60u64 {
+        let (x, y) = (12 * random.pick(4).to_i32(), 20 + 12 * random.pick(2).to_i32())
+        let (p, q) = (12 * random.pick(4).to_i32(), 20 + 12 * random.pick(2).to_i32())
+        match random.pick(7) {
+            0 => { if at(w, x, y) == 0 { let _ = put_bld(mut w, DRONE_PORT, x, y, 0) } }
+            1 => { if at(w, x, y) != 0 { erase(mut w, (at(w, x, y) - 1).to_u64()) } }
+            2 => { let _ = link_ports(mut w, at(w, x, y), at(w, p, q)) }
+            3 => { let _ = link_ports(mut w, at(w, x, y), 0) }
+            4 => { for _ in 0..random.pick(40) { if supply(mut w, x, y, IRON) { sent += 1 } } }
+            5 => {
+                take(mut w, REMOVE)
+                let _ = click_at(mut w, x, y)
+            }
+            _ => { let _ = undo(mut w) }
+        }
+        run(mut w, random.pick(5))
+        assert total(w, IRON) == 500 + sent
+    }
+}
