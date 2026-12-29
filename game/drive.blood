@@ -129,7 +129,7 @@ pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
     let i = (w.riding - 1).to_u64()
     let c = w.cars[i]
     let boat = c.kind == BOAT
-    let boost: f32 = if has_up(w, UP_MOTOR) { 1.35 } else { 1.0 }
+    let boost: f32 = (if has_up(w, UP_MOTOR) { 1.35 } else { 1.0 }) * perk(w, B_CAR)
     let top = (if boat { 17.0 } else { 23.0 }) * boost
     let (s, k) = c.yaw.sin_cos()
     let floor = car_floor(w, c.kind, c.x, c.z)

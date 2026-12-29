@@ -23,6 +23,8 @@ const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
 const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Premier lancement", "Électronique", "Informatique", "Voiles solaires", "Station habitée"];
+/** Les améliorations des commandes sans fin, dans l'ordre de Blood : nom, et ce qu'un niveau ajoute. */
+const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énergie", "de production"], ["Foreuses", "de rendement"], ["Batteries", "de réserve"], ["Propulseur", "d'autonomie"], ["Véhicules", "de vitesse"], ["Base", "de courant"]];
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués",
   "Quartz, verre et circuits débloqués", "Façonneuse, plastique et carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
@@ -46,7 +48,7 @@ async function loadGame() {
   // La première ligne des tables donne leur largeur, le nombre de cristaux, puis le nombre de lignes de chacune.
   const table = view(scratch, w.g_tables(scratch, scratchFloats) >>> 0).slice(), [width, gems, ...sizes] = table;
   let next = 1;
-  const [items, recipes, kinds, orders, looks, nodes, wrecks] = sizes.slice(0, 7).map((count) =>
+  const [items, recipes, kinds, orders, looks, nodes, wrecks, perks] = sizes.slice(0, 8).map((count) =>
     Array.from({ length: count }, () => table.subarray(next * width, ++next * width)));
   /** Les lots (objet, quantité) rangés à partir de la place `from`, sans les vides. */
   const lots = (r, from, count) => Array.from({ length: count }, (_, k) => [r[from + 2 * k], r[from + 2 * k + 1]]).filter(([, q]) => q > 0);
@@ -58,6 +60,7 @@ async function loadGame() {
     recipes: recipes.map((r, id) => ({ id, machine: r[0], tier: r[1], time: r[2], out: r[3], n: r[4], in: lots(r, 5, 4) })),
     kinds: kinds.map((r) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], cost: lots(r, 3, 3) })),
     orders: orders.map((r) => lots(r, 3, 3)),
+    perks: perks.map((r) => ({ max: r[0], step: r[1] })),
     paint: (k) => Array.from(looks[k].subarray(0, 3)),
     /** Modèles de l'icône d'un bâtiment. */
     parts: (k) => Array.from(looks[k].subarray(4, 4 + looks[k][3])),
@@ -86,6 +89,7 @@ async function loadGame() {
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     ship: () => w.g_ship(world) === 1,
+    improve: (k) => w.g_improve(world, k) === 1,
     draw(a) { w.g_draw(world, a, frame, frameFloats); return view(frame, frameFloats); },
     /** Production et consommation par objet : débits, et courbes des dernières minutes. */
     flows() {

@@ -92,15 +92,19 @@ function refreshHeld() {
 }
 
 // ── Objectif en cours ───────────────────────────────────────────────────────
+/** Après le dernier palier, les commandes sans fin. */
+const endless = () => f[48] >= game.orders.length;
+const orderName = () => (endless() ? `Commande n° ${f[EXTRA + 36] + 1}` : `Palier ${f[48] + 1} : ${ORDER[f[48]]}`);
+/** Lots de la commande en cours ; Blood range ceux des commandes sans fin en quantité × 64 + objet. */
+const wanted = () => (endless() ? [37, 38, 39].map((k) => [f[EXTRA + k] % 64, Math.floor(f[EXTRA + k] / 64)]) : game.orders[f[48]]);
 function refreshOrder() {
-  const level = f[48];
-  set("level", level, () => {
-    const lots = game.orders[level] ?? [];
-    $("orderT").textContent = level < game.orders.length ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
+  const lots = wanted();
+  set("level", orderName(), () => {
+    $("orderT").textContent = orderName();
     $("needs").replaceChildren(...lots.map(([item]) => el("li", "", itemIcon(item), ITEM[item], el("span"), el("i", "", el("b")))));
     forget("need");
   });
-  (game.orders[level] ?? []).forEach(([item, n], i) => set("need" + i, Math.min(f[STOCK + item], n), (v) => {
+  lots.forEach(([item, n], i) => set("need" + i, Math.min(f[STOCK + item], n), (v) => {
     const li = $("needs").children[i];
     li.classList.toggle("done", v >= n);
     li.children[1].textContent = `${v} / ${n}`;
@@ -138,6 +142,7 @@ function hint() {
   if (f[51] > 0 && level < game.orders.length) return "La fusée est en vol. Elle reviendra se poser pour la commande suivante ; la station, elle, grandit dans le ciel.";
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
+  if (f[EXTRA + 42]) return "Une amélioration à choisir au terminal de la base.";
   if (starved()) return level >= 3 ? "Le courant manque et tout ralentit. Ravitaillez une centrale, ou ajoutez des panneaux et des éoliennes." : level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
   if (level === 0) {
     if (!n(MINER)) return "Prenez la foreuse et posez-la sur un gisement de fer, à l'ouest de la base.";
@@ -156,6 +161,7 @@ function hint() {
   if (level === 7) return "Le pétrole du marais, au sud, donne plastique et carburant. La façonneuse assemble l'ordinateur.";
   if (level === 8) return "La bauxite des montagnes, au nord, donne l'aluminium : des tôles, puis des voiles solaires avec du verre.";
   if (level === 9) return "La résine de la forêt, à l'ouest, donne le caoutchouc : coques, habitats et moteurs complètent la station.";
+  if (endless()) return "La station est habitée. Les commandes continuent, de plus en plus grosses, contre des améliorations.";
   return "";
 }
 
@@ -187,16 +193,16 @@ function describe() {
 /** Les deux lignes sous la barre d'une fiche : puissance, puis ce qui la fait varier. */
 function powerLines(kind, watts) {
   const line = (t) => el("div", "soft", t), percent = (v) => `${Math.round(v * 100)} %`;
-  if (kind === BATTERY) return [line(`Réserve : ${number.format(Math.round(f[EXTRA + 11]))} / ${number.format(f[EXTRA + 12])} MJ`), line(`${number.format(game.kinds[kind].store)} MJ par batterie`)];
+  if (kind === BATTERY) return [line(`Réserve : ${number.format(Math.round(f[EXTRA + 11]))} / ${number.format(f[EXTRA + 12])} MJ`), line(`${number.format(Math.round(f[EXTRA + 12] / f[TALLY + BATTERY]))} MJ par batterie`)];
   if (SOURCES.includes(kind)) return [line(`Site : ${percent(f[EXTRA + 9])}`), line(`${kind === WIND ? "Vent" : "Ensoleillement"} ${percent(2 * f[40])}`)];
-  return [line(kind === GENERATOR ? `Fournit ${game.kinds[kind].gives} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
+  return [line(kind === GENERATOR ? `Fournit ${Math.round(f[EXTRA + 8])} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
 }
 /** État de la machine visée : texte, et vrai si tout va bien. */
 function status() {
   const kind = f[38], why = f[EXTRA + 16];
   if (why === 2) return [`attend : ${game.recipes[f[39]].in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]).join(", ").toLowerCase()}`, false];
   if (why) return [HALT[why].state, false];
-  if (kind === GENERATOR) return [`${game.kinds[kind].gives} MW`, true];
+  if (kind === GENERATOR) return [`${Math.round(f[EXTRA + 8])} MW`, true];
   if (SOURCES.includes(kind)) return [`${Math.round(f[EXTRA + 8])} MW`, true];
   if (kind === BATTERY) return [`chargées à ${Math.round(charged() * 100)} %`, f[EXTRA + 11] > 0];
   return [f[40] > 0 || kind === MINER ? "en marche" : "prête", true];
@@ -480,7 +486,7 @@ function openMachine() {
   $("recipesT").hidden = $("setup").hidden = !list.length;
   $("recipes").replaceChildren(...list.map((r) => {
     const from = r.in.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
-    const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time)}`));
+    const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time / f[EXTRA + 41])}`));
     b.dataset.recipe = r.id;
     b.onclick = () => { game.setRecipe(machine, r.id); sound.act(R.STARTED); };
     return b;
@@ -492,12 +498,12 @@ function refreshMachine() {
   const kind = f[38], id = f[39];
   if (f[55] !== machine) { $("mach").close(); return; }
   const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
-  const r = game.recipes[id] ?? {}, [text, good] = status(), drill = (f[PLAYER + 12] & 1) ? 1 : 1.5;
-  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12]].join(), () => {
+  const r = game.recipes[id] ?? {}, [text, good] = status(), haste = f[EXTRA + 41], drill = ((f[PLAYER + 12] & 1) ? 1 : 1.5) / haste;
+  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
     if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
     else if (kind === GENERATOR) ins = [slot(4, f[RESERVES], "12 / min")];
-    else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
+    else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time / haste))); outs = [slot(r.out, f[43], perMinute(r.n, r.time / haste))]; }
     const bar = el("i", "", el("b", "p"));
     $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, ...powerLines(kind, watts)), el("div", "side", ...outs));
     $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
@@ -511,15 +517,15 @@ function openHub() {
   open("hubD");
 }
 function refreshHub() {
-  const level = f[48], lots = game.orders[level] ?? [];
+  const level = f[48], lots = wanted(), pending = f[EXTRA + 42];
   const list = game.recipes.filter((r) => r.id && r.tier <= level && r.id !== 3);
   if (!list.some((r) => r.id === bench)) bench = 1;
-  set("hub", [level, f[49], f[51] > 0, bench, ...ITEM.map((_, i) => f[STOCK + i])].join(), () => {
-    $("hubO").textContent = level < game.orders.length ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
+  set("hub", [orderName(), f[49], f[51] > 0, f[EXTRA + 40], pending, bench, ...ITEM.map((_, i) => f[STOCK + i])].join(), () => {
+    $("hubO").textContent = orderName();
     $("hubN").replaceChildren(...costList(lots));
-    $("hubS").hidden = level >= game.orders.length;
     $("hubS").disabled = f[49] !== 1;
-    $("hubP").textContent = f[51] > 0 && level < game.orders.length ? "La fusée est en vol : attendez son retour." : level < game.orders.length - 1 ? `Débloque : ${NEWS[level + 1].replace(/ débloqué.*/, "").toLowerCase()}.` : level === game.orders.length - 1 ? "Dernier palier : la station sera habitée." : "";
+    refreshPerks(pending);
+    $("hubP").textContent = f[51] > 0 ? "La fusée est en vol : attendez son retour." : endless() ? `Commandes livrées : ${f[EXTRA + 36]}. Chacune vaut une amélioration.` : level < game.orders.length - 1 ? `Débloque : ${NEWS[level + 1].replace(/ débloqué.*/, "").toLowerCase()}.` : "Dernier palier : la station sera habitée.";
     const focus = document.activeElement?.dataset?.craft;
     $("bench").replaceChildren(...list.map((r) => {
       const small = el("small", r.in.some(([i, n]) => f[STOCK + i] < n) ? "bad" : "", r.in.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + "));
@@ -535,6 +541,20 @@ function refreshHub() {
     $("craftT").textContent = `Maintenir pour fabriquer : ${ITEM[r.out].toLowerCase()} (${number.format(f[STOCK + r.out])} en stock)`;
   });
   $("craft").firstElementChild.style.transform = `scaleX(${f[PLAYER + 6] === CRAFT ? f[PLAYER + 5] : 0})`;
+}
+function refreshPerks(pending) {
+  const focus = document.activeElement?.dataset?.perk;
+  $("perks").hidden = !endless();
+  $("perkT").textContent = pending > 1 ? `Améliorations à choisir : ${pending}` : pending ? "Une amélioration à choisir" : "Améliorations";
+  $("perkL").replaceChildren(...game.perks.map(({ max, step }, k) => {
+    const have = (f[EXTRA + 40] >> (3 * k)) & 7, [name, what] = PERK[k];
+    const b = el("button", "", el("strong", "", name), el("small", "", `${step < 1 ? `+${Math.round(step * 100)} %` : `+${step} MW`} ${what}`), el("small", "", `${have} / ${max}`));
+    b.dataset.perk = k;
+    b.disabled = !pending || have >= max;
+    b.onclick = () => { if (game.improve(k)) { sound.act(R.STARTED); save(); } };
+    return b;
+  }));
+  if (focus) $("perkL").querySelector(`[data-perk="${focus}"]`)?.focus();
 }
 function bindPanels() {
   for (const d of document.querySelectorAll("dialog")) {
@@ -686,6 +706,7 @@ function ship() {
   // Un seul message au centre : la bannière porte aussi la touche quand la fusée part.
   if (level < game.orders.length) banner(`Palier ${level} livré${flying ? back : ""}`, NEWS[level], 5500);
   else if (flying) toast(`Mise à feu${back}`, 4000);
+  else toast(f[EXTRA + 42] ? "Commande livrée : une amélioration à choisir au terminal" : "Commande livrée", 4000);
   save();
 }
 

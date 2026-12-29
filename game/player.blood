@@ -185,7 +185,7 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
         b.air = 1.0
     } else if jump && !grounded && b.air > 0.2 && w.level >= JET_TIER && b.fuel > 0.0 {
         b.thrust = 1
-        b.fuel -= dt / (if has_up(w, UP_TANK) { 3.6 } else { 1.8 })
+        b.fuel -= dt / ((if has_up(w, UP_TANK) { 3.6 } else { 1.8 }) * perk(w, B_JET))
         w.vy = std.f32.min(w.vy + 42.0 * dt, 6.0)
     }
     b.jump = if jump { 1 } else { 0 }

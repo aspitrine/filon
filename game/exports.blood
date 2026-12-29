@@ -96,6 +96,9 @@ pub fn g_rotate(mut w: World, turn: u32) { rotate(mut w, turn) }
 pub fn g_recipe(mut w: World, id: u32, r: u32) -> u32 { if set_recipe(mut w, id, r) { 1 } else { 0 } }
 @export("g_ship")
 pub fn g_ship(mut w: World) -> u32 { if ship(mut w) { 1 } else { 0 } }
+/// Choisit une amélioration gagnée par les commandes sans fin.
+@export("g_improve")
+pub fn g_improve(mut w: World, k: u32) -> u32 { if improve(mut w, k) { 1 } else { 0 } }
 
 @export("g_draw")
 pub fn g_draw(w: World, aspect: f32, mut out: [f32]) -> u32 { draw(w, aspect, mut out).to_u32() }
@@ -127,16 +130,16 @@ const ROW: u64 = 16
 /// cristaux, puis le nombre de lignes de chaque table ; les tables suivent dans cet ordre : objets
 /// (couleur, modèle), recettes (machine, niveau, durée, produit, quantité, quatre ingrédients), coûts
 /// (niveau, puissance consommée et fournie, puis trois lots à partir de 3, réserve en 9), commandes (lots à partir de 3), bâtiments
-/// (couleur, nombre de modèles de l'icône, modèles), gisements, épaves.
+/// (couleur, nombre de modèles de l'icône, modèles), gisements, épaves, améliorations (niveaux, pas).
 @export("g_tables")
 pub fn g_tables(mut out: [f32]) -> u32 {
-    let sizes: [u64; 7] = [ITEMS, MAX_RECIPES.to_u64(), KINDS, ORDERS.to_u64(), KINDS, NODES, WRECKS]
+    let sizes: [u64; 8] = [ITEMS, MAX_RECIPES.to_u64(), KINDS, ORDERS.to_u64(), KINDS, NODES, WRECKS, BONUSES]
     let rows: u64 = 1
-    for i in 0..7u64 { rows += sizes[i] }
+    for i in 0..8u64 { rows += sizes[i] }
     for i in 0..rows * ROW { out[i] = 0.0 }
     out[0] = ROW.to_f32()
     out[1] = GEMS.to_f32()
-    for i in 0..7u64 { out[2 + i] = sizes[i].to_f32() }
+    for i in 0..8u64 { out[2 + i] = sizes[i].to_f32() }
     let o = ROW
     for i in 0..ITEMS.to_u32() {
         let c = item_color(i)
@@ -193,6 +196,11 @@ pub fn g_tables(mut out: [f32]) -> u32 {
         out[o + 1] = WRECK[i].z
         o += ROW
     }
+    for k in 0..BONUSES.to_u32() {
+        out[o] = perk_max(k).to_f32()
+        out[o + 1] = perk_step(k)
+        o += ROW
+    }
     o.to_u32()
 }
 
@@ -241,6 +249,7 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_click(mut w)
     n += g_recipe(mut w, 0, 0)
     n += g_ship(mut w)
+    n += g_improve(mut w, 0)
     n += g_sample(mut w)
     n += g_setup(mut w, 0)
     n += g_undo(mut w)

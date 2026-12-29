@@ -580,6 +580,7 @@ fn status(w: World, mut out: [f32]) {
     out[71] = w.height.to_f32()
     // Raison d'arrêt du bâtiment visé, sans le délai des signaux.
     out[EXTRA + 16] = halt_reason(w, b).to_f32()
+    story_status(w, b, mut out)
     out[RESERVES] = b.a.to_f32()
     out[RESERVES + 1] = b.b.to_f32()
     out[RESERVES + 2] = b.c.to_f32()
