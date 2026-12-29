@@ -19,8 +19,10 @@ pub struct Stats {
     head: u32, filled: u32, age: f32, made: [u32; 2880], used: [u32; 2880],
     /// Par bâtiment : raison d'arrêt signalée, et secondes passées à ne pas marcher.
     halt: [u32; 4000], idle: [f32; 4000],
+    /// Objets livrés par les drones, tranche par tranche.
+    flown: [u32; 60],
 }
-pub const NO_STATS: Stats = Stats { head: 0, filled: 0, age: 0.0, made: [0; 2880], used: [0; 2880], halt: [0; 4000], idle: [0.0; 4000] }
+pub const NO_STATS: Stats = Stats { head: 0, filled: 0, age: 0.0, made: [0; 2880], used: [0; 2880], halt: [0; 4000], idle: [0.0; 4000], flown: [0; 60] }
 
 /// Oublie tout ce qui a été observé.
 pub fn forget_stats(mut w: World) {
@@ -32,6 +34,7 @@ pub fn forget_stats(mut w: World) {
         w.stats.used[i] = 0
     }
     for i in 0..MAX_BLDS { forget_halt(mut w, i) }
+    for i in 0..SLICES { w.stats.flown[i] = 0 }
 }
 
 pub fn tick_stats(mut w: World, dt: f32) {
@@ -45,11 +48,20 @@ pub fn tick_stats(mut w: World, dt: f32) {
         w.stats.made[row + i] = 0
         w.stats.used[row + i] = 0
     }
+    w.stats.flown[w.stats.head.to_u64()] = 0
 }
 
 /// À appeler là où un bâtiment sort ou détruit réellement des objets.
 pub fn count_made(mut w: World, item: u32, n: u32) { if n > 0 { w.stats.made[w.stats.head.to_u64() * ITEMS + item.to_u64()] += n } }
 pub fn count_used(mut w: World, item: u32, n: u32) { if n > 0 { w.stats.used[w.stats.head.to_u64() * ITEMS + item.to_u64()] += n } }
+
+pub fn count_flown(mut w: World, n: u32) { w.stats.flown[w.stats.head.to_u64()] += n }
+/// Objets livrés par les drones par minute, sur la dernière minute.
+pub fn flown_per_minute(w: World) -> f32 {
+    let sum: u32 = 0
+    for ago in 0..std.num.min(w.stats.filled.to_u64(), RECENT) + 1 { sum += w.stats.flown[(w.stats.head.to_u64() + SLICES - ago) % SLICES] }
+    sum.to_f32() * 60.0 / covered(w)
+}
 
 /// Place de la tranche d'il y a `ago` tranches.
 fn row_of(w: World, ago: u64) -> u64 { (w.stats.head.to_u64() + SLICES - ago) % SLICES * ITEMS }
@@ -110,7 +122,9 @@ pub const NO_INPUT: u32 = 2
 pub const FULL: u32 = 3
 pub const NO_POWER: u32 = 4
 pub const NO_FUEL: u32 = 5
-pub const HALTS: u64 = 6
+/// Port de fret sans liaison, ou dont l'arrivée manque.
+pub const NO_LINK: u32 = 6
+pub const HALTS: u64 = 7
 /// Temps d'arrêt avant de le signaler, pour ne pas clignoter entre deux fournées.
 pub const PATIENCE: f32 = 3.0
 /// Part du courant demandé en dessous de laquelle une machine est dite manquer de courant.
@@ -126,6 +140,7 @@ pub fn halt_reason(w: World, b: Bld) -> u32 {
         }
         GENERATOR => if b.t <= 0.0 && b.a == 0 { NO_FUEL } else { RUNNING },
         TELEPORTER => if w.ratio < STARVED { NO_POWER } else { RUNNING },
+        DRONE_PORT => port_halt(w, b),
         _ => RUNNING,
     }
 }

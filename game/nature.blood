@@ -394,6 +394,11 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         61 => battery(mut out),
         62 => teleporter(mut out),
         63 => tele_ring(mut out),
-        _ => if id >= M_SIGN && id < M_SIGN + HALTS - 1 { sign_model((id - M_SIGN).to_u32() + 1, mut out) } else { 0 },
+        64 => drone_port(mut out),
+        65 => drone(mut out),
+        66 => rotor(mut out),
+        67 => cargo_crate(mut out),
+        68 => sign_model(NO_LINK, mut out),
+        _ => if id >= M_SIGN && id < M_SIGN + NO_FUEL.to_u64() { sign_model((id - M_SIGN).to_u32() + 1, mut out) } else { 0 },
     }
 }

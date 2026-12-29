@@ -14,10 +14,11 @@ Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie" });
 Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale. Meilleur au désert, moins bon en forêt et dans les marais.",
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
   21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve." });
-const TELEPORTER = 30;
-Object.assign(KIND, { 30: "Téléporteur" });
-Object.assign(ABOUT, { 30: "Montez sur la plate-forme et utilisez-la pour rejoindre un autre téléporteur. Demande 10 MW en permanence." });
-GROUPS.push(["Transport", [30]]);
+const DRONE_PORT = 29, TELEPORTER = 30;
+Object.assign(KIND, { 29: "Port de fret", 30: "Téléporteur" });
+Object.assign(ABOUT, { 29: "Reliez-en deux : des convoyeurs remplissent le départ, un drone porte les objets à l'arrivée, qui les ressort.",
+  30: "Montez sur la plate-forme et utilisez-la pour rejoindre un autre téléporteur." });
+GROUPS.push(["Transport", [29, 30]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
@@ -110,8 +111,8 @@ async function loadGame() {
     },
     /** Machines arrêtées : le nombre par raison, puis chacune. */
     halts() {
-      const all = view(scratch, w.g_halts(world, scratch, scratchFloats) >>> 0), count = Array.from(all.subarray(0, 6));
-      return { count, list: Array.from({ length: (all.length - 6) / 4 }, (_, i) => ({ id: all[6 + 4 * i], x: all[7 + 4 * i], z: all[8 + 4 * i], why: all[9 + 4 * i] })) };
+      const all = view(scratch, w.g_halts(world, scratch, scratchFloats) >>> 0), count = Array.from(all.subarray(0, 7));
+      return { count, list: Array.from({ length: (all.length - 7) / 4 }, (_, i) => ({ id: all[7 + 4 * i], x: all[8 + 4 * i], z: all[9 + 4 * i], why: all[10 + 4 * i] })) };
     },
     /** Repères de la carte (voir `g_mark`) : la liste, puis les actions. */
     marks() { const n = w.g_marks(world, scratch, scratchFloats) >>> 0, v = view(scratch, n); return Array.from({ length: n / 5 }, (_, i) => ({ id: v[5 * i], x: v[5 * i + 1], z: v[5 * i + 2], color: v[5 * i + 3], followed: v[5 * i + 4] === 1 })); },
@@ -122,6 +123,13 @@ async function loadGame() {
       return { powered: v[0] === 1, list: Array.from({ length: (n - 1) / 6 }, (_, i) => { const [id, code, x, z, d, free] = v.subarray(1 + 6 * i, 7 + 6 * i); return { id, code, x, z, d, free: free === 1 }; }) };
     },
     teleport: (id) => w.g_teleport(world, id) >>> 0,
+    /** Ports de fret, leurs distances et durées comptées depuis `from` ; contenu de l'un ; liaison. */
+    ports(from = 0) {
+      const n = w.g_ports(world, from, scratch, scratchFloats) >>> 0, v = view(scratch, n), row = v[3];
+      return { rate: v[1], flying: v[2], list: Array.from({ length: v[0] }, (_, i) => { const [id, code, x, z, dest, link, targeted, held, load, phase, leg, dx, dz, why, d, along] = v.subarray(4 + row * i, 4 + row * (i + 1)); return { id, code, x, z, dest, link, targeted: targeted === 1, n: held, load, phase, leg, dx, dz, why, d, along }; }) };
+    },
+    port: (id) => view(scratch, w.g_port(world, id, scratch, scratchFloats) >>> 0),
+    link: (from, to) => w.g_link(world, from, to) >>> 0,
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
     model(id) { return view(scratch, (w.g_model(id, scratch, scratchFloats) >>> 0) * 8); },
     base: (id) => w.g_base(id) >>> 0,

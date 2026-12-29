@@ -30,6 +30,7 @@ function addMark(x, z) {
 }
 /** Choisit un repère proche du point, ou en pose un. `reach` en mètres. */
 function mapPoint(x, z, reach) {
+  if (picking) { pickPort(x, z, reach); return; }
   const near = marks.map((m) => [Math.hypot(m.x - x, m.z - z), m]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0])[0];
   if (!near) { addMark(x, z); return; }
   picked = near[1].id;
@@ -49,9 +50,12 @@ function showMarks() {
     return el("li", "", b);
   }));
   if (focus) $("markList").querySelector(`[data-mark="${focus}"]`)?.focus();
-  const m = marks.find((m) => m.id === picked);
+  const m = picking ? null : marks.find((m) => m.id === picked);
   $("markEdit").hidden = !m;
-  $("markTip").textContent = m ? "" : coarse ? "Touchez la carte pour poser un repère, touchez-le pour le modifier." : "Cliquez sur la carte, ou flèches puis Entrée, pour poser un repère.";
+  $("markHere").hidden = !!picking;
+  // La consigne passe aussi dans le titre : sur un téléphone, le texte est sous la carte.
+  $("mapT").textContent = picking ? "Choisissez l'arrivée" : "Carte";
+  $("markTip").textContent = picking ? (coarse ? "Touchez le port d'arrivée." : "Cliquez le port d'arrivée, ou flèches puis Entrée. Échap annule.") : m ? "" : coarse ? "Touchez la carte pour poser un repère, touchez-le pour le modifier." : "Cliquez sur la carte, ou flèches puis Entrée, pour poser un repère.";
   if (!m) return;
   $("markFollow").textContent = m.followed ? "Ne plus suivre" : "Suivre";
   [...$("tints").children].forEach((b, c) => b.setAttribute("aria-pressed", String(c === m.color)));
@@ -105,9 +109,11 @@ function compassMarks(c, at, wrap, W, half, facing) {
   if (lead) pin(lead, edge, true);
 }
 function openMapSide() {
-  cursor.on = false;
-  cursor.x = f[PLAYER + 24];
-  cursor.z = f[PLAYER + 25];
+  // Pour choisir une arrivée, le curseur part du port de départ.
+  const src = picking && game.ports().list.find((p) => p.id === picking);
+  cursor.on = !!src;
+  cursor.x = src ? src.x : f[PLAYER + 24];
+  cursor.z = src ? src.z : f[PLAYER + 25];
   picked = 0;
   readMarks();
   showMarks();
@@ -149,7 +155,7 @@ function bindMarks() {
       cursor.on = true;
       if (!e.repeat) mapPoint(cursor.x, cursor.z, 9);
       done();
-    } else if ((e.code === "Delete" || e.code === "Backspace") && picked) {
+    } else if ((e.code === "Delete" || e.code === "Backspace") && picked && !picking) {
       changeMark(MARK.DROP, picked);
       $("big").focus();
       done();
@@ -204,20 +210,23 @@ function travel(t) {
 }
 /** La ligne sous le viseur pour un bâtiment de transport, ou rien. */
 function transportLine(use) {
+  if (f[38] === DRONE_PORT) return portLine(use);
   if (standing()) return `<strong>Téléporteur ${placeName(f[EXTRA + PAD_NAME])}</strong> · ${use("se téléporter")}`;
   if (f[38] === TELEPORTER) return `<strong>Téléporteur ${placeName(f[EXTRA + SEEN_NAME])}</strong> · ${f[EXTRA + 16] ? '<span class="bad">courant insuffisant</span>' : "montez sur la plate-forme"}`;
   return "";
 }
 /** Utiliser ou toucher un bâtiment de transport. Vrai s'il n'y a plus rien à faire. */
 function openTransport(kind) {
+  if (kind === DRONE_PORT) { openPort(f[55]); return true; }
   if (kind !== TELEPORTER) return false;
   if (f[EXTRA + PAD] === f[55]) openTele();
   else toast("Montez sur la plate-forme pour vous téléporter");
   return true;
 }
-const transportLegend = (line) => (f[TALLY + TELEPORTER] ? [line("#8a6bff", "Téléporteurs", f[TALLY + TELEPORTER])] : []);
+const transportLegend = (line) => [[TELEPORTER, "#8a6bff", "Téléporteurs"], [DRONE_PORT, FREIGHT, "Ports de fret"]].filter(([k]) => f[TALLY + k]).map(([k, color, name]) => line(color, name, f[TALLY + k]));
 /** Les téléporteurs sur la carte, avec leur nom. */
 function drawTransport(c, X) {
+  drawPorts(c, X);
   for (const t of game.teleports().list) {
     c.save();
     c.translate(X(t.x), X(t.z));
@@ -228,14 +237,152 @@ function drawTransport(c, X) {
     c.restore();
   }
 }
-function bindTransport() {
-  bindMarks();
-  $("tele").addEventListener("keydown", (e) => {
+/** Dans une liste de destinations, le chiffre choisit. */
+function digitList(dialog, list) {
+  $(dialog).addEventListener("keydown", (e) => {
     const d = digitOf(e.code);
     if (d < 0 || d > 8 || e.ctrlKey || e.metaKey || e.altKey) return;
     // Sans quoi le même chiffre, une fois le panneau refermé, prendrait un outil.
     e.preventDefault();
     e.stopPropagation();
-    if (!e.repeat) $("teleList").children[d]?.click();
+    if (!e.repeat) $(list).children[d]?.click();
   });
+}
+
+// ── Drones de fret ──────────────────────────────────────────────────────────
+// Places de `g_link` et de l'image ; phases du drone.
+const SEEN_LINK = 55, LINK = { DONE: 1, SENDS: 2, RECEIVES: 3, GONE: 4 }, PHASE = { DOCKED: 0, OUT: 1, THERE: 2, BACK: 3 };
+const LINK_WHY = { [LINK.SENDS]: "Ce port expédie déjà : il ne peut pas recevoir", [LINK.RECEIVES]: "Ce port reçoit : il ne peut pas expédier", [LINK.GONE]: "Ce port n'existe plus" };
+const FREIGHT = "#4fe0c4", PORT_MAX = 64;
+/** Port dont la fiche est ouverte ; port dont on choisit l'arrivée sur la carte. */
+let shownPort = 0, picking = 0, portAt = 0;
+const seconds = (s) => `${number.format(Math.ceil(s))} s`;
+
+function portLine(use) {
+  const link = f[EXTRA + SEEN_LINK], why = f[EXTRA + 16];
+  const to = link === -2 ? "arrivée" : link === -1 ? '<span class="bad">arrivée disparue</span>' : link === 0 ? '<span class="bad">sans liaison</span>' : `vers ${placeName(link)}`;
+  const state = why === 3 ? ' · <span class="bad">arrivée pleine</span>' : why === 4 ? ' · <span class="bad">courant insuffisant</span>' : "";
+  return `<strong>Port de fret</strong> · ${to}${state} · ${use("ouvrir")}`;
+}
+function openPort(id) {
+  shownPort = id;
+  portAt = 0;
+  forget("port");
+  refreshPort(performance.now());
+  open("port");
+  ($("portList").querySelector('[aria-current="true"]') ?? $("portList").querySelector("button:not(:disabled)") ?? $("port").querySelector(".x")).focus();
+}
+/** Ce que dit la fiche de la liaison et du drone. */
+function portText(me, dest, list) {
+  if (me.targeted) return [`Arrivée de ${list.filter((p) => p.dest === me.id).map((p) => placeName(p.code)).join(", ")}`, me.why === 3 ? "Réserve pleine : branchez un convoyeur sur la sortie." : me.why === 4 ? "Courant insuffisant." : "Les objets ressortent par la sortie, sur un convoyeur."];
+  const back = me.phase === PHASE.BACK || me.load ? "Le drone rapporte sa cargaison et la garde." : "";
+  if (me.link === 0) return ["Sans liaison", back || "Choisissez une arrivée : ce port deviendra un départ."];
+  if (me.link < 0) return ["Arrivée disparue", `${back} Reposez un port à la même place ou choisissez-en un autre.`];
+  const slow = me.why === 4 ? " Courant insuffisant." : "";
+  const flight = me.phase === PHASE.OUT ? `Drone en vol, arrivée dans ${seconds((1 - me.along) * dest.leg)}.`
+    : me.phase === PHASE.BACK ? `Drone sur le retour, au port dans ${seconds(me.along * dest.leg)}.`
+      : me.phase === PHASE.THERE ? (me.why === 3 ? "Arrivée pleine : le drone attend." : "Drone au-dessus de l'arrivée.")
+        : me.n + me.load ? "Drone au quai, en chargement." : "Drone au quai. Amenez des objets par convoyeur.";
+  return [`Départ vers ${placeName(dest.code)} · ${number.format(Math.round(dest.d))} m, ${seconds(dest.leg)} de vol`, flight + slow];
+}
+function refreshPort(now) {
+  if (now - portAt < 250) return;
+  portAt = now;
+  const { list } = game.ports(shownPort), me = list.find((p) => p.id === shownPort);
+  if (!me) { $("port").close(); return; }
+  const dest = list.find((p) => p.id === me.dest), [title, note] = portText(me, dest, list);
+  set("portT", me.code, () => { $("portT").textContent = `Port de fret ${placeName(me.code)}`; });
+  set("portS", title, (v) => { $("portS").textContent = v; });
+  set("portF", note, (v) => { $("portF").textContent = v; });
+  const held = game.port(shownPort);
+  set("portI", held.join(), () => {
+    const fill = (box, from) => {
+      const rows = [];
+      for (let i = 1; i < ITEM.length; i++) if (held[from + i]) rows.push(el("li", "", itemIcon(i), el("span", "", ITEM[i]), el("em", "", String(held[from + i]))));
+      $(box).replaceChildren(...(rows.length ? rows : [el("li", "soft", "Vide")]));
+    };
+    fill("portR", 0);
+    fill("portC", held.length / 2);
+  });
+  set("portN", `${me.n}|${me.load}`, () => { $("portRT").textContent = `Réserve ${me.n} / 90`; $("portCT").textContent = `Soute ${me.load} / 30`; });
+  $("portDest").hidden = me.targeted;
+  $("portCut").hidden = !me.link;
+  const others = list.filter((p) => p.id !== me.id).sort((a, b) => a.d - b.d);
+  $("portPick").disabled = !others.length;
+  set("portL", [me.dest, ...others.flatMap((p) => [p.id, p.code, p.link !== 0, Math.round(p.d)])].join(), () => {
+    $("portNote").textContent = others.length ? "" : "Construisez un second port là où les objets doivent arriver.";
+    const focus = document.activeElement?.dataset?.port;
+    $("portList").replaceChildren(...others.map((p, i) => {
+      const b = el("button", "", el("kbd", "", i < 9 ? String(i + 1) : "·"), el("strong", "", placeName(p.code)), el("span", "soft", p.link ? "expédie déjà" : `${number.format(Math.round(p.d))} m · ${seconds(p.leg)}`));
+      b.dataset.port = p.id;
+      b.disabled = !!p.link;
+      b.setAttribute("aria-current", String(p.id === me.dest));
+      b.onclick = () => link(shownPort, p.id);
+      return b;
+    }));
+    if (focus) $("portList").querySelector(`[data-port="${focus}"]`)?.focus();
+  });
+}
+/** Relie, ou coupe avec `to` à 0. Vrai si c'est fait. */
+function link(from, to) {
+  const r = game.link(from, to);
+  if (r !== LINK.DONE) { sound.act(R.BLOCKED); toast(LINK_WHY[r]); return false; }
+  sound.act(to ? R.PLACED : R.REMOVED);
+  portAt = 0;
+  save();
+  return true;
+}
+function pickPort(x, z, reach) {
+  const from = picking, near = game.ports().list.filter((p) => p.id !== from).map((p) => [Math.hypot(p.x - x, p.z - z), p]).filter(([d]) => d < Math.max(reach, 5)).sort((a, b) => a[0] - b[0])[0];
+  if (!near) { toast(coarse ? "Touchez un port de fret" : "Visez un port de fret"); return; }
+  if (!link(from, near[1].id)) return;
+  picking = 0;
+  $("mapD").close();
+  openPort(from);
+}
+/** Les liaisons sur la carte, avec leur sens, les ports et les drones en vol. */
+function drawPorts(c, X) {
+  const { list } = game.ports();
+  const stroke = (color, width) => { c.strokeStyle = color; c.lineWidth = width; c.stroke(); };
+  for (const p of list) {
+    const q = list.find((q) => q.id === p.dest);
+    if (!q) continue;
+    const [ax, ay, bx, by] = [X(p.x), X(p.z), X(q.x), X(q.z)], a = Math.atan2(by - ay, bx - ax);
+    c.save();
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
+    stroke("#14171a", 6); c.setLineDash([12, 8]); stroke(FREIGHT, 3); c.setLineDash([]);
+    c.translate((ax + bx) / 2, (ay + by) / 2);
+    c.rotate(a);
+    c.beginPath(); c.moveTo(9, 0); c.lineTo(-6, 8); c.lineTo(-6, -8); c.closePath();
+    stroke("#14171a", 3); c.fillStyle = FREIGHT; c.fill();
+    c.restore();
+  }
+  for (const p of list) {
+    c.save();
+    c.translate(X(p.x), X(p.z));
+    if (p.id === picking) { c.beginPath(); c.arc(0, 0, 19, 0, 7); stroke("#fff", 3); }
+    c.beginPath(); c.rect(-10, -10, 20, 20); c.fillStyle = FREIGHT; c.fill(); stroke("#f1efea", 2.5);
+    c.beginPath(); c.moveTo(-5, -5); c.lineTo(5, 5); c.moveTo(5, -5); c.lineTo(-5, 5); stroke("#14171a", 2.5);
+    // Le nom passe au-dessus : sous le point, un téléporteur voisin met le sien.
+    c.font = '600 17px "Avenir Next", system-ui, sans-serif'; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "#14171a"; c.fillStyle = "#cbfff2";
+    c.strokeText(placeName(p.code), 0, -17); c.fillText(placeName(p.code), 0, -17);
+    c.restore();
+  }
+  for (const p of list) {
+    if (p.phase === PHASE.DOCKED) continue;
+    c.beginPath(); c.arc(X(p.dx), X(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
+  }
+}
+/** Le fret dans le tableau de production. */
+function refreshFreight() {
+  const { list, rate, flying } = game.ports();
+  set("freight", list.length ? `Fret aérien : ${number.format(Math.round(rate))} objets / min livrés, ${flying} drone${flying > 1 ? "s" : ""} en vol.` : "", (v) => { $("freight").textContent = v; });
+}
+function bindTransport() {
+  bindMarks();
+  digitList("tele", "teleList");
+  digitList("port", "portList");
+  $("portCut").onclick = () => { link(shownPort, 0); ($("portList").querySelector("button:not(:disabled)") ?? $("port").querySelector(".x")).focus(); };
+  $("portPick").onclick = () => { picking = shownPort; $("port").close(); openMap(); };
+  $("mapD").addEventListener("close", () => { picking = 0; });
 }

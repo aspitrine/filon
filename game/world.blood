@@ -116,6 +116,8 @@ pub struct World {
     /// Matérialisation de chaque bâtiment, de 0 (posé à l'instant) à 1. Négatif : pas commencée.
     age: [f32; 4000],
     grid: [u16; 786432],
+    /// Fiches des ports de fret : réserves et drones en vol (voir `transport.blood`).
+    ports: [Port; 64],
     // À partir d'ici, tout se recalcule : la sauvegarde s'arrête avant (voir `kept`).
     path: [Step; 120],
     memo: Memo,
@@ -244,6 +246,7 @@ pub fn reset(mut w: World, seed: u32) {
     for i in 0..ITEMS { w.stock[i] = 0 }
     for i in 0..MAX_BLDS { w.blds[i] = NO_BLD }
     for i in 0..CELLS * LEVELS.to_u64() { w.grid[i] = 0 }
+    for i in 0..MAX_PORTS { w.ports[i] = NO_PORT }
     w.stock[PLATE.to_u64()] = 150
     w.stock[ROD.to_u64()] = 40
     put_bld(mut w, HUB, 48, 48, 0)
@@ -265,7 +268,7 @@ pub fn put_at(mut w: World, kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32
             break
         }
     }
-    if slot == MAX_BLDS { return false }
+    if slot == MAX_BLDS || kind == DRONE_PORT && free_port(w) == MAX_PORTS { return false }
     let node = node_at(x, y)
     w.blds[slot] = Bld { kind, x, y, dir, z, z2, opt: survey(w, kind, x, y), recipe: if kind == MINER && node < NODES { NODE[node].item } else { 0 }, ..NO_BLD }
     w.age[slot] = 0.0
@@ -288,6 +291,7 @@ fn occupy(mut w: World, b: Bld, id: u32) {
 }
 
 pub fn erase(mut w: World, i: u64) {
+    release_port(mut w, i)
     forget_halt(mut w, i)
     occupy(mut w, w.blds[i], 0)
     w.blds[i] = NO_BLD
@@ -296,7 +300,7 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == DRONE_PORT }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
@@ -346,6 +350,7 @@ pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool 
             if w.stock[k] < 99999 { w.stock[k] += 1 }
             return true
         }
+        DRONE_PORT => return feed_port(mut w, b, item),
         GENERATOR => {
             if item != COAL || b.a >= 8 { return false }
             b.a += 1
@@ -393,6 +398,7 @@ pub fn simulate(mut w: World, dt: f32) {
             SOLAR | WIND => supply += run_source(mut w, i, dt)
             BATTERY => banks += 1
             TELEPORTER => demand += run_teleporter(mut w, i, dt)
+            DRONE_PORT => demand += run_port(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
         watch(mut w, i, dt)

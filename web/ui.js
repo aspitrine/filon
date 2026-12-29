@@ -167,7 +167,7 @@ function zoneWhy(verdict, z) {
   if (verdict === STAMP.BLOCKED) return `${many(z.blocked, "bâtiment")} sur une case occupée ou impraticable`;
   if (verdict === STAMP.LACKING) return "Matériaux insuffisants";
   if (verdict === STAMP.LOCKED) return `Débloqué après le palier ${z.tier}`;
-  if (verdict === STAMP.FULL) return "Limite de 4 000 bâtiments atteinte";
+  if (verdict === STAMP.FULL) return `Limite atteinte : 4 000 bâtiments ou ${PORT_MAX} ports de fret`;
   return "";
 }
 const drills = (n) => (n > 1 ? `${n} foreuses sans gisement ignorées` : "1 foreuse sans gisement ignorée");
@@ -319,7 +319,7 @@ function describe() {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
     if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (step === 2) return `${name} · ${bad(tool === DRONE_PORT && f[TALLY + DRONE_PORT] >= PORT_MAX ? `${PORT_MAX} ports au plus` : { [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
@@ -360,7 +360,8 @@ const HALT = [null,
   { name: "Entrée vide", state: "entrée vide", color: "#ffd21f", shape: "M1 3H19L10 19Z" },
   { name: "Sortie pleine", state: "sortie bloquée", color: "#ff4a3d", shape: "M3 3H17V17H3Z" },
   { name: "Manque de courant", state: "ralentie par le manque de courant", color: "#4fd2ff", shape: "M13 0L3 12H9L6 20L17 7H11Z" },
-  { name: "Sans combustible", state: "attend du charbon", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" }];
+  { name: "Sans combustible", state: "attend du charbon", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" },
+  { name: "Sans liaison", state: "sans liaison", color: "#59ff9f", shape: "M6 1a5 5 0 1 1-.01 0ZM6 4a2 2 0 1 0 .01 0ZM14 9a5 5 0 1 1-.01 0ZM14 12a2 2 0 1 0 .01 0Z" }];
 function haltIcon(why) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "-1 -1 22 22");
@@ -614,7 +615,7 @@ function refreshFlows() {
     if (th.getAttribute("aria-sort") !== sort) { if (sort) th.setAttribute("aria-sort", sort); else th.removeAttribute("aria-sort"); }
   }
 }
-function openStats() { counted = 0; open("stats"); refreshFlows(); }
+function openStats() { counted = 0; open("stats"); refreshFlows(); refreshFreight(); }
 function bindFlows() {
   for (const th of $("flows").querySelectorAll("th[data-sort]")) th.onclick = () => {
     // Au premier clic : les noms de A à Z, les débits du plus grand au plus petit, le solde du pire au meilleur.
@@ -736,7 +737,7 @@ function show(next) {
   if (b) $(b).focus({ preventScroll: true });
 }
 async function grab() {
-  if (drone || coarse || locked()) return;
+  if (drone || coarse || locked() || panel()) return;
   try { await canvas.requestPointerLock(); }
   catch { if (state === "play" && !panel()) toast("Cliquez dans l'image pour regarder autour de vous"); }
 }
@@ -872,7 +873,7 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", tele: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
@@ -1157,9 +1158,10 @@ function frame(now) {
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "tele") refreshTele();
+    if (d?.id === "port") refreshPort(now);
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
-    if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }
+    if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); refreshFreight(); }
     sound.hum(Math.min(0.12, f[47] * 0.0012));
     if ((sinceSave += elapsed) > 10) { sinceSave = 0; save(); }
     if (f[51] > 11 && !won) {

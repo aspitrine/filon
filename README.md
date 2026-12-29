@@ -23,7 +23,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
-| `game/transport.blood` | Repères de la carte, téléporteurs |
+| `game/transport.blood` | Repères de la carte, téléporteurs, ports et drones de fret |
 | `game/transport_view.blood` | Modèles et affichage du transport |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
@@ -35,7 +35,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `web/render.js` | WebGL 2 : tri de ce qui est visible, matières, ombres, ciel, eau |
 | `web/ui.js` | Interface, clavier, souris, tactile |
 | `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
-| `web/transport.js` | Repères sur la carte et la boussole, liste des téléporteurs |
+| `web/transport.js` | Repères sur la carte et la boussole, liste des téléporteurs, fiche des ports |
 | `web/main.js` | Lien avec le module Blood, son, sauvegarde |
 
 ## Commandes
@@ -43,7 +43,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | Touche | Action |
 |---|---|
 | ZQSD, Maj, Espace, C | Marcher, courir, sauter (maintenir : propulseur, après le palier 3), glisser ou plonger |
-| E | Utiliser ; maintenir pour extraire ou fouiller ; sur un téléporteur, choisir la destination (chiffres 1 à 9) |
+| E | Utiliser ; maintenir pour extraire ou fouiller ; sur un téléporteur ou un port, choisir la destination (chiffres 1 à 9) |
 | A | Menu de construction ; 1 à 9 : barre rapide |
 | Molette ou R | Tourner ; pendant un tracé de convoyeur, orienter la dernière case |
 | T | Hauteur d'un convoyeur : sol, 1er étage, 2e étage |
@@ -63,6 +63,10 @@ Une zone prend les bâtiments dont la case centrale est dedans, à tous les éta
 16 repères au plus, sauvegardés avec la partie. La boussole montre celui que vous suivez, même hors champ, et les trois plus proches des autres.
 
 Le téléporteur (palier 4, 10 MW en permanence) ne mène qu'à un autre téléporteur, à pied, depuis la plate-forme. Il ne répond pas quand moins de 90 % de la demande de courant est servie, ni si la plate-forme d'arrivée est encombrée. Chacun porte le nom de sa région et un numéro, qu'une copie ne reprend pas.
+
+Les ports de fret (palier 5, 8 MW chacun, 64 au plus) vont par deux ou plus : un port relié à un autre est un départ, que des convoyeurs remplissent de tous objets (90 au plus) ; son drone en porte 30 à la fois vers l'arrivée, qui les ressort par sa sortie. La destination se choisit dans la fiche du port ou sur la carte, qui trace les liaisons. Plusieurs départs peuvent viser la même arrivée ; une arrivée n'expédie pas. Un drone part plein, ou avec ce qu'il a après 12 s d'attente. Le vol dure 2,5 s plus une seconde tous les 24 m : environ 50 objets par minute à 300 m, moins qu'un convoyeur (180) à toute distance. Sans courant, il ralentit ou s'arrête en l'air.
+
+Rien ne se perd ni ne se crée en route. La liaison tient à la case de l'arrivée : si l'arrivée disparaît ou si la liaison change en vol, le drone rentre avec sa cargaison et la garde à bord jusqu'à pouvoir repartir (liaison coupée : elle rejoint la réserve et ressort par la sortie). Démonter un port rend au stock de la base ce qu'il contient, et pour un départ ce que porte son drone ; annuler repose le port et sa liaison, vides. Une copie (pipette, zone, plan) n'a ni liaison ni contenu.
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
 

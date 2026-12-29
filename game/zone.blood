@@ -303,7 +303,11 @@ fn check(mut w: World) {
     w.memo.zone.skipped = skipped
     w.memo.zone.blocked = blocked
     w.memo.zone.unset = unset
-    w.memo.zone.full = if used + count.to_u64() > MAX_BLDS { 1 } else { 0 }
+    // Les fiches de fret sont comptées à part.
+    let ports: u64 = 0
+    for i in 0..w.memo.zone.n.to_u64() { if w.memo.zone.piece[i].kind == DRONE_PORT && w.memo.zone.state[i] == FREE { ports += 1 } }
+    for i in 0..MAX_PORTS { if w.ports[i].owner != 0 { ports += 1 } }
+    w.memo.zone.full = if used + count.to_u64() > MAX_BLDS || ports > MAX_PORTS { 1 } else { 0 }
 }
 
 /// Le bilan, avec le stock et le palier du moment : ils changent sans que la case visée bouge.
