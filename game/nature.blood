@@ -326,9 +326,9 @@ fn wing_normal(q: f32) -> math.Vec3 {
 /// Écrit le modèle `id` dans `out` et renvoie son nombre de sommets.
 pub fn model(id: u64, mut out: [f32]) -> u64 {
     match id {
-        0 => straight(mut out),
-        1 => corner(mut out, 1.0),
-        2 => corner(mut out, -1.0),
+        0 => straight(mut out, TREAD),
+        1 => corner(mut out, 1.0, TREAD),
+        2 => corner(mut out, -1.0, TREAD),
         3 => router(mut out),
         4 => cross(mut out),
         5 => miner(mut out),
@@ -390,6 +390,9 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         52 => kelp(mut out),
         M_CHEST => chest(mut out),
         M_SORTER => sorter(mut out),
+        M_FAST_STRAIGHT => fast_straight(mut out),
+        M_FAST_LEFT => fast_corner(mut out, 1.0),
+        M_FAST_RIGHT => fast_corner(mut out, -1.0),
         _ => 0,
     }
 }

@@ -20,15 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 55
+pub const MODELS: u64 = 58
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 55] = [
+pub const CAP: [u32; 58] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
-    600, 600,
+    600, 600, 3600, 900, 900,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -85,6 +85,10 @@ const M_FERN: u64 = 51
 const M_KELP: u64 = 52
 const M_CHEST: u64 = 53
 const M_SORTER: u64 = 54
+// Convoyeur rapide : tout droit, puis les deux virages.
+const M_FAST_STRAIGHT: u64 = 55
+const M_FAST_LEFT: u64 = 56
+const M_FAST_RIGHT: u64 = 57
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -97,7 +101,7 @@ fn family(m: u64) -> u32 {
     match m {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
-        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST | M_SORTER => ON_LINE,
+        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST | M_SORTER | M_FAST_STRAIGHT | M_FAST_LEFT | M_FAST_RIGHT => ON_LINE,
         M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
@@ -119,6 +123,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         BOAT => (M_BOAT, MODELS),
         CHEST => (M_CHEST, MODELS),
         SORTER => (M_SORTER, MODELS),
+        FAST_BELT => (M_FAST_STRAIGHT, MODELS),
         _ => (MODELS, MODELS),
     }
 }
@@ -183,6 +188,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         BOAT => math.Vec3.new(0.80, 0.80, 0.76),
         CHEST => math.Vec3.new(0.34, 0.44, 0.13),
         SORTER => math.Vec3.new(0.20, 0.07, 0.36),
+        FAST_BELT => math.Vec3.new(0.04, 0.30, 0.78),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -191,7 +197,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
 fn tall(kind: u32) -> f32 {
     match kind {
         0 => 0.0,
-        BELT | CROSS | LIFT => 0.6,
+        BELT | FAST_BELT | CROSS | LIFT => 0.6,
         ROUTER => 0.9,
         CHEST => 1.25,
         SORTER => 1.1,
@@ -352,7 +358,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 55] }
+struct Base { at: [u64; 58] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -410,7 +416,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 55] }
+    let base = Base { at: [0; 58] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -531,7 +537,7 @@ fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
     let id = at_level(w, x - dx(m), y - dy(m), z)
     if id == 0 { return false }
     let b = w.blds[(id - 1).to_u64()]
-    if b.kind == BELT || b.kind == LIFT { return b.dir == m && b.z2 == z }
+    if is_belt(b.kind) || b.kind == LIFT { return b.dir == m && b.z2 == z }
     if b.kind == ROUTER || b.kind == CROSS { return true }
     if b.kind == CHEST { return b.dir == m }
     if b.kind == SORTER { return m != back(b.dir) }
@@ -539,11 +545,13 @@ fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
 }
 
 fn belt_model(w: World, b: Bld) -> u64 {
-    if feeds(w, b.x, b.y, b.z, b.dir) { return M_STRAIGHT }
+    if feeds(w, b.x, b.y, b.z, b.dir) { return sped(b.kind, M_STRAIGHT) }
     let left = feeds(w, b.x, b.y, b.z, (b.dir + 1) % 4)
     let right = feeds(w, b.x, b.y, b.z, (b.dir + 3) % 4)
-    if left == right { M_STRAIGHT } else if left { M_LEFT } else { M_RIGHT }
+    sped(b.kind, if left == right { M_STRAIGHT } else if left { M_LEFT } else { M_RIGHT })
 }
+/// La même pièce en version rapide.
+fn sped(kind: u32, m: u64) -> u64 { if kind == FAST_BELT { m + M_FAST_STRAIGHT } else { m } }
 
 /// Position d'un objet entré vers `m`, sortant vers `d`, à l'avancement `t`.
 fn ride(x: i32, y: i32, m: u32, d: u32, t: f32) -> (math.Vec3, f32) {
@@ -599,16 +607,17 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
     let c = dx(b.dir).to_f32()
     let s = dy(b.dir).to_f32()
     let doomed = w.tool == REMOVE && w.hover == i.to_u32() + 1
-    let color = if doomed { math.Vec3.new(1.0, 0.05, 0.03) } else { paint(b.kind) }
+    // Élévateurs et croisements rapides prennent la couleur du convoyeur rapide.
+    let color = if doomed { math.Vec3.new(1.0, 0.05, 0.03) } else if any_quick(b) { paint(FAST_BELT) } else { paint(b.kind) }
     let body = Inst { p, c, s, color, glow: b.busy, extra: if doomed { 2.0 } else if w.age[i] < 1.0 { 3.0 + clampf(w.age[i], 0.0, 1.0) } else { 0.0 } }
-    if half(b.kind) == 0 && ((b.x + b.y) % 2 == 0 || b.kind != BELT) { draw_pole(w, mut out, base, b.x, b.y, lo, body) }
+    if half(b.kind) == 0 && ((b.x + b.y) % 2 == 0 || !is_belt(b.kind)) { draw_pole(w, mut out, base, b.x, b.y, lo, body) }
     match b.kind {
         LIFT => {
             emit(mut out, base, M_LIFT + (hi - lo).to_u64() - 1, body)
             if b.item0 != 0 { draw_lifted(mut out, base, b, b.item0, b.from0, b.pos0) }
             if b.item1 != 0 { draw_lifted(mut out, base, b, b.item1, b.from1, b.pos1) }
         }
-        BELT => {
+        BELT | FAST_BELT => {
             emit(mut out, base, belt_model(w, b), body)
             if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.dir, b.pos0) }
             if b.item1 != 0 { draw_item(mut out, base, b.item1, b.x, b.y, b.z, b.from1, b.dir, b.pos1) }
@@ -919,15 +928,15 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             GENERATOR => M_GENERATOR,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
-            _ => if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT },
+            _ => sped(st.kind, if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT }),
         }
         emit(mut out, base, m, g)
         if half(st.kind) == 0 { draw_pole(w, mut out, base, st.x, st.y, lo, g) }
         let h = half(st.kind)
-        let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
+        let lone = is_belt(st.kind) && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
         if has_exit(st.kind) || st.kind == SORTER || lone {
             let up: f32 = if h == 0 { 0.75 } else { 0.5 }
-            let far = if h > 0 { h.to_f32() + 1.0 } else if st.kind == BELT { 0.0 } else { 0.8 }
+            let far = if h > 0 { h.to_f32() + 1.0 } else if is_belt(st.kind) { 0.0 } else { 0.8 }
             emit(mut out, base, M_ARROW, Inst { p: local(g.p, g.c, g.s, far, up, 0.0), c: g.c, s: g.s, color, alpha: 0.95, extra: 2.0 })
         }
     }

@@ -50,11 +50,16 @@ pub const SORTER: u32 = 15
 pub const SORT_ANY: u32 = 255
 /// Posé, il laisse tout passer tout droit.
 pub const SORT_DEFAULT: u32 = 65280
+/// Convoyeur en acier, deux fois plus rapide. Un élévateur ou un croisement posé par son tracé
+/// l'est aussi, et demande `QUICK_PART` en plus de son coût.
+pub const FAST_BELT: u32 = 16
+pub const FAST: f32 = 2.0
+pub const QUICK_PART: Lot = Lot { item: STEEL, n: 1 }
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST | SORTER => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST | SORTER | FAST_BELT => true,
         _ => false,
     }
 }
@@ -118,6 +123,7 @@ pub fn cost(kind: u32) -> Three {
         LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL },
         CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL },
         SORTER => Three { a: lot(PLATE, 4), b: lot(SCREW, 8), c: lot(CABLE, 2) },
+        FAST_BELT => Three { a: lot(PLATE, 1), b: QUICK_PART, c: NIL },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -128,6 +134,7 @@ pub fn tier_of(kind: u32) -> u32 {
         MAKER | ROUTER | BOAT | CHEST => 1,
         GENERATOR | BUGGY | SORTER => 2,
         ASSEMBLER => 3,
+        FAST_BELT => 5,
         _ => 0,
     }
 }

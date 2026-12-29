@@ -171,7 +171,7 @@ void main(){ vec3 m=n; bool car=ce.w>4.5; vec4 k=cs;
   // Véhicule : tangage et roulis.
   if(car){ m=normalize(n+vec3(-cs.z*n.y,cs.z*n.x+cs.w*n.z,-cs.w*n.y)); k.zw=vec2(1); }
   P=(pose*vec4(ps.xyz+place(p),1)).xyz; N=mat3(pose)*vec3(cs.x*m.x-cs.y*m.z,m.y,cs.y*m.x+cs.x*m.z);
-  L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(mu.x==17.) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
+  L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(mu.x>16.5) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
   if(mu.x==12.||mu.x==16.) T.xy=vec2(floor(mu.y)*.001,fract(mu.y));
   K=vec4(mu.x,k.z,k.w,car?0.:ce.w); gl_Position=vp*vec4(P,1); }`;
 // Deux variantes : `CARDS` pour les cartes de feuillage découpées, l'autre pour les matières pleines. Sans `discard`,
@@ -236,16 +236,18 @@ void main(){ vec3 n=normalize(N),v=eye-P; float d=length(v); v/=d; int m=int(K.x
   else if(m==1){ b=vec3(.040,.043,.047)*(.75+.6*s.r); rough=.48+.2*s.g; }
   else if(m==2){ float t=texture(surf,q.xz*.6+vec2(q.y,time*.10)).r; b=vec3(.05,.02,.01); e=vec3(1.,.30+.25*t,.05)*(K.y*(1.3+4.2*t*t+.4*sin(time*9.+P.x*3.))+.02); }
   else if(m==3){ b=vec3(.023,.026,.031)*(.8+.5*s.r); rough=.78; }
-  else if(m==17){
+  else if(m==17||m==18){
     // Lames articulées, bord renforcé et flèches dans le sens de défilement.
-    float x=T.x-time*belt,y=abs(T.y-.5),px=max(fwidth(x),.001),py=max(fwidth(y),.001);
+    // 18 : convoyeur rapide, deux fois plus vite, à doubles chevrons clairs.
+    bool quick=m==18; float x=T.x-time*belt*(quick?2.:1.),y=abs(T.y-.5),px=max(fwidth(x),.001),py=max(fwidth(y),.001);
     float seam=fract(x*4.+.5)-.5;
     float joint=stroke(seam,.048,px*3.);
     float edge=smoothstep(.40-py,.40+py,y);
     float arrow=stroke(fract(x+y*.36+.5)-.5,.034,px+py*.36)*(1.-smoothstep(.19,.21,y));
+    if(quick) arrow=max(arrow,stroke(fract(x+y*.36+.66)-.5,.034,px+py*.36)*(1.-smoothstep(.19,.21,y)));
     float trim=stroke(y-.435,.012,py);
     b=mix(vec3(.049,.057,.066),vec3(.018,.021,.024),edge)*(.78+.46*s.r);
-    b=mix(b,vec3(.68,.42,.09),(.67*arrow+.51*trim)*fine);
+    b=mix(b,quick?vec3(.16,.55,.85):vec3(.68,.42,.09),(.67*arrow+.51*trim)*fine);
     b*=1.-.73*joint*fine;
     rough=.65+.22*joint;
     vec3 along=dFdx(P)*dFdx(T.x)+dFdy(P)*dFdy(T.x);

@@ -1,8 +1,172 @@
-/// Logistique : coffres et ce qui se pose sur une ligne de convoyeurs.
+/// Logistique : convoyeurs, coffres, aiguillages, et la pose par-dessus un bâtiment.
 namespace filon
 
+/// Convoyeur, normal ou rapide : même tracé, mêmes étages.
+pub fn is_belt(kind: u32) -> bool { kind == BELT || kind == FAST_BELT }
+/// Ce qui porte deux objets et les passe à la case suivante.
+fn carries(kind: u32) -> bool { is_belt(kind) || kind == LIFT }
+/// Aiguillage : un objet à la fois, qu'il dirige vers l'une des cases voisines.
+fn steers(kind: u32) -> bool { kind == ROUTER || kind == SORTER || kind == CROSS }
 /// Ce qui se pose à l'étage choisi, comme un convoyeur.
-pub fn raisable(kind: u32) -> bool { kind == BELT || kind == ROUTER || kind == CHEST || kind == SORTER }
+pub fn raisable(kind: u32) -> bool { is_belt(kind) || kind == ROUTER || kind == CHEST || kind == SORTER }
+
+/// Le bâtiment roule-t-il vite sur l'axe `axis` (0 : x, 1 : y) ? Un convoyeur rapide l'est par nature ;
+/// un élévateur par le bit 0 de `opt`, un croisement par un bit par axe.
+pub fn quick(b: Bld, axis: u32) -> bool {
+    b.kind == FAST_BELT || b.kind == LIFT && b.opt & 1 != 0 || b.kind == CROSS && (b.opt >> axis) & 1 != 0
+}
+pub fn any_quick(b: Bld) -> bool { quick(b, 0) || quick(b, 1) }
+/// Vitesse d'un convoyeur ou d'un élévateur, en cases par seconde.
+pub fn pace(w: World, b: Bld) -> f32 { if quick(b, b.dir % 2) { belt_speed(w) * FAST } else { belt_speed(w) } }
+
+/// Un aiguillage relié à une ligne rapide en suit la cadence.
+fn swift_pace(w: World, x: i32, y: i32, z: u32) -> f32 {
+    for d in 0..4u32 {
+        let id = at_level(w, x + dx(d), y + dy(d), z)
+        if id != 0 && any_quick(w.blds[(id - 1).to_u64()]) { return belt_speed(w) * FAST }
+    }
+    belt_speed(w)
+}
+
+/// Ce que vaut un bâtiment posé, rendu en entier au démontage.
+pub fn price(b: Bld) -> Three {
+    match b.kind {
+        LIFT => Three { c: Lot { n: QUICK_PART.n * (b.opt & 1), ..QUICK_PART }, ..cost(LIFT) }
+        CROSS => Three { b: Lot { n: QUICK_PART.n * ((b.opt & 1) + ((b.opt >> 1) & 1)), ..QUICK_PART }, ..cost(CROSS) }
+        _ => cost(b.kind),
+    }
+}
+
+// ── Mouvement ───────────────────────────────────────────────────────────────
+// Sur un convoyeur, `pos` va de 0 à 1 le long de la case, avec 0,5 entre deux objets. Dans un
+// aiguillage, de 0 à 1 vaut une demi-case : il ne ralentit ainsi jamais la ligne.
+
+const NEAR: f32 = 0.002
+/// Plus long enchaînement d'aiguillages servis dans le même pas ; au-delà, ils attendent le suivant.
+const CHAIN: u32 = 48
+
+/// Fait entrer un objet sur un convoyeur ou un élévateur.
+pub fn load(w: World, mut b: Bld, m: u32, item: u32, lead: f32) -> bool {
+    if b.item0 == 0 {
+        b.item0 = item
+        b.pos0 = clampf(lead, 0.0, 0.5)
+        b.from0 = m
+        return true
+    }
+    if b.item1 != 0 || b.pos0 < 0.5 - NEAR { return false }
+    // Une machine peut reprendre la place libérée depuis le pas précédent (à 30 pas par seconde) :
+    // sans cela, une ligne rapide ne serait jamais pleine.
+    let ahead = if lead < 0.0 { pace(w, b) / 30.0 } else { lead }
+    b.item1 = item
+    b.pos1 = clampf(std.f32.min(ahead, b.pos0 - 0.5), 0.0, 0.5)
+    b.from1 = m
+    true
+}
+
+pub fn entry(lead: f32) -> f32 { clampf(2.0 * lead, 0.0, 1.0) }
+
+/// Avance les objets d'un convoyeur, un peu au-delà du bout : l'excédent passe à la case suivante.
+pub fn advance(mut w: World, i: u64, dt: f32) {
+    w.dist[i] = 0
+    let b = w.blds[i]
+    if !carries(b.kind) || b.item0 == 0 { return }
+    let v = pace(w, b) * dt
+    b.pos0 = std.f32.min(b.pos0 + v, 1.0 + std.f32.min(v, 0.5))
+    if b.item1 != 0 { b.pos1 = std.f32.min(b.pos1 + v, std.f32.max(b.pos1, std.f32.min(b.pos0 - 0.5, 1.0))) }
+    w.blds[i] = b
+}
+
+fn hand_over(mut w: World, i: u64) {
+    let b = w.blds[i]
+    if b.item0 == 0 || b.pos0 < 1.0 - NEAR { return }
+    if deliver(mut w, b.x + dx(b.dir), b.y + dy(b.dir), b.z2, b.dir, b.item0, std.f32.max(b.pos0 - 1.0, 0.0)) {
+        b.item0 = b.item1
+        b.pos0 = b.pos1
+        b.from0 = b.from1
+        b.item1 = 0
+    } else {
+        b.pos0 = 1.0
+        if b.item1 != 0 { b.pos1 = std.f32.min(b.pos1, 0.5) }
+    }
+    w.blds[i] = b
+}
+
+/// Sert la case `first` après tout ce qui se trouve devant elle : une ligne pleine avance alors d'un
+/// bloc, quel que soit l'ordre dans lequel on l'a posée. `dist` marque ce qui est fait dans ce pas,
+/// `queue` sert de pile à partir de `base`.
+pub fn serve(mut w: World, first: u64, base: u64, depth: u32, dt: f32) {
+    let n = base
+    let i = first
+    while w.dist[i] == 0 {
+        let b = w.blds[i]
+        if steers(b.kind) {
+            if depth < CHAIN {
+                w.dist[i] = 1
+                if b.kind == ROUTER { run_router(mut w, i, n, depth, dt) } else if b.kind == SORTER { run_sorter(mut w, i, n, depth, dt) } else { run_cross(mut w, i, n, depth, dt) }
+            }
+            break
+        }
+        if !carries(b.kind) { break }
+        w.dist[i] = 1
+        w.queue[n] = i.to_u32()
+        n += 1
+        if b.item0 == 0 || b.pos0 < 1.0 - NEAR { break }
+        let id = at_level(w, b.x + dx(b.dir), b.y + dy(b.dir), b.z2)
+        if id == 0 { break }
+        i = (id - 1).to_u64()
+    }
+    while n > base {
+        n -= 1
+        hand_over(mut w, w.queue[n].to_u64())
+    }
+}
+
+/// Dégage la case d'arrivée, puis y fait passer l'objet d'un aiguillage.
+fn pass(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32, pos: f32, base: u64, depth: u32, dt: f32) -> bool {
+    let id = at_level(w, x, y, z)
+    if id == 0 { return false }
+    serve(mut w, (id - 1).to_u64(), base, depth + 1, dt)
+    deliver(mut w, x, y, z, m, item, std.f32.max(pos - 1.0, 0.0) * 0.5)
+}
+
+fn glide(pos: f32, speed: f32, dt: f32) -> f32 {
+    let v = 2.0 * speed * dt
+    std.f32.min(pos + v, 1.0 + std.f32.min(v, 1.0))
+}
+
+fn run_router(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
+    let b = w.blds[i]
+    if b.item0 == 0 { return }
+    b.pos0 = glide(b.pos0, swift_pace(w, b.x, b.y, b.z), dt)
+    if b.pos0 >= 1.0 - NEAR {
+        for k in 0..4u32 {
+            let d = (b.turn + k) % 4
+            if d == back(b.from0) { continue }
+            if pass(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0, b.pos0, base, depth, dt) {
+                b.turn = (d + 1) % 4
+                b.item0 = 0
+                break
+            }
+        }
+        b.pos0 = std.f32.min(b.pos0, 1.0)
+    }
+    w.blds[i] = b
+}
+
+fn run_cross(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
+    let b = w.blds[i]
+    if b.item0 != 0 {
+        b.pos0 = glide(b.pos0, if quick(b, 0) { belt_speed(w) * FAST } else { belt_speed(w) }, dt)
+        if b.pos0 >= 1.0 - NEAR && pass(mut w, b.x + dx(b.from0), b.y, b.z, b.from0, b.item0, b.pos0, base, depth, dt) { b.item0 = 0 }
+        b.pos0 = std.f32.min(b.pos0, 1.0)
+    }
+    if b.item1 != 0 {
+        b.pos1 = glide(b.pos1, if quick(b, 1) { belt_speed(w) * FAST } else { belt_speed(w) }, dt)
+        if b.pos1 >= 1.0 - NEAR && pass(mut w, b.x, b.y + dy(b.from1), b.z, b.from1, b.item1, b.pos1, base, depth, dt) { b.item1 = 0 }
+        b.pos1 = std.f32.min(b.pos1, 1.0)
+    }
+    w.blds[i] = b
+}
 
 // ── Coffre ──────────────────────────────────────────────────────────────────
 // `opt` : l'objet gardé ; `a` : combien. `t` : la cadence de sortie.
@@ -15,14 +179,23 @@ pub fn stow(mut b: Bld, m: u32, item: u32) -> bool {
     true
 }
 
-/// Sort par l'avant deux objets par case parcourue, comme un convoyeur plein.
+/// Sort par l'avant deux objets par case parcourue, comme un convoyeur plein : à la cadence
+/// rapide s'il alimente une ligne rapide.
 pub fn run_chest(mut w: World, i: u64, dt: f32) {
     let b = w.blds[i]
-    let step = 2.0 * belt_speed(w) * dt
+    let id = at_level(w, exit_x(b), exit_y(b), b.z)
+    let speed = if id == 0 { belt_speed(w) } else {
+        let to = w.blds[(id - 1).to_u64()]
+        if any_quick(to) { belt_speed(w) * FAST } else if steers(to.kind) { swift_pace(w, to.x, to.y, to.z) } else { belt_speed(w) }
+    }
+    let step = 2.0 * speed * dt
     b.t = std.f32.min(b.t + step, 1.0 + std.f32.min(step, 1.0))
-    if b.a > 0 && b.t >= 0.999 && push_at(mut w, exit_x(b), exit_y(b), b.z, b.dir, b.opt) {
-        b.a -= 1
-        b.t -= 1.0
+    if b.a > 0 && b.t >= 1.0 - NEAR && id != 0 {
+        serve(mut w, (id - 1).to_u64(), 0, 0, dt)
+        if push_at(mut w, exit_x(b), exit_y(b), b.z, b.dir, b.opt) {
+            b.a -= 1
+            b.t -= 1.0
+        }
     }
     w.blds[i] = b
 }
@@ -40,7 +213,7 @@ pub fn empty_chest(mut w: World, id: u32) -> u32 {
 
 /// Rend au stock ce que vaut le bâtiment numéro `i`, contenu compris : rien ne se perd.
 pub fn salvage(mut w: World, i: u64) {
-    refund(mut w, cost(w.blds[i].kind))
+    refund(mut w, price(w.blds[i]))
     let _ = empty_chest(mut w, i.to_u32() + 1)
 }
 
@@ -63,23 +236,24 @@ pub fn routable(opt: u32, item: u32) -> bool {
     false
 }
 
-pub fn run_sorter(mut w: World, i: u64, dt: f32) {
+fn run_sorter(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
     let b = w.blds[i]
     if b.item0 == 0 { return }
-    b.pos0 = clampf(b.pos0 + belt_speed(w) * 2.0 * dt, 0.0, 1.0)
-    if b.pos0 >= 1.0 {
+    b.pos0 = glide(b.pos0, swift_pace(w, b.x, b.y, b.z), dt)
+    if b.pos0 >= 1.0 - NEAR {
         // Sans sortie pour lui, l'objet reste là et bloque la ligne : c'est le réglage qu'il faut revoir.
         let want = wanted(b.opt, b.item0)
         for k in 0..3u32 {
             let s = (b.turn + k) % 3
             if side_filter(b.opt, s) != want { continue }
             let d = side_dir(b, s)
-            if push_at(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0) {
+            if pass(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0, b.pos0, base, depth, dt) {
                 b.turn = (s + 1) % 3
                 b.item0 = 0
                 break
             }
         }
+        b.pos0 = std.f32.min(b.pos0, 1.0)
     }
     w.blds[i] = b
 }
@@ -94,6 +268,88 @@ pub fn set_filter(mut w: World, id: u32, side: u32, value: u32) -> bool {
     true
 }
 
+// ── Pose ────────────────────────────────────────────────────────────────────
+
+/// Ce que sera le bâtiment de la case une fois l'étape `s` posée avec l'outil en main.
+fn planned(w: World, s: Step) -> Bld {
+    let fast: u32 = if w.tool == FAST_BELT { 1 } else { 0 }
+    let id = at_level(w, s.x, s.y, s.z)
+    if id == 0 {
+        let opt = if s.kind == LIFT { fast } else if s.kind == CROSS { fast << (s.dir % 2) } else { 0 }
+        return Bld { kind: s.kind, x: s.x, y: s.y, dir: s.dir, z: s.z, z2: s.z2, opt, ..NO_BLD }
+    }
+    let b = w.blds[(id - 1).to_u64()]
+    if s.kind == CROSS && b.kind != CROSS {
+        // Le convoyeur enjambé garde sa vitesse sur son axe.
+        let old: u32 = if b.kind == FAST_BELT { 1 } else { 0 }
+        return Bld { kind: CROSS, x: s.x, y: s.y, dir: s.dir, z: s.z, z2: s.z, opt: (old << (b.dir % 2)) | (fast << (s.dir % 2)), ..NO_BLD }
+    }
+    // Remplacement sur place : orientation, objets et réglages restent.
+    if fast == 1 {
+        if b.kind == BELT { b.kind = FAST_BELT } else if b.kind == LIFT { b.opt = b.opt | 1 } else if b.kind == CROSS { b.opt = b.opt | (1 << (s.dir % 2)) }
+    }
+    b
+}
+
+/// L'outil rapide améliorerait-il le bâtiment `id` ?
+pub fn upgrades(w: World, id: u32) -> bool {
+    if w.tool != FAST_BELT || id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    b.kind == BELT || b.kind == LIFT && b.opt & 1 == 0 || b.kind == CROSS && b.opt & 3 != 3
+}
+
+/// Le tracé rapide peut-il repasser par la case déjà prise de l'étape `s` ? `last` : c'est sa dernière.
+pub fn overlays(w: World, id: u32, s: Step, last: bool) -> bool {
+    if w.tool != FAST_BELT || id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    if b.z != s.z || b.z2 != s.z2 { return false }
+    match b.kind {
+        BELT | FAST_BELT => b.dir == s.dir || last && b.dir != back(s.from)
+        LIFT => b.dir == s.dir
+        CROSS => s.dir == s.from
+        _ => false,
+    }
+}
+
+/// Note ce que coûte l'étape `s`, moins ce qu'elle reprend.
+pub fn quote(w: World, s: Step, mut bill: [i32]) {
+    let id = at_level(w, s.x, s.y, s.z)
+    if id != 0 { add(mut bill, price(w.blds[(id - 1).to_u64()]), -1) }
+    add(mut bill, price(planned(w, s)), 1)
+}
+fn add(mut bill: [i32], c: Three, sign: i32) {
+    for l in [c.a, c.b, c.c] { if l.n > 0 { bill[l.item.to_u64()] += sign * l.n.to_i32() } }
+}
+pub fn affords(w: World, bill: [i32]) -> bool {
+    for k in 0..ITEMS { if bill[k] > 0 && w.stock[k].to_i32() < bill[k] { return false } }
+    true
+}
+pub fn settle_bill(mut w: World, bill: [i32]) {
+    for k in 0..ITEMS { if bill[k] != 0 { w.stock[k] = (w.stock[k].to_i32() - bill[k]).to_u32() } }
+}
+
+/// Pose l'étape numéro `i` d'un tracé et note son coût. Faux si l'usine est pleine.
+pub fn lay_step(mut w: World, i: u64, mut bill: [i32]) -> bool {
+    let s = w.path[i]
+    let next = planned(w, s)
+    let id = at_level(w, s.x, s.y, s.z)
+    quote(w, s, mut bill)
+    let slot = if id != 0 && (next.kind != CROSS || w.blds[(id - 1).to_u64()].kind == CROSS) {
+        w.blds[(id - 1).to_u64()] = next
+        (id - 1).to_u64()
+    } else {
+        // Un croisement remplace le convoyeur qu'il enjambe.
+        if id != 0 { erase(mut w, (id - 1).to_u64()) }
+        if !put_at(mut w, next.kind, s.x, s.y, next.dir, next.z, next.z2) { return false }
+        let n = (at_level(w, s.x, s.y, s.z) - 1).to_u64()
+        if next.kind == LIFT || next.kind == CROSS { w.blds[n].opt = next.opt }
+        n
+    }
+    // Une longue ligne se matérialise de proche en proche.
+    w.age[slot] = -0.05 * i.to_f32()
+    true
+}
+
 // ── Affichage ───────────────────────────────────────────────────────────────
 
 /// Places `EXTRA` 0 à 7 de l'image : le réglage du bâtiment visé et la capacité d'un coffre.
@@ -102,4 +358,8 @@ pub fn logistics_status(w: World, mut out: [f32]) {
     out[EXTRA] = b.opt.to_f32()
     out[EXTRA + 1] = CHEST_CAP.to_f32()
     out[EXTRA + 2] = if b.kind == SORTER && b.item0 != 0 && !routable(b.opt, b.item0) { 1.0 } else { 0.0 }
+    out[EXTRA + 3] = if any_quick(b) { 1.0 } else { 0.0 }
+    // L'aperçu remplace-t-il un bâtiment sur place ?
+    let s = w.path[0]
+    out[EXTRA + 4] = if w.path_n == 1 && w.laying == 0 && upgrades(w, at_level(w, s.x, s.y, s.z)) { 1.0 } else { 0.0 }
 }

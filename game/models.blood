@@ -86,9 +86,9 @@ fn guard(mut out: [f32], n0: u64, a: math.Vec3, b: math.Vec3) -> u64 {
 
 // ── Convoyeurs ──────────────────────────────────────────────────────────────
 
-fn straight(mut out: [f32]) -> u64 {
-    let n = quad(mut out, 0, v(-0.5, 0.385, -0.349), v(0.5, 0.385, -0.349), v(0.5, 0.385, 0.349), v(-0.5, 0.385, 0.349), math.Vec3.Y, TREAD, 0.0, 1.0)
-    n = quad(mut out, n, v(-0.5, 0.20, -0.33), v(0.5, 0.20, -0.33), v(0.5, 0.20, 0.33), v(-0.5, 0.20, 0.33), v(0.0, -1.0, 0.0), TREAD, 0.0, 1.0)
+fn straight(mut out: [f32], tread: f32) -> u64 {
+    let n = quad(mut out, 0, v(-0.5, 0.385, -0.349), v(0.5, 0.385, -0.349), v(0.5, 0.385, 0.349), v(-0.5, 0.385, 0.349), math.Vec3.Y, tread, 0.0, 1.0)
+    n = quad(mut out, n, v(-0.5, 0.20, -0.33), v(0.5, 0.20, -0.33), v(0.5, 0.20, 0.33), v(-0.5, 0.20, 0.33), v(0.0, -1.0, 0.0), tread, 0.0, 1.0)
     for k in 0..2u64 {
         let s = sign(k)
         n = rail(mut out, n, -0.5, 0.5, 0.385, s * 0.405, 0.045, 0.060, 0.022, PAINT)
@@ -111,14 +111,14 @@ fn straight(mut out: [f32]) -> u64 {
 }
 
 /// Virage à quart de cercle, de la face -z (ou +z si `flip` vaut -1) vers la face +x.
-fn corner(mut out: [f32], flip: f32) -> u64 {
+fn corner(mut out: [f32], flip: f32, tread: f32) -> u64 {
     let n: u64 = 0
     let steps: u64 = 14
     for i in 0..steps {
         let t0 = i.to_f32() / steps.to_f32()
         let t1 = (i + 1).to_f32() / steps.to_f32()
-        n = quad(mut out, n, bend(t0, 0.15, 0.385, flip), bend(t1, 0.15, 0.385, flip), bend(t1, 0.85, 0.385, flip), bend(t0, 0.85, 0.385, flip), math.Vec3.Y, TREAD, t0, t1)
-        n = quad(mut out, n, bend(t0, 0.16, 0.20, flip), bend(t1, 0.16, 0.20, flip), bend(t1, 0.84, 0.20, flip), bend(t0, 0.84, 0.20, flip), math.Vec3.Y.neg(), TREAD, t0, t1)
+        n = quad(mut out, n, bend(t0, 0.15, 0.385, flip), bend(t1, 0.15, 0.385, flip), bend(t1, 0.85, 0.385, flip), bend(t0, 0.85, 0.385, flip), math.Vec3.Y, tread, t0, t1)
+        n = quad(mut out, n, bend(t0, 0.16, 0.20, flip), bend(t1, 0.16, 0.20, flip), bend(t1, 0.84, 0.20, flip), bend(t0, 0.84, 0.20, flip), math.Vec3.Y.neg(), tread, t0, t1)
         for k in 0..2u64 {
             let r: f32 = if k == 0 { 0.095 } else { 0.905 }
             n = curb(mut out, n, t0, t1, r, 0.385, 0.045, 0.060, 0.022, flip, PAINT)
@@ -134,6 +134,29 @@ fn corner(mut out: [f32], flip: f32) -> u64 {
     n = cone(mut out, n, 1, foot, 0.075, 0.06, 0.025, 10, METAL)
     let near_foot = bend(0.5, 0.12, 0.0, flip)
     bar(mut out, n, near_foot, near_foot.add(v(0.0, 0.24, 0.0)), 0.034, DARK)
+}
+
+/// Convoyeur rapide : le même, avec des carters d'entraînement en acier et leurs témoins.
+fn fast_straight(mut out: [f32]) -> u64 {
+    let n = straight(mut out, TREAD_FAST)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = block(mut out, n, 0.0, 0.30, s * 0.462, 0.19, 0.095, 0.035, 0.022, PAINT)
+        n = slab(mut out, n, 0.0, 0.405, s * 0.462, 0.13, 0.014, 0.026, METAL)
+        for i in 0..3u64 { n = slab(mut out, n, -0.08 + 0.08 * i.to_f32(), 0.30, s * 0.499, 0.018, 0.052, 0.006, DARK) }
+        n = cone(mut out, n, 1, v(0.0, 0.415, s * 0.462), 0.02, 0.014, 0.022, 8, LAMP)
+    }
+    n
+}
+fn fast_corner(mut out: [f32], flip: f32) -> u64 {
+    let n = corner(mut out, flip, TREAD_FAST)
+    for i in 0..3u64 {
+        let t = 0.2 + 0.3 * i.to_f32()
+        let at = bend(t, 0.955, 0.30, flip)
+        n = lump(mut out, n, at, v(0.062, 0.085, 0.062), 0.0, 10, 6, PAINT)
+        n = cone(mut out, n, 1, at.add(v(0.0, 0.082, 0.0)), 0.022, 0.015, 0.024, 8, LAMP)
+    }
+    n
 }
 
 fn bend(t: f32, r: f32, y: f32, flip: f32) -> math.Vec3 {

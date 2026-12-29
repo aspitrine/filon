@@ -29,7 +29,7 @@ const itemIcon = (i) => img(icons.item[i]);
 // ── Barre de raccourcis ─────────────────────────────────────────────────────
 let slots = [1, 2, 3, 4, 5, 6, 7, 12, 13, 0];
 try { const s = JSON.parse(localStorage.getItem("filon.bar")); if (Array.isArray(s) && s.length === 10) slots = s.map((k) => (ABOUT[k] ? k : 0)); } catch {}
-const shortName = (k) => ({ [GENERATOR]: "Centrale", [SORTER]: "Filtre" })[k] ?? KIND[k];
+const shortName = (k) => ({ [GENERATOR]: "Centrale", [SORTER]: "Filtre", [FAST_BELT]: "Rapide" })[k] ?? KIND[k];
 function buildBar() {
   forget("bar");
   const key = (k, label, tool) => {
@@ -66,9 +66,9 @@ function refreshHeld() {
     if (!k) return;
     $("heldT").textContent = KIND[k];
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
-    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
+    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", isBelt(k) ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
     if (RAISED.includes(k)) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
+    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), isBelt(k) && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
@@ -125,20 +125,21 @@ function describe() {
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
-    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) ? up : ""}` : `${name} · visez le sol`;
+    if (!step) return coarse ? `${name} · touchez ${isBelt(tool) ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
-    if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (f[EXTRA + 4]) return `${name} · ${act} pour accélérer ce tronçon`;
+    if (isBelt(tool)) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     return drone ? `${name} · ${act} pour poser` : f[71] && RAISED.includes(tool) ? `${name}${up}` : "";
   }
   if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
-  const name = `<strong>${KIND[kind]}</strong>`;
+  const name = `<strong>${KIND[kind]}${f[EXTRA + 3] && kind !== FAST_BELT ? " rapide" : ""}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
   if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
   if (kind === SORTER) return `${name} · ${f[EXTRA + 2] ? bad(sortText()) : sortText()} · ${use("régler")}`;
-  if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
+  if (isBelt(kind) || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
 }
@@ -536,7 +537,7 @@ function interact() {
 }
 /** Pipette : reprend en main le bâtiment visé. */
 function sample() {
-  const k = { [CROSS]: BELT, [LIFT]: BELT }[f[38]] ?? f[38];
+  const k = f[38] === CROSS || f[38] === LIFT ? (f[EXTRA + 3] ? FAST_BELT : BELT) : f[38];
   if (k && k !== HUB && f[36] !== k) choose(k);
 }
 function ship() {
