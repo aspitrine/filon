@@ -412,6 +412,7 @@ const HALT = [null,
   { name: "Manque de courant", state: "ralentie par le manque de courant", color: "#4fd2ff", shape: "M13 0L3 12H9L6 20L17 7H11Z" },
   { name: "Sans combustible", state: "sans combustible", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" },
   { name: "Sans liaison", state: "sans liaison", color: "#59ff9f", shape: "M6 1a5 5 0 1 1-.01 0ZM6 4a2 2 0 1 0 .01 0ZM14 9a5 5 0 1 1-.01 0ZM14 12a2 2 0 1 0 .01 0Z" }];
+const haltPaths = HALT.map(h => h && new Path2D(h.shape));
 function haltIcon(why) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "-1 -1 22 22");
@@ -425,7 +426,7 @@ function haltIcon(why) {
 }
 /** Le signe d'une raison sur une toile, centré en (x, y). */
 function drawHalt(c, why, x, y, size) {
-  const k = size / 20, shape = new Path2D(HALT[why].shape);
+  const k = size / 20, shape = haltPaths[why];
   c.save();
   c.translate(x - 10 * k, y - 10 * k);
   c.scale(k, k);
