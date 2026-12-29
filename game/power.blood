@@ -43,7 +43,7 @@ pub fn footing(w: World, kind: u32, x: i32, y: i32) -> f32 {
 pub fn mast_fits(w: World, x: i32, y: i32) -> bool {
     for j in -1..2i32 {
         for i in -1..2i32 {
-            if !inside(x + i, y + j) || node_at(x + i, y + j) < NODES { return false }
+            if reserved(x + i, y + j) || !inside(x + i, y + j) || node_at(x + i, y + j) < NODES { return false }
             for z in 0..LEVELS { if at_level(w, x + i, y + j, z) != 0 { return false } }
         }
     }

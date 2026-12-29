@@ -91,9 +91,9 @@ test "les tables donnent leurs tailles" {
     let out = Vec.filled<f32>(4096, 9.0)
     let n = g_tables(mut out).to_u64()
     let row = out[0].to_u64()
-    assert row == ROW && out[1] == GEMS.to_f32()
+    assert row == ROW && out[1] == GEMS.to_f32() + (CAVES * CRYSTALS).to_f32()
     let rows: u64 = 1
-    for i in 0..8u64 { rows += out[2 + i].to_u64() }
+    for i in 0..9u64 { rows += out[2 + i].to_u64() }
     assert n == rows * row
     // Recette 11 : quatre plaques et six vis donnent une plaque renforcée.
     let o = row * (1 + ITEMS + 11)

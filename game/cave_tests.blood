@@ -1,0 +1,143 @@
+namespace filon
+
+test "le seuil se franchit à pied, la salle reste séparée de la surface" {
+    let w = blank_world()
+    shape(mut w)
+    w.px = 38.5
+    w.pz = -62.0
+    w.py = ground(w, w.px, w.pz)
+    assert biome(w, w.px, w.pz) == SNOW && w.py == 0.0
+    explore(mut w)
+    assert w.cave_found == 2 && !buildable(w, 38, -62, 1)
+    w.drone = 1
+    assert !cross_threshold(mut w)
+    w.drone = 0
+    w.riding = 1
+    assert !cross_threshold(mut w)
+    w.riding = 0
+    take(mut w, BELT)
+    assert cross_threshold(mut w) && w.cave == 1 && w.tool == 0
+    take(mut w, BELT)
+    set_drone(mut w, true)
+    assert w.drone == 0 && w.tool == 0 && click(mut w) == NOTHING
+    assert !board(mut w) && teleport(mut w, 1) == TP_OFF_PAD
+    assert blocked(w, 12.0, 0.0, 0.0) != 0 && blocked(w, 0.0, 0.0, 5.0) != 0
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    draw(w, 1.6, mut out)
+    assert out[COUNTS + M_ROOM] == 1.0 && out[COUNTS + M_HUB] == 0.0
+    assert out[LIGHTS + BEAM + 7] == 1.0 && out[ATMO + 11] == 0.0 && out[EXTRA + X_STORM] == 0.0
+    assert cross_threshold(mut w) && w.cave == 0 && w.px == 38.5
+}
+
+test "les cristaux souterrains alimentent l'usine une seule fois" {
+    let w = blank_world()
+    w.cave = 1
+    w.px = -4.0
+    w.pz = -1.5
+    for i in 0..3u32 {
+        walk(mut w, 0.0, 0.0, 0, 0.016)
+        simulate(mut w, 0.033)
+    }
+    assert w.cave_gems == 1 && w.gems == 0 && w.supply == HUB_POWER + 3.0
+    assert !cross_threshold(mut w)
+}
+
+test "géode et épave de foreuse : geste continu, stock unique, aucune amélioration de surface" {
+    let w = blank_world()
+    w.cave = 1
+    w.px = 1.0
+    w.pz = -5.0
+    assert floor_at(w, w.px, w.pz, 3.0) == 2.2
+    assert near_cache(w) == GEODE && hold(mut w, SEARCH, 0, 1.0) == NOTHING
+    w.px = 8.0
+    w.pz = 1.5
+    assert hold(mut w, SEARCH, 0, 1.0) == NOTHING
+    assert hold(mut w, SEARCH, 0, 0.7) == GAINED
+    assert hold(mut w, SEARCH, 0, 2.0) == NOTHING && w.stock[CIRCUIT.to_u64()] == 12 && w.found == 0
+    w.px = 1.0
+    w.pz = -5.0
+    assert hold(mut w, SEARCH, 0, 2.0) == GAINED && w.stock[BAUXITE.to_u64()] == 60
+    assert floor_at(w, w.px, w.pz, 3.0) == 0.0
+    assert near_cache(w) == 0 && w.stock[CIRCUIT.to_u64()] == 12
+}
+
+test "chaque seuil est au sec dans son biome et les prises sont indépendantes" {
+    let w = blank_world()
+    shape(mut w)
+    let regions = [SNOW, DESERT, FOREST, SWAMP]
+    let ores = [BAUXITE, QUARTZ, RESIN, OIL]
+    for id in 1..CAVES + 1 {
+        let (x, z) = cave_mouth(id)
+        w.px = x + 2.5
+        w.pz = z
+        w.py = ground(w, w.px, z)
+        assert w.py == 0.0 && biome(w, x, z) == regions[(id - 1).to_u64()]
+        assert cross_threshold(mut w) && w.cave == id
+        for i in 0..CRYSTALS {
+            let p = crystal(id, i)
+            w.px = p.x
+            w.pz = p.z
+            w.py = p.y - 0.9
+            assert blocked(w, w.px, w.pz, w.py) == 0
+            underground(mut w)
+        }
+        let p = cache_at(id, GEODE)
+        w.px = p.x - 1.6
+        w.pz = p.z
+        w.py = p.y
+        assert hold(mut w, SEARCH, 0, 2.0) == GAINED && w.stock[ores[(id - 1).to_u64()].to_u64()] == 60
+        w.px = -10.0
+        w.pz = 0.0
+        w.py = 0.0
+        assert cross_threshold(mut w) && w.px == x + 2.5 && w.pz == z
+    }
+    assert ones(w.cave_gems) == 12 && hub_power(w) == HUB_POWER + 36.0
+    reset(mut w, 9)
+    assert w.cave == 0 && w.cave_found == 0 && w.cave_gems == 0
+}
+
+test "galerie : marcher dans l'eau, plonger, remonter la pente et manquer d'air" {
+    let w = blank_world()
+    w.cave = POOL_CAVE
+    w.px = -9.5
+    w.pz = 0.0
+    w.yaw = 0.0
+    for i in 0..180u32 { walk(mut w, 1.0, 0.0, 0, 0.016) }
+    assert w.body.swim == 1 && w.body.breath == 1.0
+    for i in 0..120u32 { walk(mut w, 0.0, 0.0, CROUCH, 0.016) }
+    assert w.py < -4.5 && w.body.breath < 1.0
+    for i in 0..230u32 { walk(mut w, -1.0, 0.0, JUMP, 0.016) }
+    assert w.body.swim == 0 && w.body.breath == 1.0
+    for i in 0..60u32 { walk(mut w, 0.0, 0.0, 0, 0.016) }
+    assert threshold(w) == POOL_CAVE
+    w.px = 2.0
+    w.py = -5.0
+    w.body.breath = 0.0001
+    walk(mut w, 0.0, 0.0, CROUCH, 0.016)
+    assert w.cave == 0 && w.rescues == 1 && w.py == 0.0 && w.px == 44.0 && w.body.breath == 1.0
+}
+
+test "la foreuse continue de livrer pendant l'exploration, même en pleine tempête" {
+    let w = blank_world()
+    take(mut w, MINER)
+    assert click_at(mut w, 33, 46) == PLACED
+    take(mut w, BELT)
+    assert click_at(mut w, 33, 46) == STARTED && click_at(mut w, 48, 48) == PLACED
+    w.px = 38.5
+    w.pz = -62.0
+    assert cross_threshold(mut w)
+    let before = have(w, IRON_ORE)
+    run(mut w, 30)
+    assert have(w, IRON_ORE) > before
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    w.t = height_of(SNOWFALL)
+    w.noon = 1
+    w.clock = 0.0
+    draw(w, 1.6, mut out)
+    assert out[ATMO + 4] == 0.0 && out[ATMO + 11] == 0.0 && out[EXTRA + X_STORM] == 0.0
+    assert out[COUNTS + M_MINER] == 0.0 && out[COUNTS + M_ROOM] == 1.0
+    assert cross_threshold(mut w)
+    draw(w, 1.6, mut out)
+    assert out[EXTRA + X_STORM] > 0.0
+    assert out[COUNTS + M_MINER] == 1.0 && out[COUNTS + M_ROOM] == 0.0
+}

@@ -18,6 +18,7 @@ pub fn ready(w: World) -> bool { w.launch <= 0.0 && can_pay(w, wanted(w), 1) }
 /// Expédie la commande en cours. Un palier débloque le niveau suivant ; après le dernier, chaque
 /// commande compte pour le score et vaut une amélioration.
 pub fn ship(mut w: World) -> bool {
+    if w.cave != 0 { return false }
     if !ready(w) { return false }
     pay(mut w, wanted(w))
     if w.level >= ORDERS {

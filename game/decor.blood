@@ -316,6 +316,7 @@ fn guards(w: World, x: i32, y: i32, h: f32, d: u32, px: f32, pz: f32) -> bool {
 
 /// Arrête un pas au garde-corps : la coordonnée `to` ramenée en deçà. `axis` 0 pour x, 1 pour z.
 pub fn fence(w: World, x: f32, z: f32, to: f32, h: f32, axis: u32) -> f32 {
+    if w.cave != 0 { return to }
     let from = if axis == 0 { x } else { z }
     if to == from { return to }
     let way: f32 = if to > from { 1.0 } else { -1.0 }

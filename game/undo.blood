@@ -101,6 +101,7 @@ fn rebuild(mut w: World, b: Bld) -> bool {
 /// matériaux manquent (elle reste à annuler), `BLOCKED` si la place a changé (elle est abandonnée),
 /// `NOTHING` si l'historique est vide.
 pub fn undo(mut w: World) -> u32 {
+    if w.cave != 0 { return NOTHING }
     if w.memo.hist.n == 0 || w.riding != 0 { return NOTHING }
     let a = w.memo.hist.last.to_u64()
     let len = w.memo.hist.len[a].to_u64()

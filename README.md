@@ -27,6 +27,7 @@ Lancez `NODE_PATH=/tmp/filon-bench/node_modules node bench/run.cjs` pour obtenir
 | `game/zone.blood` | Zones rectangulaires : démonter en bloc, copier et reposer, plans |
 | `game/logistics.blood` | Mouvement sur les convoyeurs, convoyeur rapide, coffre, répartiteur à filtre, remplacement sur place |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
+| `game/cave.blood`, `game/cave_view.blood`, `game/cave_tests.blood` | Grottes, modèles, éclairage et tests |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
 | `game/decor.blood`, `game/decor_view.blood` | Décoration et circulation : fondations ; règles, puis affichage et modèles |
@@ -54,7 +55,7 @@ Lancez `NODE_PATH=/tmp/filon-bench/node_modules node bench/run.cjs` pour obtenir
 | Touche | Action |
 |---|---|
 | ZQSD, Maj, Espace, C | Marcher, courir, sauter (maintenir : propulseur, après le palier 3), glisser ou plonger |
-| E | Utiliser ; maintenir pour extraire ou fouiller ; sur un téléporteur ou un port, choisir la destination (chiffres 1 à 9) |
+| E | Utiliser, entrer dans une grotte ou en sortir ; maintenir pour extraire ou fouiller ; sur un téléporteur ou un port, choisir la destination (chiffres 1 à 9) |
 | A | Menu de construction ; 1 à 9 : barre rapide |
 | Molette ou R | Tourner ; pendant un tracé de convoyeur, orienter la dernière case |
 | T | Hauteur des convoyeurs, coffres et répartiteurs : sol, 1er étage, 2e étage |
@@ -98,6 +99,16 @@ La façonneuse réunit jusqu'à quatre ingrédients (ordinateur, moteur de fusé
 La sixième commande fait partir la fusée et ouvre la suite : les paliers 7 à 10 assemblent une station en orbite, un lancement par palier. La fusée revient se poser après 40 secondes, et la station grandit dans le ciel, visible depuis le sol. Une partie d'avant, déjà arrivée au sixième palier, reprend au septième.
 
 Après le dixième palier, les commandes continuent sans fin : trois objets avancés, tirés du numéro de la commande, en quantités croissantes (jusqu'à vingt fois). Chacune vaut une amélioration, à choisir au terminal de la base : vitesse des machines, des convoyeurs ou des véhicules, rendement des foreuses, production et réserve d'énergie, propulseur. Une fois tout au maximum, les commandes restent ouvertes pour le score.
+
+## Grottes
+
+Cherchez les porches éclairés dans quatre régions. Au nord, les monts gelés abritent la grotte de glace. À l’est, le désert cache la cathédrale de sel. À l’ouest, les racines des arbres géants descendent dans la grotte de la forêt. Au sud, le marais recouvre une galerie inondée. À moins de 30 m, un point jaune apparaît sur la carte. À pied, appuyez sur E près du porche pour entrer. La lampe frontale s’allume automatiquement. Dans chaque salle, approchez des trois cristaux pour les ramasser, chacun fournit 3 MW de plus à la base.
+
+Maintenez E près d’une géode violette pour récupérer 60 unités du minerai local (bauxite, quartz, résine ou pétrole) ou près d’une foreuse abandonnée pour en tirer 12 circuits. Ces réserves ne se renouvellent pas. Aucune commande ne demande de visiter une grotte.
+
+Dans la galerie inondée, la rive descend en pente douce. Plongez avec C pour atteindre les cristaux et les réserves du fond. Remontez avec Espace. À bout de souffle, vous regagnez la base avec vos trouvailles.
+
+Sous terre, la boussole indique le porche de sortie à l’ouest. Appuyez sur E pour remonter. L’usine continue de tourner et la partie reprend sur place après sauvegarde. La carte, la construction, le drone, les véhicules et les téléporteurs restent à la surface.
 
 ## Jour et nuit
 
