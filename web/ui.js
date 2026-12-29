@@ -373,7 +373,7 @@ function fillMapSide() {
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])), ...halted);
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }

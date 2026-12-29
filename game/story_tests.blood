@@ -1,0 +1,81 @@
+/// Suite de l'histoire : minerais des biomes, machines à plusieurs entrées, paliers, station, commandes.
+namespace filon
+
+test "chaque biome a son minerai, sur des gisements ajoutés à la fin" {
+    let w = blank_world()
+    shape(mut w)
+    let place: [u32; 4] = [DESERT, SWAMP, SNOW, FOREST]
+    let ore: [u32; 4] = [QUARTZ, OIL, BAUXITE, RESIN]
+    for k in 0..4u64 {
+        let n: u64 = 0
+        for i in 0..NODES {
+            let d = NODE[i]
+            if d.item != ore[k] { continue }
+            n += 1
+            // Les gisements d'avant gardent leur numéro, et tout ce qui est loin est riche.
+            assert i >= 28 && i >= POOR && biome(w, d.x.to_f32() + 0.5, d.y.to_f32() + 0.5) == place[k]
+            assert fits(w, MINER, d.x, d.y, 0)
+        }
+        assert n >= 2
+    }
+    assert NODE[0].x == 33 && NODE[27].x == 24 && NODE[27].item == COAL
+    for i in 0..NODES {
+        let d = NODE[i]
+        for k in 0..i { assert far_from(d.x.to_f32(), d.y.to_f32(), NODE[k].x.to_f32(), NODE[k].y.to_f32()) >= 7.0 }
+        for k in 0..WRECKS { assert far_from(WRECK[k].x, WRECK[k].z, d.x.to_f32(), d.y.to_f32()) > 12.0 }
+        // Ni dans l'eau, jusqu'aux bords.
+        for q in 0..16u64 { assert ground(w, (d.x - 1).to_f32() + (q % 4).to_f32(), (d.y - 1).to_f32() + (q / 4).to_f32()) == 0.0 }
+    }
+}
+
+test "les minerais nouveaux s'extraient à la main et à la foreuse, puis se transforment" {
+    let w = blank_world()
+    w.level = 9
+    let n: u64 = 28
+    let d = NODE[n]
+    w.drone = 1
+    w.hx = d.x
+    w.hy = d.y
+    for _ in 0..20u64 { let _ = hold(mut w, DIG, 0, 0.0333) }
+    assert have(w, d.item) == 1
+    let _ = put_bld(mut w, MINER, d.x, d.y, 0)
+    let m = w.blds[(at(w, d.x, d.y) - 1).to_u64()]
+    assert m.recipe == QUARTZ && work(w, m).out.n == 2
+    // Une machine neuve adopte la recette de ce qui arrive.
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    assert push(mut w, 20, 20, 0, QUARTZ) && w.blds[(at(w, 20, 20) - 1).to_u64()].recipe == 16
+    let _ = put_bld(mut w, SMELTER, 20, 30, 0)
+    assert push(mut w, 20, 30, 0, BAUXITE) && w.blds[(at(w, 20, 30) - 1).to_u64()].recipe == 21
+    let _ = put_bld(mut w, SMELTER, 20, 40, 0)
+    assert push(mut w, 20, 40, 0, RESIN) && w.blds[(at(w, 20, 40) - 1).to_u64()].recipe == 22
+    let _ = put_bld(mut w, MAKER, 30, 20, 0)
+    assert push(mut w, 30, 20, 0, OIL) && set_recipe(mut w, at(w, 30, 20), 20)
+}
+
+test "les chaînes des biomes ne s'ouvrent qu'avec leur palier" {
+    for item in [PANE, CIRCUIT, PLASTIC, FUEL, ALUMINIUM, LATEX] { assert !reachable(item, 5) }
+    assert reachable(PANE, 6) && reachable(CIRCUIT, 6) && !reachable(PLASTIC, 6)
+    assert reachable(PLASTIC, 7) && reachable(FUEL, 7) && !reachable(ALUMINIUM, 7)
+    assert reachable(ALUMINIUM, 8) && !reachable(LATEX, 8) && reachable(LATEX, 9)
+}
+
+test "chaque gisement a sa place dans l'image, et les objets nouveaux ne se confondent pas" {
+    let w = blank_world()
+    shape(mut w)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    for m in 0..MODELS {
+        let n: u64 = 0
+        for i in 0..NODES { if patch_model(NODE[i].item) == m { n += 1 } }
+        assert out[COUNTS + m] >= n.to_f32()
+    }
+    // Deux objets ne partagent pas à la fois la forme et une couleur voisine.
+    for a in 1..LATEX + 1 {
+        for b in 1..a {
+            let p = item_color(a)
+            let q = item_color(b)
+            let d = (p.x - q.x).abs() + (p.y - q.y).abs() + (p.z - q.z).abs()
+            assert a < QUARTZ || item_model(a) != item_model(b) || d > 0.25
+        }
+    }
+}

@@ -17,6 +17,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/stats.blood` | Production et consommation par minute, raison d'arrêt des machines ; hors sauvegarde |
 | `game/signs.blood` | Signaux au-dessus des machines arrêtées |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
+| `game/story_models.blood`, `game/story_tests.blood` | La suite de l'histoire : modèles des minerais de biome, des machines et de la station |
 | `game/setup.blood` | Pipette et réglages repris d'une machine à l'autre |
 | `game/undo.blood` | Annulation des poses et des démontages |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
@@ -49,6 +50,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | Ctrl+Z ou ⌘Z | Annuler les 20 dernières poses et démontages ; un tracé ou un démontage maintenu compte pour un |
 | Tab, M, V | Inventaire, carte, drone |
 | P | Production : objets par minute, produits et consommés ; machines arrêtées, et repère vers la plus proche |
+
+Chaque biome a son minerai, sur des gisements riches : quartz au désert (silice, verre, puis circuits avec du câble), pétrole au marais (plastique, carburant), bauxite en montagne (aluminium), résine en forêt géante (caoutchouc).
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

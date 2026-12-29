@@ -24,6 +24,21 @@ pub const PIPE: u32 = 16
 pub const FRAME: u32 = 17
 pub const STATOR: u32 = 18
 pub const MOTOR: u32 = 19
+// Minerais des biomes, puis ce qu'on en tire.
+pub const QUARTZ: u32 = 20
+pub const OIL: u32 = 21
+pub const BAUXITE: u32 = 22
+pub const RESIN: u32 = 23
+pub const SILICA: u32 = 24
+pub const PANE: u32 = 25
+pub const CIRCUIT: u32 = 26
+pub const PLASTIC: u32 = 27
+pub const FUEL: u32 = 28
+pub const ALUMINIUM: u32 = 29
+pub const LATEX: u32 = 30
+
+/// Sort-il d'un gisement ? Tout le reste se fabrique.
+pub fn is_raw(item: u32) -> bool { item >= IRON_ORE && item <= COAL || item >= QUARTZ && item <= RESIN }
 
 // Bâtiments. Les outils 1 à 7 portent le même numéro ; CROSS est posé par le tracé des convoyeurs.
 pub const MINER: u32 = 1
@@ -65,7 +80,7 @@ const NIL: Lot = Lot { item: 0, n: 0 }
 @derive(Copy)
 pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, c: Lot, d: Lot, out: Lot }
 
-pub const RECIPES: u32 = 15
+pub const RECIPES: u32 = 22
 /// Numéros de recettes exposés à la page ; `RECIPES` reste en dessous.
 pub const MAX_RECIPES: u32 = 48
 
@@ -89,6 +104,13 @@ pub fn recipe(id: u32) -> Recipe {
         13 => r(ASSEMBLER, 4, 10.0, lot(REINFORCED, 2), lot(ROD, 4), lot(FRAME, 1)),
         14 => r(ASSEMBLER, 5, 8.0, lot(PIPE, 3), lot(WIRE, 6), lot(STATOR, 1)),
         15 => r(ASSEMBLER, 5, 10.0, lot(ROTOR, 1), lot(STATOR, 1), lot(MOTOR, 1)),
+        16 => r(SMELTER, 6, 2.0, lot(QUARTZ, 1), NIL, lot(SILICA, 1)),
+        17 => r(SMELTER, 6, 4.0, lot(SILICA, 2), NIL, lot(PANE, 1)),
+        18 => r(ASSEMBLER, 6, 8.0, lot(PANE, 1), lot(CABLE, 2), lot(CIRCUIT, 1)),
+        19 => r(MAKER, 7, 4.0, lot(OIL, 2), NIL, lot(PLASTIC, 1)),
+        20 => r(MAKER, 7, 4.0, lot(OIL, 2), NIL, lot(FUEL, 1)),
+        21 => r(SMELTER, 8, 3.0, lot(BAUXITE, 2), NIL, lot(ALUMINIUM, 1)),
+        22 => r(SMELTER, 9, 4.0, lot(RESIN, 2), NIL, lot(LATEX, 1)),
         _ => r(0, 99, 1.0, NIL, NIL, NIL),
     }
 }
@@ -179,10 +201,10 @@ pub fn order(i: u32) -> Three {
 @derive(Copy)
 pub struct Node { x: i32, y: i32, item: u32 }
 /// À partir de `POOR`, les gisements sont riches : la foreuse y sort deux minerais à la fois.
-pub const NODES: u64 = 28
+pub const NODES: u64 = 36
 pub const POOR: u64 = 16
 /// Gisements de 3 × 3 cases, repérés par leur centre. La base occupe le milieu (48, 48).
-pub const NODE: [Node; 28] = [
+pub const NODE: [Node; 36] = [
     Node { x: 33, y: 46, item: 1 }, Node { x: 34, y: 54, item: 1 }, Node { x: 62, y: 39, item: 1 },
     Node { x: 24, y: 38, item: 1 }, Node { x: 78, y: 62, item: 1 }, Node { x: 50, y: 12, item: 1 },
     Node { x: 45, y: 31, item: 2 }, Node { x: 53, y: 27, item: 2 }, Node { x: 20, y: 70, item: 2 },
@@ -197,4 +219,9 @@ pub const NODE: [Node; 28] = [
     Node { x: 50, y: -76, item: 4 }, Node { x: 74, y: -98, item: 1 }, Node { x: 22, y: -94, item: 2 },
     // Marais, au sud.
     Node { x: 46, y: 172, item: 3 }, Node { x: 70, y: 186, item: 1 }, Node { x: 24, y: 188, item: 4 },
+    // Un minerai par biome, ajouté à la fin : les gisements d'avant ne bougent pas.
+    Node { x: 187, y: 44, item: QUARTZ }, Node { x: 181, y: 87, item: QUARTZ },
+    Node { x: 75, y: 157, item: OIL }, Node { x: 34, y: 152, item: OIL },
+    Node { x: 41, y: -95, item: BAUXITE }, Node { x: 62, y: -58, item: BAUXITE },
+    Node { x: -94, y: 54, item: RESIN }, Node { x: -70, y: 19, item: RESIN },
 ]

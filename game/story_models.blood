@@ -1,0 +1,159 @@
+/// Modèles des minerais de biome, de leurs produits, des machines et de la station de la suite.
+namespace filon
+
+pub fn story_model(id: u64, mut out: [f32]) -> u64 {
+    match id {
+        M_SHARD => shards(mut out),
+        M_DRUM => drum(mut out),
+        M_DROP => drop_of(mut out),
+        M_PILE => pile(mut out),
+        M_PANE => panes(mut out),
+        M_BOARD => circuit_board(mut out),
+        M_PELLETS => pellets(mut out),
+        M_JERRY => jerrycan(mut out),
+        M_TIRE => tires(mut out),
+        M_QUARTZ_PATCH => quartz_patch(mut out),
+        M_SEEP => seep(mut out),
+        M_AMBER => amber(mut out),
+        M_BILLETS => billets(mut out),
+        _ => 0,
+    }
+}
+
+// ── Gisements ───────────────────────────────────────────────────────────────
+
+/// Prisme à six pans terminé en pointe, penché de (lx, lz).
+fn prism(mut out: [f32], n0: u64, x: f32, z: f32, h: f32, r: f32, lx: f32, lz: f32, mat: f32) -> u64 {
+    let top = v(x + lx * h, h, z + lz * h)
+    let n = hose(mut out, n0, v(x, -0.05, z), v(x + lx * h * 0.5, h * 0.5, z + lz * h * 0.5), top, r, r * 0.9, 1, 6, 0.0, mat)
+    hose(mut out, n, top, top.add(v(lx * r, r * 0.9, lz * r)), top.add(v(lx * r * 2.0, r * 1.8, lz * r * 2.0)), r * 0.9, 0.004, 1, 6, 0.0, mat)
+}
+
+/// Touffes de cristaux dressés.
+fn quartz_patch(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..7i32 {
+        let a = 2.39996 * i.to_f32()
+        let q = 0.42 * i.to_f32().sqrt()
+        let x = a.cos() * q
+        let z = a.sin() * q
+        n = boulder(mut out, n, v(x, 0.02, z), v(0.30, 0.13, 0.28), 300 + i, 10, 6, STONE)
+        for k in 0..4i32 {
+            let b = a + 1.9 * k.to_f32()
+            let tall = 0.28 + 0.55 * hash(i, 80 + k)
+            n = prism(mut out, n, x + 0.13 * b.cos(), z + 0.13 * b.sin(), tall, 0.055 + 0.045 * hash(k, 90 + i), 0.32 * b.cos(), 0.32 * b.sin(), GLOW)
+        }
+    }
+    n
+}
+
+/// Suintement : flaques noires et luisantes dans un bourrelet de boue, bulles et vieux tuyau.
+fn seep(mut out: [f32]) -> u64 {
+    let q: [f32; 24] = [0.0; 24]
+    let pool: [f32; 10] = [1.0, 0.0, 0.95, 0.05, 0.80, 0.075, 0.45, 0.085, 0.0, 0.085]
+    for i in 0..10u64 { q[i] = pool[i] }
+    let n = lathe(mut out, 0, 1, v(-0.15, 0.0, 0.05), q, 5, 26, ALLOY)
+    for i in 0..10u64 { q[i] = pool[i] * (if i % 2 == 0 { 0.55 } else { 1.1 }) }
+    n = lathe(mut out, n, 1, v(0.82, 0.0, -0.55), q, 5, 18, ALLOY)
+    n = lathe(mut out, n, 1, v(0.55, 0.0, 0.92), q, 5, 18, ALLOY)
+    for i in 0..15i32 {
+        let a = std.f32.TAU * i.to_f32() / 15.0
+        n = boulder(mut out, n, v(-0.15 + 1.08 * a.cos(), 0.0, 0.05 + 1.08 * a.sin()), v(0.22, 0.09 + 0.07 * hash(i, 41), 0.19), 320 + i, 9, 6, BARK)
+    }
+    for i in 0..6i32 {
+        let a = 2.39996 * i.to_f32()
+        let r = 0.05 + 0.05 * hash(i, 42)
+        n = lump(mut out, n, v(-0.15 + 0.6 * hash(i, 43) * a.cos(), 0.07, 0.05 + 0.6 * hash(i, 44) * a.sin()), v(r, r * 0.8, r), 0.0, 10, 6, ALLOY)
+    }
+    n = bar(mut out, n, v(-1.2, 0.0, -0.9), v(-1.2, 0.75, -0.9), 0.07, METAL)
+    hose(mut out, n, v(-1.2, 0.72, -0.9), v(-1.14, 0.97, -0.86), v(-0.95, 0.90, -0.72), 0.07, 0.06, 5, 8, 0.0, METAL)
+}
+
+/// Souches qui pleurent de gros blocs d'ambre.
+fn amber(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..4i32 {
+        let a = 1.7 * i.to_f32()
+        let x = 0.85 * a.cos()
+        let z = 0.85 * a.sin()
+        let h = 0.30 + 0.35 * hash(i, 51)
+        n = hose(mut out, n, v(x, -0.05, z), v(x, h * 0.5, z), v(x + 0.06, h, z), 0.24, 0.15, 3, 9, 4.0, BARK)
+        n = lump(mut out, n, v(x + 0.14, h * 0.8, z + 0.08), v(0.10, 0.17, 0.10), 0.12, 10, 7, GLOW)
+        n = lump(mut out, n, v(x + 0.28, 0.07, z + 0.10), v(0.20, 0.11, 0.18), 0.2, 12, 7, GLOW)
+    }
+    for i in 0..9i32 {
+        let a = 2.39996 * i.to_f32()
+        let q = 0.20 * i.to_f32().sqrt()
+        let r = 0.10 + 0.13 * hash(i, 52)
+        n = lump(mut out, n, v(q * a.cos(), r * 0.45, q * a.sin()), v(r, r * 0.8, r * 0.9), 0.18, 12, 8, GLOW)
+    }
+    n
+}
+
+// ── Objets transportés ──────────────────────────────────────────────────────
+
+fn shards(mut out: [f32]) -> u64 {
+    let n = prism(mut out, 0, -0.04, -0.02, 0.22, 0.062, -0.25, -0.1, GLOW)
+    n = prism(mut out, n, 0.07, 0.03, 0.15, 0.050, 0.45, 0.1, GLOW)
+    prism(mut out, n, -0.02, 0.09, 0.11, 0.042, 0.0, 0.55, GLOW)
+}
+fn drum(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, math.Vec3.ZERO, 0.17, 0.17, 0.32, 18, PAINT)
+    n = ring(mut out, n, 1, v(0.0, 0.08, 0.0), 0.173, 0.016, 18, METAL)
+    n = ring(mut out, n, 1, v(0.0, 0.24, 0.0), 0.173, 0.016, 18, METAL)
+    cone(mut out, n, 1, v(0.08, 0.32, 0.0), 0.04, 0.035, 0.035, 8, METAL)
+}
+fn drop_of(mut out: [f32]) -> u64 {
+    let n = lump(mut out, 0, v(0.0, 0.11, 0.0), v(0.17, 0.12, 0.15), 0.15, 14, 9, GLOW)
+    hose(mut out, n, v(0.02, 0.19, 0.0), v(0.05, 0.27, 0.0), v(0.11, 0.30, 0.0), 0.07, 0.004, 3, 8, 0.0, GLOW)
+}
+/// Tas de poudre.
+fn pile(mut out: [f32]) -> u64 {
+    let q: [f32; 24] = [0.0; 24]
+    let p: [f32; 10] = [0.25, 0.0, 0.21, 0.05, 0.11, 0.13, 0.05, 0.19, 0.0, 0.21]
+    for i in 0..10u64 { q[i] = p[i] }
+    lathe(mut out, 0, 1, math.Vec3.ZERO, q, 5, 20, PAINT)
+}
+/// Trois vitres debout dans leur casier.
+fn panes(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.025, 0.0, 0.22, 0.025, 0.19, 0.01, DARK)
+    for i in 0..3u64 { n = block(mut out, n, 0.0, 0.20, -0.11 + 0.11 * i.to_f32(), 0.19, 0.155, 0.016, 0.006, ALLOY) }
+    n
+}
+fn circuit_board(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.04, 0.0, 0.23, 0.022, 0.19, 0.008, PAINT)
+    n = block(mut out, n, -0.05, 0.085, -0.02, 0.075, 0.028, 0.075, 0.008, DARK)
+    n = block(mut out, n, 0.12, 0.078, 0.07, 0.04, 0.02, 0.04, 0.006, DARK)
+    for i in 0..4u64 {
+        let z = -0.12 + 0.08 * i.to_f32()
+        n = block(mut out, n, 0.13, 0.068, z - 0.02, 0.065, 0.008, 0.009, 0.0, LAMP)
+        n = cone(mut out, n, 1, v(-0.18, 0.06, z), 0.018, 0.018, 0.04, 8, METAL)
+    }
+    n
+}
+fn pellets(mut out: [f32]) -> u64 {
+    let n = lump(mut out, 0, v(0.0, 0.19, 0.0), v(0.085, 0.085, 0.085), 0.0, 10, 7, PAINT)
+    for i in 0..6u64 {
+        let (s, c) = (i.to_f32() * 1.0472).sin_cos()
+        n = lump(mut out, n, v(0.14 * c, 0.075, 0.14 * s), v(0.085, 0.085, 0.085), 0.0, 10, 7, PAINT)
+    }
+    n
+}
+fn jerrycan(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.17, 0.0, 0.19, 0.17, 0.09, 0.035, PAINT)
+    n = hose(mut out, n, v(-0.12, 0.33, 0.0), v(-0.02, 0.47, 0.0), v(0.08, 0.33, 0.0), 0.028, 0.028, 6, 8, 0.0, PAINT)
+    n = cone(mut out, n, 1, v(0.13, 0.33, 0.0), 0.035, 0.03, 0.075, 10, METAL)
+    n = bar(mut out, n, v(-0.13, 0.07, 0.095), v(0.13, 0.27, 0.095), 0.013, DARK)
+    bar(mut out, n, v(-0.13, 0.27, 0.095), v(0.13, 0.07, 0.095), 0.013, DARK)
+}
+/// Deux bourrelets épais, couchés l'un sur l'autre.
+fn tires(mut out: [f32]) -> u64 {
+    let n = ring(mut out, 0, 1, v(0.0, 0.07, 0.0), 0.15, 0.07, 22, PAINT)
+    ring(mut out, n, 1, v(0.03, 0.20, 0.02), 0.13, 0.06, 22, PAINT)
+}
+/// Billettes rondes, debout et serrées.
+fn billets(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, v(-0.10, 0.0, -0.06), 0.095, 0.095, 0.24, 16, ALLOY)
+    n = cone(mut out, n, 1, v(0.11, 0.0, -0.04), 0.095, 0.095, 0.24, 16, ALLOY)
+    cone(mut out, n, 1, v(-0.01, 0.0, 0.13), 0.095, 0.095, 0.17, 16, ALLOY)
+}

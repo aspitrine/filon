@@ -20,16 +20,20 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 62
+pub const MODELS: u64 = 75
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 62] = [
+pub const CAP: [u32; 75] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
-    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
+    1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
     600, 600, 600, 600, 600,
     500, 500, 500, 500,
+    // Minerais des biomes (objets), puis leurs gisements.
+    900, 600, 600, 600, 600, 600, 600, 600, 600,
+    8, 8, 8,
+    600,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -91,6 +95,23 @@ const M_TURBINE: u64 = 59
 const M_BLADES: u64 = 60
 const M_BATTERY: u64 = 61
 const DETAIL: f32 = 42.0
+// Modèles de `story_models.blood`, dans cet ordre.
+const M_SHARD: u64 = 62
+const M_DRUM: u64 = 63
+const M_DROP: u64 = 64
+const M_PILE: u64 = 65
+const M_PANE: u64 = 66
+const M_BOARD: u64 = 67
+const M_PELLETS: u64 = 68
+const M_JERRY: u64 = 69
+const M_TIRE: u64 = 70
+const M_QUARTZ_PATCH: u64 = 71
+const M_SEEP: u64 = 72
+const M_AMBER: u64 = 73
+const M_BILLETS: u64 = 74
+
+/// Chaque minerai a son allure au sol.
+fn patch_model(item: u32) -> u64 { match item { QUARTZ => M_QUARTZ_PATCH, OIL => M_SEEP, RESIN => M_AMBER, _ => M_PATCH } }
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
 const LEAFY: u32 = 1
@@ -164,6 +185,17 @@ pub fn item_color(item: u32) -> math.Vec3 {
         FRAME => math.Vec3.new(0.95, 0.52, 0.08),
         STATOR => math.Vec3.new(0.12, 0.55, 0.50),
         MOTOR => math.Vec3.new(0.50, 0.20, 0.65),
+        QUARTZ => math.Vec3.new(0.86, 0.82, 0.96),
+        OIL => math.Vec3.new(0.028, 0.018, 0.040),
+        BAUXITE => math.Vec3.new(0.82, 0.40, 0.36),
+        RESIN => math.Vec3.new(0.95, 0.46, 0.02),
+        SILICA => math.Vec3.new(0.90, 0.84, 0.66),
+        PANE => math.Vec3.new(0.30, 0.62, 1.0),
+        CIRCUIT => math.Vec3.new(0.05, 0.42, 0.14),
+        PLASTIC => math.Vec3.new(0.88, 0.30, 0.55),
+        FUEL => math.Vec3.new(0.80, 0.07, 0.03),
+        ALUMINIUM => math.Vec3.new(0.86, 0.90, 0.96),
+        LATEX => math.Vec3.new(0.085, 0.055, 0.040),
         _ => math.Vec3.ONE,
     }
 }
@@ -171,6 +203,17 @@ pub fn item_color(item: u32) -> math.Vec3 {
 pub fn item_model(item: u32) -> u64 {
     if item <= COAL { M_CHUNK } else if item <= STEEL { M_INGOT } else {
         match item {
+            QUARTZ => M_SHARD,
+            OIL => M_DRUM,
+            BAUXITE => M_CHUNK,
+            RESIN => M_DROP,
+            SILICA => M_PILE,
+            PANE => M_PANE,
+            CIRCUIT => M_BOARD,
+            PLASTIC => M_PELLETS,
+            FUEL => M_JERRY,
+            ALUMINIUM => M_BILLETS,
+            LATEX => M_TIRE,
             PLATE | REINFORCED => M_PLATE,
             ROD | SCREW | PIPE => M_ROD,
             WIRE | CABLE => M_COIL,
@@ -360,7 +403,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 62] }
+struct Base { at: [u64; 75] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -418,7 +461,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 62] }
+    let base = Base { at: [0; 75] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -437,7 +480,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
 
     for i in 0..NODES {
         let n = NODE[i]
-        emit(mut out, base, M_PATCH, Inst { p: center(n.x, n.y), color: item_color(n.item) })
+        emit(mut out, base, patch_model(n.item), Inst { p: center(n.x, n.y), color: item_color(n.item) })
     }
     draw_nature(w, c, mut out, base)
     for i in 0..w.top.to_u64() {
