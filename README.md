@@ -53,6 +53,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 
 Chaque biome a son minerai, sur des gisements riches : quartz au désert (silice, verre, puis circuits avec du câble), pétrole au marais (plastique, carburant), bauxite en montagne (aluminium), résine en forêt géante (caoutchouc).
 
+La façonneuse réunit jusqu'à quatre ingrédients (ordinateur, moteur de fusée). Tant qu'il lui manque quelque chose, elle garde le surplus des autres (999 au plus), pour qu'un convoyeur mélangé ne se bloque pas.
+
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » des réglages permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.

@@ -295,7 +295,7 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == MIXER }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
@@ -349,7 +349,7 @@ pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool 
             if item != COAL || b.a >= 8 { return false }
             b.a += 1
         }
-        SMELTER | MAKER | ASSEMBLER => {
+        SMELTER | MAKER | ASSEMBLER | MIXER => {
             // Une machine neuve adopte la première recette compatible avec ce qui arrive.
             if b.recipe == 0 { b.recipe = guess(b.kind, w.level, item) }
             if b.recipe == 0 { return false }

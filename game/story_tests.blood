@@ -79,3 +79,67 @@ test "chaque gisement a sa place dans l'image, et les objets nouveaux ne se conf
         }
     }
 }
+
+test "la façonneuse réunit quatre ingrédients en ordinateur, sur trois faces" {
+    let w = blank_world()
+    w.level = 7
+    for i in [PLATE, REINFORCED, CIRCUIT] { w.stock[i.to_u64()] = 100 }
+    take(mut w, MIXER)
+    assert click_at(mut w, 20, 20) == PLACED && have(w, CIRCUIT) == 92
+    let id = at(w, 20, 20)
+    assert set_recipe(mut w, id, 24)
+    // Une case de chaque face libre.
+    for _ in 0..2u64 { assert push(mut w, 19, 20, 0, CIRCUIT) && push(mut w, 20, 19, 1, PLASTIC) }
+    for _ in 0..4u64 { assert push(mut w, 20, 21, 3, WIRE) }
+    run(mut w, 2)
+    assert halt_reason(w, w.blds[(id - 1).to_u64()]) == NO_INPUT
+    for _ in 0..6u64 { assert push(mut w, 19, 20, 0, SCREW) }
+    run(mut w, 20)
+    // La sortie donne sur une case vide : l'ordinateur attend dans la machine.
+    assert w.blds[(id - 1).to_u64()].out == 1 && watts(MIXER) == 20.0
+}
+
+test "un convoyeur mélangé mal proportionné ne bloque pas la façonneuse" {
+    let w = blank_world()
+    w.level = 7
+    let _ = put_bld(mut w, MIXER, 24, 20, 0)
+    let _ = put_bld(mut w, BELT, 22, 20, 0)
+    let id = at(w, 24, 20)
+    assert set_recipe(mut w, id, 24)
+    // Bien plus de circuits qu'il n'en faut pour deux fournées, puis seulement le reste.
+    let order: [u32; 4] = [CIRCUIT, PLASTIC, WIRE, SCREW]
+    let left: [u32; 4] = [40, 2, 4, 6]
+    for k in 0..4u64 {
+        let n: u32 = 0
+        for _ in 0..3000u64 {
+            if n < left[k] && push(mut w, 22, 20, 0, order[k]) { n += 1 }
+            if n == left[k] { break }
+            simulate(mut w, DT)
+        }
+        assert n == left[k]
+    }
+    run(mut w, 20)
+    let m = w.blds[(id - 1).to_u64()]
+    assert m.out == 1 && m.a == 38 && m.b == 0 && m.d == 0
+}
+
+test "une assembleuse, elle, ne garde que deux fournées d'avance" {
+    let w = blank_world()
+    w.level = 7
+    let _ = put_bld(mut w, ASSEMBLER, 20, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 18)
+    for _ in 0..3u64 { assert push(mut w, 20, 20, 0, PANE) }
+    assert !push(mut w, 20, 20, 0, PANE)
+}
+
+test "la façonneuse se copie et se colle comme les autres machines" {
+    let w = blank_world()
+    w.level = 9
+    let _ = put_bld(mut w, MIXER, 20, 20, 0)
+    let _ = put_bld(mut w, MIXER, 30, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 25)
+    w.hover = at(w, 20, 20)
+    assert copy_setup(mut w) == STARTED
+    w.hover = at(w, 30, 20)
+    assert paste_setup(mut w) == STARTED && w.blds[(w.hover - 1).to_u64()].recipe == 25
+}

@@ -40,6 +40,7 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
         SMELTER => (0.0, 1.89),
         MAKER => (0.0, 2.38),
         ASSEMBLER => (0.0, 2.15),
+        MIXER => (0.0, 2.55),
         GENERATOR => (0.0, 1.60),
         SOLAR => (0.0, 1.25),
         BATTERY => (0.0, 1.72),

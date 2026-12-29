@@ -36,6 +36,9 @@ pub const PLASTIC: u32 = 27
 pub const FUEL: u32 = 28
 pub const ALUMINIUM: u32 = 29
 pub const LATEX: u32 = 30
+pub const SHEET: u32 = 31
+pub const COMPUTER: u32 = 32
+pub const THRUSTER: u32 = 33
 
 /// Sort-il d'un gisement ? Tout le reste se fabrique.
 pub fn is_raw(item: u32) -> bool { item >= IRON_ORE && item <= COAL || item >= QUARTZ && item <= RESIN }
@@ -63,10 +66,13 @@ pub const SOLAR: u32 = 19
 pub const WIND: u32 = 20
 pub const BATTERY: u32 = 21
 
+/// Assemble trois ou quatre ingrédients.
+pub const MIXER: u32 = 18
+
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | MIXER => true,
         _ => false,
     }
 }
@@ -80,7 +86,7 @@ const NIL: Lot = Lot { item: 0, n: 0 }
 @derive(Copy)
 pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, c: Lot, d: Lot, out: Lot }
 
-pub const RECIPES: u32 = 22
+pub const RECIPES: u32 = 25
 /// Numéros de recettes exposés à la page ; `RECIPES` reste en dessous.
 pub const MAX_RECIPES: u32 = 48
 
@@ -111,6 +117,9 @@ pub fn recipe(id: u32) -> Recipe {
         20 => r(MAKER, 7, 4.0, lot(OIL, 2), NIL, lot(FUEL, 1)),
         21 => r(SMELTER, 8, 3.0, lot(BAUXITE, 2), NIL, lot(ALUMINIUM, 1)),
         22 => r(SMELTER, 9, 4.0, lot(RESIN, 2), NIL, lot(LATEX, 1)),
+        23 => r(MAKER, 8, 4.0, lot(ALUMINIUM, 2), NIL, lot(SHEET, 1)),
+        24 => Recipe { c: lot(WIRE, 4), d: lot(SCREW, 6), ..r(MIXER, 7, 16.0, lot(CIRCUIT, 2), lot(PLASTIC, 2), lot(COMPUTER, 1)) },
+        25 => Recipe { c: lot(PIPE, 4), d: lot(LATEX, 2), ..r(MIXER, 9, 20.0, lot(MOTOR, 1), lot(SHEET, 3), lot(THRUSTER, 1)) },
         _ => r(0, 99, 1.0, NIL, NIL, NIL),
     }
 }
@@ -138,6 +147,7 @@ pub fn cost(kind: u32) -> Three {
         SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4) },
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
         BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
+        MIXER => Three { a: lot(PLATE, 30), b: lot(REINFORCED, 10), c: lot(CIRCUIT, 8) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -149,6 +159,7 @@ pub fn tier_of(kind: u32) -> u32 {
         GENERATOR | BUGGY => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,
+        MIXER => 7,
         _ => 0,
     }
 }
@@ -159,6 +170,7 @@ pub fn watts(kind: u32) -> f32 {
         MINER => 5.0,
         SMELTER | MAKER => 4.0,
         ASSEMBLER => 12.0,
+        MIXER => 20.0,
         _ => 0.0,
     }
 }

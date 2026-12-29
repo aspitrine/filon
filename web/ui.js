@@ -652,7 +652,7 @@ function sample() {
 }
 /** Copie les réglages de la machine visée, ou les colle. */
 function setup(paste) {
-  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6].includes(kind);
+  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6, MIXER].includes(kind);
   const r = game.setup(paste);
   sound.act(r);
   if (r === R.BLOCKED) toast("Machines de types différents : rien n'est collé");

@@ -15,7 +15,7 @@ test "les tables tiennent dans les capacités" {
 
 test "seuls les outils se prennent en main" {
     let w = blank_world()
-    w.level = ORDERS
+    w.level = 99
     for kind in 0..KINDS.to_u32() {
         take(mut w, kind)
         assert w.tool == if is_tool(kind) { kind } else { 0 }

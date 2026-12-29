@@ -119,7 +119,7 @@ const STARVED: f32 = 0.9
 /// Pourquoi ce bâtiment ne marche-t-il pas ? Le seul endroit à compléter pour un nouveau bâtiment.
 pub fn halt_reason(w: World, b: Bld) -> u32 {
     match b.kind {
-        MINER | SMELTER | MAKER | ASSEMBLER => {
+        MINER | SMELTER | MAKER | ASSEMBLER | MIXER => {
             if b.recipe == 0 { return NO_RECIPE }
             let r = work(w, b)
             if b.t <= 0.0 && b.out > r.out.n { FULL } else if b.t <= 0.0 && !supplied(b, r) { NO_INPUT } else if w.ratio < STARVED { NO_POWER } else { RUNNING }
