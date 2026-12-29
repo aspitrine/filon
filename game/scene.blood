@@ -467,7 +467,7 @@ pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
         }
     }
     // Un convoyeur ne vise pas le décor comme arrivée.
-    if w.tool == BELT && id != 0 && decor(w.blds[(id - 1).to_u64()].kind) { id = 0 }
+    if is_belt(w.tool) && id != 0 && decor(w.blds[(id - 1).to_u64()].kind) { id = 0 }
     let moved = x != w.hx || y != w.hy || id != w.hover
     w.hx = x
     w.hy = y

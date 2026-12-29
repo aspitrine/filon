@@ -553,3 +553,20 @@ test "un coffre qui alimente une boucle garde aussi ce qui revient dans le même
     simulate(mut w, DT)
     assert bld(w, 20, 20).a == 1 && bld(w, 21, 20).item0 == STEEL
 }
+
+test "le convoyeur rapide ignore le décor à la visée comme le convoyeur normal" {
+    let w = blank_world()
+    rich(mut w)
+    let _ = put_bld(mut w, WALL, 20, 20, 0)
+    w.px = 18.0
+    w.pz = 20.5
+    w.py = 0.0
+    w.yaw = 0.0
+    w.pitch = -0.35
+    take(mut w, BELT)
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hover == 0
+    take(mut w, FAST_BELT)
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hover == 0
+}
