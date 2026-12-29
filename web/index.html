@@ -54,8 +54,12 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 #held h3 { font-size: 1.05rem; font-weight: 650; }
 .costs { list-style: none; padding: 0; display: grid; gap: 3px; margin-top: 6px; }
 .costs li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; } .costs .ic { width: 26px; height: 26px; }
-.costs .lack span { color: var(--bad); }
+.costs .lack span { color: var(--bad); } .costs em { font-style: normal; }
 #held dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 9px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); font-size: .92rem; color: #d6d5d0; }
+
+#zone { position: absolute; right: var(--r); bottom: 0; width: 236px; padding: 12px 14px; background: var(--panel); border-right: 3px solid var(--gold); pointer-events: auto; }
+#zone h3 { font-size: 1.05rem; font-weight: 650; } #zone p { font-size: .92rem; color: #d6d5d0; } #zone p:empty, #zone ul:empty { display: none; }
+#zone .row { gap: 6px; } #zone .go { min-height: 40px; padding: 0 12px; font-size: .95rem; text-shadow: none; }
 
 #gauges { position: absolute; left: var(--l); bottom: var(--b); width: 190px; display: grid; gap: 7px; }
 .meter { font-size: .92rem; } .meter i { display: block; height: 7px; margin-top: 2px; background: #0009; border-radius: 1px; overflow: hidden; }
@@ -94,6 +98,14 @@ dialog > header { position: sticky; top: 0; z-index: 1; display: flex; justify-c
 dialog h2 { font-size: 1.25rem; font-weight: 650; } dialog h3 { font-size: 1rem; font-weight: 650; margin-bottom: 9px; }
 dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; background: #ffffff14; }
 .in { padding: 18px; } .soft { color: var(--soft); }
+#plans { width: min(640px, 96vw); } #planSave { display: flex; gap: 8px; }
+#plans input { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; font: inherit; color: inherit; border: 2px solid transparent; border-radius: 3px; background: var(--cell); user-select: text; -webkit-user-select: text; }
+#planNote { margin: 8px 0; } #planNote:empty { display: none; }
+#planList { list-style: none; padding: 0; margin-top: 10px; display: grid; gap: 6px; }
+#planList li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; background: #191c1f; border-radius: 3px; }
+#planList canvas { width: 72px; height: 72px; background: var(--cell); border-radius: 3px; } #planList strong { display: block; overflow-wrap: anywhere; } #planList small { color: var(--soft); }
+#planList form { display: flex; gap: 6px; } #planList .row { margin: 0; gap: 6px; justify-content: end; } #planList button, #planSave button { min-height: 40px; padding: 0 13px; font-size: .95rem; }
+
 #sure { width: min(440px, 94vw); } #sure .in { display: grid; gap: 10px; }
 
 #prefs { width: min(820px, 96vw); } #prefs .in { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
@@ -143,14 +155,18 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   #compass { top: calc(var(--t) + 52px); left: var(--l); transform: none; width: 40vw; height: 40px; }
   #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; }
   #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
+  /* Écran étroit : le panneau prend sa place au-dessus des boutons, qui passent sur une ou deux rangées. */
+  #zone { position: static; width: max-content; max-width: 100%; padding: 8px 10px; font-size: .86rem; }
+  #zone p { max-width: 34ch; } #zone ul { display: flex; flex-wrap: wrap; gap: 4px 12px; } #zone li { display: flex; gap: 5px; } #zone li em { display: none; } #zone .row { margin-top: 6px; }
   #gauges { bottom: calc(var(--b) + 200px); width: 130px; } #gains { bottom: calc(var(--b) + 250px); }
+  #planList li { grid-template-columns: 56px minmax(0, 1fr); } #planList canvas { width: 56px; height: 56px; } #planList li > .row { grid-column: 1 / -1; justify-content: start; }
   .screen dl { grid-template-columns: auto 1fr; } h1 { font-size: 5rem; }
   #stats .in { padding: 12px; } #flows th, #flows td { padding: 3px 2px; font-size: .82rem; } #flows th { white-space: normal; vertical-align: bottom; } #flows svg { width: 52px; } #flows .ic { width: 20px; height: 20px; margin-right: 3px; }
   #build .in, #mapD .in, #hubD .in, #prefs .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
 }
 /* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
 @media (max-width: 560px) { #order { top: calc(var(--t) + 52px); } }
-@media (pointer: coarse) { #bar .k, #ship kbd, #setup kbd, dialog .x kbd { display: none; } }
+@media (pointer: coarse) { #bar .k, #ship kbd, #zone kbd, #setup kbd, dialog .x kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -165,6 +181,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <button id="bInv" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
     <button id="bMap" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
     <button id="bStats" aria-label="Production" title="Production"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6"/></svg></button>
+    <button id="bZone" aria-label="Zone" title="Zone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2"/></svg></button>
+    <button id="bPlans" aria-label="Plans" title="Plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h8"/></svg></button>
     <button id="drone" aria-label="Vue drone" title="Vue drone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/></svg></button>
     <button id="menuB" aria-label="Pause" title="Pause (Échap)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button>
   </div>
@@ -187,6 +205,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   </div>
   <section id="held" hidden><h3 id="heldT"></h3><ul class="costs" id="heldC"></ul><dl id="heldK"></dl></section>
   <div id="foot">
+    <section id="zone" hidden aria-labelledby="zoneT"><h3 id="zoneT"></h3><p id="zoneS"></p><ul class="costs" id="zoneC"></ul>
+      <div class="row"><button class="go" id="zPut">Poser</button><button class="go" id="zCopy">Copier <kbd data-act="copy"></kbd></button><button class="go alt" id="zDel">Démonter <kbd data-act="remove"></kbd></button><button class="go alt" id="zPaste">Reposer la copie <kbd data-act="paste"></kbd></button><button class="go alt" id="zSave">Enregistrer <kbd data-act="plans"></kbd></button><button class="go alt" id="zStop">Quitter</button></div></section>
     <div id="touch" hidden><button id="tUse">Utiliser</button><button id="tJump">Sauter</button><button id="tDive">Plonger</button><button id="tRotate">Tourner</button><button id="tHeight">Hauteur</button><button id="tCancel">Annuler</button><button id="tUndo">Défaire</button></div>
     <div id="bar" role="toolbar" aria-label="Raccourcis de construction"></div>
   </div>
@@ -230,6 +250,9 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 <dialog id="hubD" aria-labelledby="hubT"><header><h2 id="hubT">Terminal de la base</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><section><h3 id="hubO"></h3><ul class="costs" id="hubN"></ul><button class="go" id="hubS" style="width:100%;margin-top:14px">Expédier</button><p class="soft" id="hubP" style="margin-top:12px"></p></section>
   <section><h3>Établi</h3><div id="bench"></div><button class="go" id="craft"><i></i><span id="craftT">Maintenir pour fabriquer</span></button></section></div></dialog>
+<dialog id="plans" aria-labelledby="plansT"><header><h2 id="plansT">Plans</h2><button class="x">Fermer <kbd data-act="plans"></kbd></button></header>
+  <div class="in"><form id="planSave"><input type="text" id="planName" maxlength="40" autocomplete="off" aria-label="Nom du plan" placeholder="Nom du plan"><button class="go" id="planKeep">Enregistrer</button></form>
+    <p class="soft" id="planNote" role="status"></p><ul id="planList"></ul></div></dialog>
 <dialog id="prefs" aria-labelledby="prefsT"><header><h2 id="prefsT">Réglages</h2><button class="x">Fermer <kbd>Échap</kbd></button></header>
   <div class="in"><section><h3>Son, souris, image</h3>
     <label>Volume<input type="range" id="volume" min="0" max="100" step="5"><output></output></label>

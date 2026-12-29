@@ -21,6 +21,11 @@ const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const RUN = 1, JUMP = 2, CROUCH = 4, CALM = 8, DIG = 1, DISMANTLE = 2, CRAFT = 3, SEARCH = 4, JET_TIER = 3;
+// Plans : six nombres par bâtiment. Zones : modes et commandes de `g_zone`, et places dans l'image.
+const PLAN_WORDS = 6 * 400;
+const Z = { START: 1, END: 2, SET: 3, STAMP: 4, OFF: 0, REMOVE: 2, COPY: 3, PASTE: 4 }, PLAN_MAX = 400;
+const STAMP = { NONE: 0, OK: 1, BLOCKED: 2, LACKING: 3, LOCKED: 4, FULL: 5 };
+let ZONE;
 const R = { NOTHING: 0, PLACED: 1, BLOCKED: 2, LACKING: 3, STARTED: 4, REMOVED: 5, OPENED: 6, GAINED: 7, FOUND: 8 };
 const SAVE = "filon.save";
 const number = new Intl.NumberFormat("fr-FR");
@@ -37,6 +42,7 @@ async function loadGame() {
   let pixels = 0;
   const view = (p, n) => new Float32Array(w.memory.buffer, p, n);
   readLayout(view(scratch, w.g_layout(scratch, scratchFloats) >>> 0).slice());
+  ZONE = EXTRA + 32;
   // La première ligne des tables donne leur largeur, le nombre de cristaux, puis le nombre de lignes de chacune.
   const table = view(scratch, w.g_tables(scratch, scratchFloats) >>> 0).slice(), [width, gems, ...sizes] = table;
   let next = 1;
@@ -44,13 +50,14 @@ async function loadGame() {
     Array.from({ length: count }, () => table.subarray(next * width, ++next * width)));
   /** Les lots (objet, quantité) rangés à partir de la place `from`, sans les vides. */
   const lots = (r, from, count) => Array.from({ length: count }, (_, k) => [r[from + 2 * k], r[from + 2 * k + 1]]).filter(([, q]) => q > 0);
+  const words = (d) => { new Uint32Array(w.memory.buffer, scratch, d.length).set(d); return scratch; };
   return {
     frameFloats, size, gems,
     /** Taille de la plus grande sauvegarde connue, toutes versions confondues. */
     limit: Math.max(kept, w.g_size_v1(), w.g_size_v2(), w.g_size_v3()),
     color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = items[i]; return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
     recipes: recipes.map((r, id) => ({ id, machine: r[0], tier: r[1], time: r[2], out: r[3], n: r[4], in: lots(r, 5, 4) })),
-    kinds: kinds.map((r) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], cost: lots(r, 3, 3) })),
+    kinds: kinds.map((r, k) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], cost: lots(r, 3, 3), half: looks[k][6] })),
     orders: orders.map((r) => lots(r, 3, 3)),
     paint: (k) => Array.from(looks[k].subarray(0, 3)),
     /** Modèles de l'icône d'un bâtiment. */
@@ -77,6 +84,16 @@ async function loadGame() {
     sample: () => w.g_sample(world) === 1,
     setup: (paste) => w.g_setup(world, paste ? 1 : 0) >>> 0,
     undo: () => w.g_undo(world) >>> 0,
+    zone: (what) => w.g_zone(world, what) >>> 0,
+    /** Plans : listes d'entiers, que Blood écrit, vérifie et prend en main. */
+    planWrite() { const n = w.g_plan_write(world, scratch, scratchFloats) >>> 0; return Array.from(new Uint32Array(w.memory.buffer, scratch, n)); },
+    planCheck: (d) => d.length <= PLAN_WORDS && w.g_plan_check(words(d), d.length) === 1,
+    planRead: (d) => d.length <= PLAN_WORDS && w.g_plan_read(world, words(d), d.length) === 1,
+    zoneInfo() {
+      w.g_zone_info(world, scratch, scratchFloats);
+      const v = view(scratch, 7 + sizes[0]);
+      return { mode: v[0], count: v[1], skipped: v[2], blocked: v[3], unset: v[4], n: v[5], tier: v[6], cost: Array.from(v.subarray(7), (n, item) => [item, n]).filter(([, n]) => n > 0) };
+    },
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     ship: () => w.g_ship(world) === 1,
@@ -265,7 +282,7 @@ try {
   saved = await readSave();
   $("cont").hidden = !saved;
   renderer = makeRenderer(canvas, game);
-  makeIcons(); paintMap(); bindPanels(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
+  makeIcons(); paintMap(); bindPanels(); bindPlans(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
   addEventListener("blur", () => keys.clear());
   document.addEventListener("visibilitychange", () => { if (document.hidden) { panel()?.close(); pause(); } });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); save().then(() => location.reload()); });

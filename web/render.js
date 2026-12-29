@@ -833,7 +833,8 @@ function makeRenderer(canvas, game) {
       for (const id of LEAFY) drawOne(near, id, CARDS);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(landP.p);
-      gl.uniform3f(landP.u.cursor, f[57], f[58], f[36]);
+      // La grille au sol sert aussi aux zones (mode en EXTRA + 32).
+      gl.uniform3f(landP.u.cursor, f[57], f[58], f[36] + f[EXTRA + 32]);
       drawTiles(landVao, land, (b, o) => boxSeen(eyePlanes, b, o, false));
 
       gl.depthMask(false);

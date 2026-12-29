@@ -12,7 +12,7 @@ function labelKeys() {
   document.querySelectorAll("[data-act]").forEach((k) => { k.textContent = kk(k.dataset.act); });
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
-    ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
+    ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"], ["Zone, plans", "boutons du haut"]]
     : [
       [move, "marcher, conduire"],
       [kk("run"), "courir"],
@@ -23,6 +23,8 @@ function labelKeys() {
       [`Molette, ${kk("rotate")}`, "tourner"],
       [kk("height"), "hauteur des convoyeurs"],
       [kk("remove"), "démonter"],
+      [kk("zone"), "zone : démonter, copier"],
+      [kk("plans"), "plans"],
       ["Clic molette", "pipette"],
       [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
       [kk("inv"), "inventaire"],
@@ -73,7 +75,7 @@ function refreshBar() {
     });
   });
 }
-const costList = (cost) => cost.map(([item, n]) => el("li", f[STOCK + item] < n ? "lack" : "", itemIcon(item), ITEM[item], el("span", "", `${number.format(f[STOCK + item])} / ${n}`)));
+const costList = (cost) => cost.map(([item, n]) => el("li", f[STOCK + item] < n ? "lack" : "", itemIcon(item), el("em", "", ITEM[item]), el("span", "", `${number.format(f[STOCK + item])} / ${n}`)));
 
 /** Panneau de l'outil en main : ce qu'il coûte et ce qu'on peut faire. */
 function refreshHeld() {
@@ -154,12 +156,164 @@ function hint() {
   return "";
 }
 
+// ── Zones ───────────────────────────────────────────────────────────────────
+const zoneMode = () => f[ZONE];
+const many = (n, one) => `${n} ${one}${n > 1 ? "s" : ""}`;
+/** Détail de la zone, relu seulement quand Blood l'a recalculé. */
+let zone = null;
+const readZone = () => { set("zoneRev", `${f[ZONE]}|${f[ZONE + 1]}`, () => { zone = game.zoneInfo(); }); return zone; };
+/** Ce qui empêche de poser la copie. */
+function zoneWhy(verdict, z) {
+  if (verdict === STAMP.BLOCKED) return `${many(z.blocked, "bâtiment")} sur une case occupée ou impraticable`;
+  if (verdict === STAMP.LACKING) return "Matériaux insuffisants";
+  if (verdict === STAMP.LOCKED) return `Débloqué après le palier ${z.tier}`;
+  if (verdict === STAMP.FULL) return "Limite de 4 000 bâtiments atteinte";
+  return "";
+}
+const drills = (n) => (n > 1 ? `${n} foreuses sans gisement ignorées` : "1 foreuse sans gisement ignorée");
+/** Panneau de la zone : ce qu'elle prend, ce que coûte la copie et ce qu'on peut en faire. */
+function refreshZone() {
+  const mode = zoneMode();
+  set("bZone", mode > 0, (v) => $("bZone").setAttribute("aria-pressed", String(v)));
+  if (!mode) { set("zone", "", () => { $("zone").hidden = true; }); return; }
+  const z = readZone(), verdict = f[ZONE + 3], stamp = mode === Z.STAMP;
+  set("zone", [mode, z.count, z.skipped, z.blocked, z.unset, z.n, verdict, ...z.cost.flatMap(([i, n]) => [i, n, f[STOCK + i]])].join(), () => {
+    const act = coarse ? "Touchez" : "Cliquez", many400 = !stamp && z.count > PLAN_MAX;
+    $("zone").hidden = false;
+    $("zoneT").textContent = stamp ? `Copie : ${many(z.count, "bâtiment")}` : mode === Z.START ? "Zone" : `Zone : ${many(z.count, "bâtiment")}`;
+    const lines = stamp
+      ? [zoneWhy(verdict, z), z.skipped ? drills(z.skipped) : "", z.unset ? `${many(z.unset, "recette")} pas encore débloquée${z.unset > 1 ? "s" : ""}` : "", !verdict && coarse ? "Touchez l'emplacement." : ""]
+      : [mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.` : many400 ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : z.count ? "La base n'est jamais prise." : "Aucun bâtiment ici."];
+    $("zoneS").textContent = lines.filter(Boolean).join(" · ");
+    $("zoneC").replaceChildren(...(stamp ? costList(z.cost) : []));
+    // Sur un écran étroit, seuls l'icône et les nombres restent : le nom passe en infobulle.
+    [...$("zoneC").children].forEach((li, i) => { li.title = ITEM[z.cost[i][0]]; });
+    for (const id of ["zDel", "zCopy"]) { $(id).hidden = mode !== Z.SET; $(id).disabled = !z.count || many400; }
+    $("zPaste").hidden = mode !== Z.START || !z.n;
+    $("zSave").hidden = !(stamp || mode === Z.SET && z.count && !many400);
+    $("zPut").hidden = !stamp || !coarse;
+    $("zPut").disabled = verdict !== STAMP.OK;
+  });
+}
+/** Démonte la zone fixée. */
+function zoneRemove() {
+  const n = f[ZONE + 2], r = game.zone(Z.REMOVE);
+  sound.act(r);
+  if (r === R.REMOVED) toast(`${many(n, "bâtiment")} démonté${n > 1 ? "s" : ""}`);
+  else toast(r === R.BLOCKED ? `Trop de bâtiments : ${PLAN_MAX} au plus` : "Aucun bâtiment dans la zone");
+}
+/** Copie la zone fixée et la prend en main. */
+function zoneCopy() {
+  const r = game.zone(Z.COPY);
+  sound.act(r);
+  if (r !== R.STARTED) toast(r === R.BLOCKED ? `Trop de bâtiments : ${PLAN_MAX} au plus` : "Aucun bâtiment à copier");
+}
+function zonePaste() { sound.act(game.zone(Z.PASTE)); }
+/** Entre dans la sélection d'une zone, ou la quitte. */
+function toggleZone() {
+  if (state !== "play") return;
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  sound.act(game.zone(zoneMode() ? Z.OFF : Z.START));
+}
+function zoneLine() {
+  const mode = zoneMode(), n = f[ZONE + 2], name = "<strong>Zone</strong>", key = (a, t) => ` · <kbd>${kk(a)}</kbd> ${t}`;
+  if (mode === Z.START) return `${name} · cliquez le premier coin`;
+  if (mode === Z.END) return `${name} · cliquez le coin opposé · ${many(n, "bâtiment")}`;
+  if (mode === Z.SET) return `${name} · ${many(n, "bâtiment")}${n ? key("remove", "démonter") + key("copy", "copier") : ""}`;
+  const why = zoneWhy(f[ZONE + 3], readZone());
+  return `<strong>Copie</strong> · ${why ? `<span class="bad">${why.toLowerCase()}</span>` : "cliquez pour poser"}${key("rotate", "tourner")}`;
+}
+
+// ── Plans enregistrés ───────────────────────────────────────────────────────
+// Gardés dans le navigateur, communs à toutes les parties : { v: 1, plans: [{ n: nom, d: entiers }] }.
+const PLANS = "filon.plans";
+function readPlans() {
+  try { const s = JSON.parse(localStorage.getItem(PLANS)); if (s?.v === 1 && Array.isArray(s.plans)) return s.plans; } catch {}
+  return [];
+}
+function writePlans(plans) {
+  try { localStorage.setItem(PLANS, JSON.stringify({ v: 1, plans })); return true; } catch { toast("Ce navigateur refuse d'enregistrer le plan"); return false; }
+}
+/** Un plan abîmé reste rangé, mais n'est ni montré ni posé ; Blood juge de son contenu. */
+const usable = (p) => typeof p?.n === "string" && Array.isArray(p.d) && p.d.every((v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff) && game.planCheck(p.d);
+/** Vignette d'un plan vu de dessus : les convoyeurs en gris, les machines dans leur couleur. */
+function thumbnail(d) {
+  const canvas = el("canvas"), g = canvas.getContext("2d"), side = 144;
+  canvas.width = canvas.height = side;
+  const pieces = [];
+  for (let i = 0; i < d.length; i += 6) pieces.push({ kind: d[i], x: d[i + 1], y: d[i + 2], z: (d[i + 3] >> 2) & 3, h: game.kinds[d[i]].half });
+  const low = (k) => Math.min(...pieces.map((p) => p[k] - p.h)), high = (k) => Math.max(...pieces.map((p) => p[k] + p.h + 1));
+  const x = low("x"), y = low("y"), w = high("x") - x, h = high("y") - y, k = Math.min(16, (side - 8) / Math.max(w, h));
+  const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2))).join()})`;
+  for (const p of pieces.sort((a, b) => a.z - b.z)) {
+    g.fillStyle = [BELT, LIFT, CROSS].includes(p.kind) ? (p.z ? "#dfe3e6" : "#8b9298") : css(game.paint(p.kind));
+    const gap = k > 4 ? 1 : 0;
+    g.fillRect((side - w * k) / 2 + (p.x - p.h - x) * k, (side - h * k) / 2 + (p.y - p.h - y) * k, (2 * p.h + 1) * k - gap, (2 * p.h + 1) * k - gap);
+  }
+  canvas.setAttribute("aria-hidden", "true");
+  return canvas;
+}
+/** Le plan en cours d'écriture : la zone fixée, sinon la dernière copie. */
+const toKeep = () => (zoneMode() === Z.SET ? f[ZONE + 2] > 0 && f[ZONE + 2] <= PLAN_MAX : game.zoneInfo().n > 0);
+function openPlans() {
+  if (state !== "play") return;
+  open("plans");
+  const can = toKeep();
+  $("planSave").hidden = !can;
+  $("planName").value = "";
+  listPlans(can ? "" : "Pour enregistrer un plan, choisissez une zone puis copiez-la.");
+}
+function listPlans(note = "") {
+  const plans = readPlans(), rows = [];
+  plans.forEach((p, i) => {
+    if (!usable(p)) return;
+    const change = (edit) => { const all = readPlans(); edit(all); if (writePlans(all)) listPlans(); };
+    const button = (text, go, cls = "go alt") => { const b = el("button", cls, text); b.type = "button"; b.onclick = go; return b; };
+    const name = el("div", "", el("strong", "", p.n), el("small", "", many(p.d.length / 6, "bâtiment")));
+    const put = button("Poser", () => {
+      if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+      if (!game.planRead(p.d)) return;
+      sound.act(R.STARTED);
+      $("plans").close();
+    }, "go");
+    const rename = button("Renommer", () => {
+      const input = el("input"), form = el("form", "", input, el("button", "go alt", "OK"));
+      input.type = "text"; input.maxLength = 40; input.value = p.n; input.setAttribute("aria-label", "Nouveau nom");
+      form.onsubmit = (e) => { e.preventDefault(); const n = input.value.trim(); if (n) change((all) => { all[i].n = n; }); else listPlans(); };
+      name.replaceChildren(form);
+      input.select();
+    });
+    // La suppression se confirme d'un second appui.
+    let sure = false;
+    const drop = button("Supprimer", () => { if (sure) change((all) => { all.splice(i, 1); }); else { sure = true; drop.textContent = "Confirmer ?"; } });
+    drop.onblur = () => { sure = false; drop.textContent = "Supprimer"; };
+    rows.unshift(el("li", "", thumbnail(p.d), name, el("div", "row", put, rename, drop)));
+  });
+  $("planList").replaceChildren(...rows);
+  $("planNote").textContent = note || (rows.length ? "" : "Aucun plan enregistré pour l'instant.");
+}
+function keepPlan(e) {
+  e.preventDefault();
+  // Une zone fixée est d'abord copiée.
+  if (zoneMode() === Z.SET && game.zone(Z.COPY) !== R.STARTED) return;
+  const d = game.planWrite();
+  if (!d.length) return;
+  const plans = readPlans(), name = $("planName").value.trim() || `Plan ${plans.length + 1}`;
+  if (!writePlans([...plans, { n: name, d }])) return;
+  sound.act(R.STARTED);
+  $("planName").value = "";
+  listPlans(`« ${name} » est enregistré.`);
+}
+function bindPlans() { $("planSave").onsubmit = keepPlan; }
+
 // ── Invite sous le viseur ───────────────────────────────────────────────────
 function describe() {
   const tool = f[36], step = f[54], kind = f[38], P = (i) => f[PLAYER + i];
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
   const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
   if (P(18)) return coarse ? use("descendre") : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
+  // En tactile, le panneau de la zone dit déjà tout, et la place manque.
+  if (zoneMode()) return coarse ? "" : zoneLine();
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
@@ -628,16 +782,20 @@ function changeHeight(by = 1) {
   sound.act(R.STARTED);
 }
 function act() {
+  const stamp = zoneMode() === Z.STAMP ? game.zoneInfo() : null, verdict = f[ZONE + 3];
   const r = game.click();
   sound.act(r);
   if (r === R.LACKING) toast("Matériaux insuffisants");
+  if (stamp && r === R.PLACED) toast(`${many(stamp.count, "bâtiment")} posé${stamp.count > 1 ? "s" : ""}${stamp.skipped ? ` · ${drills(stamp.skipped)}` : ""}`);
+  if (stamp && r === R.BLOCKED) toast(zoneWhy(verdict, stamp));
+  if (stamp && r === R.NOTHING && stamp.skipped && !stamp.count) toast(`Rien à poser : ${drills(stamp.skipped)}`);
   if (r === R.OPENED && (drone || coarse)) openMachine();
   return r;
 }
 /** Touche E : véhicule, épave, machine ou gisement, selon ce qui se trouve à portée. */
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
-  if (f[36]) game.tool(0);
+  if (busy()) game.tool(0);
   if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
@@ -685,6 +843,8 @@ const HELD = new Set(["up", "down", "left", "right", "run", "jump", "crouch"]);
 const holds = (action) => { for (const a of keys.values()) if (a === action) return true; return false; };
 let lockedAt = 0;
 const cancel = () => game.tool(f[53] ? f[36] : 0);
+/** Outil ou zone en cours : Échap et le clic droit l'abandonnent d'abord. */
+const busy = () => f[36] || zoneMode();
 
 function pressed() {
   mouse.down = true;
@@ -694,7 +854,7 @@ function pressed() {
 }
 function released() {
   // Glisser d'une machine à l'autre vaut deux clics.
-  if (mouse.down && f[53] && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
+  if (mouse.down && (f[53] || zoneMode() === Z.END) && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
   mouse.down = false;
 }
 /** Ctrl+Z ou Cmd+Z, repéré par la lettre comme tout raccourci ; par la position si le clavier n'a pas de lettres latines. */
@@ -702,7 +862,9 @@ const undoKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", stats: "stats" }[d.id];
+  // Dans un champ de saisie, les lettres s'écrivent.
+  if (e.target.matches?.("input[type=text]")) return;
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
@@ -717,7 +879,7 @@ function bindKeys() {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (panel()) { panelKey(e, panel()); return; }
-    if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (f[36]) cancel(); else pause(); } else if (state === "pause") play(); return; }
+    if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (busy()) cancel(); else pause(); } else if (state === "pause") play(); return; }
     if (state !== "play") return;
     const digit = digitOf(e.code), a = actionFor(e);
     if (HELD.has(a)) keys.set(e.code, a);
@@ -725,6 +887,11 @@ function bindKeys() {
     else if (digit >= 0) { if (slots[digit]) choose(slots[digit]); }
     else if (a === "build") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
     else if (a === "inv") open("inv");
+    else if (a === "remove" && zoneMode() === Z.SET) zoneRemove();
+    else if (a === "copy" && zoneMode() === Z.SET) zoneCopy();
+    else if (a === "paste" && zoneMode()) zonePaste();
+    else if (a === "zone") toggleZone();
+    else if (a === "plans") openPlans();
     else if (a === "remove") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
     else if (a === "rotate") { game.rotate(); sound.act(R.STARTED); }
     else if (a === "height") changeHeight();
@@ -749,7 +916,7 @@ function bindMouse() {
     if (!drone && !locked()) { grab(); return; }
     if (e.button === 0) pressed();
     else if (e.button === 1) { e.preventDefault(); sample(); }
-    else if (e.button === 2 && f[36]) cancel();
+    else if (e.button === 2 && busy()) cancel();
     else if (drone) mouse.turning = true;
   });
   addEventListener("mouseup", (e) => { if (coarse) return; if (e.button === 0) released(); else mouse.turning = false; });
@@ -764,7 +931,7 @@ function bindMouse() {
     if (state !== "play") return;
     if (drone) { game.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003)); return; }
     // À pied, la molette tourne l'hologramme. La hauteur a sa propre touche : un effleurement du pavé tactile la changeait.
-    if (e.timeStamp - mouse.last < 110 || Math.abs(e.deltaY) < 4 || !f[36] || f[36] === REMOVE) return;
+    if (e.timeStamp - mouse.last < 110 || Math.abs(e.deltaY) < 4 || ((!f[36] || f[36] === REMOVE) && zoneMode() !== Z.STAMP)) return;
     mouse.last = e.timeStamp;
     game.rotate(e.deltaY < 0 ? 3 : 1);
     sound.act(R.STARTED);
@@ -812,6 +979,8 @@ function bindTouch() {
     if (e.type === "pointerup" && travel <= 9 && state === "play") {
       place(t);
       f = game.draw(innerWidth / innerHeight);
+      // En vue drone, toucher déplace seulement la copie : « Poser » la confirme.
+      if (drone && zoneMode() === Z.STAMP) return;
       // Le doigt est levé : sans ça, l'aperçu resterait en rouge sur ce qu'on vient de poser.
       if (act() === R.PLACED && drone) mouse.y = 50;
     }
@@ -879,6 +1048,10 @@ function bindButtons() {
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
+  $("bZone").onclick = () => { toggleZone(); $("bZone").blur(); };
+  for (const [id, go] of [["zDel", zoneRemove], ["zCopy", zoneCopy], ["zPaste", zonePaste], ["zPut", () => act()]]) $(id).onclick = () => { go(); $(id).blur(); };
+  for (const id of ["bPlans", "zSave"]) $(id).onclick = () => { $(id).blur(); openPlans(); };
+  $("zStop").onclick = () => { game.tool(0); $("zStop").blur(); };
   $("tUndo").onclick = undo;
   for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };
   $("touch").hidden = !coarse;
@@ -969,7 +1142,7 @@ function frame(now) {
   else { drawn = now; f = renderer.render(); }
   if (state === "play") {
     react();
-    refreshBar(); refreshHeld(); refreshOrder(); refreshGauges();
+    refreshBar(); refreshHeld(); refreshZone(); refreshOrder(); refreshGauges();
     set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
     if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();

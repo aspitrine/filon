@@ -45,6 +45,31 @@ pub fn g_setup(mut w: World, paste: u32) -> u32 { if paste == 0 { copy_setup(mut
 /// Annule la dernière pose ou le dernier démontage.
 @export("g_undo")
 pub fn g_undo(mut w: World) -> u32 { undo(mut w) }
+/// Zone rectangulaire : 0 arrêter, 1 en choisir une, 2 démonter ce qu'elle contient, 3 le copier,
+/// 4 reprendre la dernière copie.
+@export("g_zone")
+pub fn g_zone(mut w: World, what: u32) -> u32 {
+    match what {
+        1 => zone_start(mut w),
+        2 => zone_remove(mut w),
+        3 => zone_copy(mut w),
+        4 => zone_paste(mut w),
+        _ => {
+            zone_stop(mut w)
+            NOTHING
+        }
+    }
+}
+/// Détail de la zone ou de la copie, à la demande.
+@export("g_zone_info")
+pub fn g_zone_info(w: World, mut out: [f32]) { zone_info(w, mut out) }
+/// Plans : écrire la copie, vérifier un plan enregistré, le prendre en main.
+@export("g_plan_write")
+pub fn g_plan_write(w: World, mut out: [u32]) -> u32 { plan_write(w, mut out) }
+@export("g_plan_check")
+pub fn g_plan_check(data: [u32]) -> u32 { if plan_valid(data) { 1 } else { 0 } }
+@export("g_plan_read")
+pub fn g_plan_read(mut w: World, data: [u32]) -> u32 { if plan_read(mut w, data) { 1 } else { 0 } }
 @export("g_height")
 pub fn g_height(mut w: World, z: u32) { set_height(mut w, z) }
 /// Taille d'une sauvegarde de la version 1, et sa conversion.
@@ -127,7 +152,7 @@ const ROW: u64 = 16
 /// cristaux, puis le nombre de lignes de chaque table ; les tables suivent dans cet ordre : objets
 /// (couleur, modèle), recettes (machine, niveau, durée, produit, quantité, quatre ingrédients), coûts
 /// (niveau, puissance consommée et fournie, puis trois lots à partir de 3, réserve en 9), commandes (lots à partir de 3), bâtiments
-/// (couleur, nombre de modèles de l'icône, modèles), gisements, épaves.
+/// (couleur, nombre de modèles de l'icône, modèles, demi-côté), gisements, épaves.
 @export("g_tables")
 pub fn g_tables(mut out: [f32]) -> u32 {
     let sizes: [u64; 7] = [ITEMS, MAX_RECIPES.to_u64(), KINDS, ORDERS.to_u64(), KINDS, NODES, WRECKS]
@@ -179,6 +204,7 @@ pub fn g_tables(mut out: [f32]) -> u32 {
         out[o + 3] = if m == MODELS { 0.0 } else if n == MODELS { 1.0 } else { 2.0 }
         out[o + 4] = m.to_f32()
         out[o + 5] = n.to_f32()
+        out[o + 6] = half(k).to_f32()
         o += ROW
     }
     for i in 0..NODES {
@@ -207,7 +233,7 @@ fn lots(mut out: [f32], o: u64, t: Three) {
 
 /// Racine de la compilation : garde les exports ci-dessus dans le module. Jamais appelée.
 @export("g_root")
-pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: [f32], mut pixels: [u8]) -> u32 {
+pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: [f32], mut pixels: [u8], mut words: [u32]) -> u32 {
     g_reset(mut w, 1)
     g_walk(mut w, 0.0, 0.0, 0, 0.0)
     g_simulate(mut w, 0.0)
@@ -244,6 +270,11 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_sample(mut w)
     n += g_setup(mut w, 0)
     n += g_undo(mut w)
+    g_zone_info(w, mut out)
+    n += g_zone(mut w, 0)
+    n += g_plan_write(w, mut words)
+    n += g_plan_check(words)
+    n += g_plan_read(mut w, words)
     n += g_flows(w, mut out)
     n += g_halts(w, mut out)
     n += g_draw(w, 1.0, mut out)

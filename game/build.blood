@@ -60,6 +60,7 @@ pub fn set_height(mut w: World, z: u32) {
 
 /// Prend un outil (0 = mains libres), au sol, et abandonne le tracé en cours.
 pub fn take(mut w: World, tool: u32) {
+    zone_off(mut w)
     w.tool = if is_tool(tool) && tier_of(tool) <= w.level { tool } else { 0 }
     w.laying = 0
     w.height = 0
@@ -72,6 +73,10 @@ pub fn take(mut w: World, tool: u32) {
 pub fn aim(mut w: World) {
     w.path_n = 0
     w.path_state = 0
+    if zoning(w) {
+        zone_aim(mut w)
+        return
+    }
     if w.tool == 0 || w.tool == REMOVE || !inside(w.hx, w.hy) { return }
     if w.tool == BELT {
         aim_belt(mut w)
@@ -288,6 +293,7 @@ fn detour(mut w: World) -> bool {
 
 /// Clic principal avec l'outil en main.
 pub fn click(mut w: World) -> u32 {
+    if zoning(w) { return zone_click(mut w) }
     if w.tool == 0 { return if w.hover != 0 { OPENED } else { NOTHING } }
     if w.tool == REMOVE { return remove(mut w, false) }
     aim(mut w)
@@ -385,6 +391,11 @@ fn rotate_end(mut w: World, turn: u32) {
 
 /// Tourne l'outil, l'arrivée du convoyeur en cours, ou la machine visée si les mains sont libres.
 pub fn rotate(mut w: World, turn: u32) {
+    // En zone, seule la copie tourne : surtout pas la machine visée.
+    if zoning(w) {
+        zone_rotate(mut w, turn)
+        return
+    }
     if w.tool == BELT && w.laying != 0 {
         rotate_end(mut w, turn)
         return
