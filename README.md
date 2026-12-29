@@ -38,6 +38,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | T | Hauteur d'un convoyeur : sol, 1er étage, 2e étage |
 | F | Démonter (maintenir le clic) ; dans un véhicule, le ranger |
 | Clic molette | Pipette : reprend le bâtiment visé, son orientation et sa recette |
+| G, H | Copier les réglages de la machine visée, les coller sur une machine du même type |
 | Tab, M, V | Inventaire, carte, drone |
 
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » de l'écran de pause permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.

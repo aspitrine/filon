@@ -17,7 +17,7 @@ function labelKeys() {
   const move = ["KeyW", "KeyA", "KeyS", "KeyD"].map(kb).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Clic molette", "pipette"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Clic molette", "pipette"], [`${kb("KeyG")} ${kb("KeyH")}`, "copier, coller les réglages"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -308,7 +308,7 @@ function openMachine() {
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
-  $("recipesT").hidden = !list.length;
+  $("recipesT").hidden = $("setup").hidden = !list.length;
   $("recipes").replaceChildren(...list.map((r) => {
     const from = [[r.a, r.na], [r.b, r.nb]].filter(([, n]) => n).map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
     const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time)}`));
@@ -485,6 +485,15 @@ function sample() {
   sound.act(R.STARTED);
   if (recipe && kind !== MINER) toast(`${KIND[kind]} : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
 }
+/** Copie les réglages de la machine visée, ou les colle. */
+function setup(paste) {
+  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6].includes(kind);
+  const r = game.setup(paste);
+  sound.act(r);
+  if (r === R.BLOCKED) toast("Machines de types différents : rien n'est collé");
+  else if (r === R.STARTED) toast(paste ? "Réglages collés" : `Réglages copiés : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
+  else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : "Cette machine n'a pas encore de recette");
+}
 function ship() {
   if (!game.ship()) return;
   const level = f[48] + 1;
@@ -520,6 +529,7 @@ function panelKey(e, d) {
   const same = { build: e.code === "KeyQ", inv: e.code === "Tab", mapD: e.key.toLowerCase() === "m", mach: e.code === "KeyE", hubD: e.code === "KeyE" }[d.id];
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
+  if (d.id === "mach" && !e.repeat && !$("setup").hidden && (e.code === "KeyG" || e.code === "KeyH")) $(e.code === "KeyG" ? "mCopy" : "mPaste").click();
 }
 function bindKeys() {
   addEventListener("keydown", (e) => {
@@ -536,6 +546,7 @@ function bindKeys() {
     else if (e.code === "KeyF") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
     else if (e.code === "KeyR") { game.rotate(); sound.act(R.STARTED); }
     else if (e.code === "KeyT") changeHeight();
+    else if (e.code === "KeyG" || e.code === "KeyH") setup(e.code === "KeyH");
     else if (e.code === "KeyV") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour lancer le drone"); else setDrone(!drone); }
     else if (e.code === "KeyE") interact();
     else if (e.code === "KeyX") cancel();
@@ -646,6 +657,7 @@ function bindButtons() {
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
+  for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };
   $("touch").hidden = !coarse;
   const mute = $("mute"), sync = () => mute.setAttribute("aria-pressed", String(sound.muted));
   mute.onclick = () => { sound.toggle(); sync(); mute.textContent = sound.muted ? "Remettre le son" : "Couper le son"; };

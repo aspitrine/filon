@@ -70,3 +70,47 @@ test "rien de la mémoire du joueur n'est sauvegardé, et une partie rechargée 
     reset(mut w, 5)
     assert w.memo.held.kind == 0
 }
+
+test "les réglages copiés se collent sur une machine du même type" {
+    let w = blank_world()
+    w.level = 4
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    put_bld(mut w, SMELTER, 30, 20, 1)
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    face(mut w, 20, 20)
+    assert copy_setup(mut w) == STARTED
+    face(mut w, 30, 20)
+    assert paste_setup(mut w) == STARTED
+    assert bld_at(w, 30, 20).recipe == 3 && bld_at(w, 30, 20).dir == 1
+}
+
+test "coller sur une machine d'un autre type ne change rien" {
+    let w = blank_world()
+    w.level = 4
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    put_bld(mut w, MAKER, 30, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 3) && set_recipe(mut w, at(w, 30, 20), 4)
+    w.blds[(at(w, 30, 20) - 1).to_u64()].a = 2
+    face(mut w, 20, 20)
+    assert copy_setup(mut w) == STARTED
+    face(mut w, 30, 20)
+    assert paste_setup(mut w) == BLOCKED
+    assert bld_at(w, 30, 20).recipe == 4 && bld_at(w, 30, 20).a == 2
+}
+
+test "rien à copier sans recette, rien à coller sans copie ou hors d'une machine" {
+    let w = blank_world()
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    put_bld(mut w, MINER, 33, 46, 0)
+    face(mut w, 20, 20)
+    assert copy_setup(mut w) == NOTHING && paste_setup(mut w) == NOTHING
+    face(mut w, 33, 46)
+    assert copy_setup(mut w) == NOTHING
+    assert set_recipe(mut w, at(w, 20, 20), 1)
+    face(mut w, 20, 20)
+    assert copy_setup(mut w) == STARTED
+    face(mut w, 33, 46)
+    assert paste_setup(mut w) == NOTHING && bld_at(w, 33, 46).recipe == IRON_ORE
+    reset(mut w, 5)
+    assert w.memo.clip.kind == 0
+}

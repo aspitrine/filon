@@ -6,10 +6,15 @@ namespace filon
 pub struct Memo {
     /// Bâtiment repris à la pipette, tant que l'outil reste en main (`kind` 0 : aucun).
     held: Bld,
+    /// Machine dont les réglages sont copiés (`kind` 0 : aucune).
+    clip: Bld,
 }
-pub const NO_MEMO: Memo = Memo { held: NO_BLD }
+pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD }
 
-pub fn wipe(mut w: World) { w.memo.held = NO_BLD }
+pub fn wipe(mut w: World) {
+    w.memo.held = NO_BLD
+    w.memo.clip = NO_BLD
+}
 
 /// Donne au bâtiment `id` les réglages de `from` ; faux s'ils ne sont pas du même type.
 /// Un nouveau réglage de `Bld` se reprend ici.
@@ -31,4 +36,24 @@ pub fn sample(mut w: World) -> bool {
     w.memo.held = b
     aim(mut w)
     true
+}
+
+fn tunable(kind: u32) -> bool { kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+
+/// Copie les réglages de la machine visée : `STARTED`, ou `NOTHING` s'il n'y a rien à copier.
+pub fn copy_setup(mut w: World) -> u32 {
+    if w.hover == 0 { return NOTHING }
+    let b = w.blds[(w.hover - 1).to_u64()]
+    if !tunable(b.kind) || b.recipe == 0 { return NOTHING }
+    w.memo.clip = b
+    STARTED
+}
+
+/// Colle les réglages copiés sur la machine visée : `STARTED`, `BLOCKED` si elle est d'un autre type,
+/// `NOTHING` si aucune machine n'est visée ou si rien n'est copié. Changer de recette vide la machine.
+pub fn paste_setup(mut w: World) -> u32 {
+    let from = w.memo.clip
+    if w.hover == 0 || from.kind == 0 || !tunable(w.blds[(w.hover - 1).to_u64()].kind) { return NOTHING }
+    let id = w.hover
+    if tune(mut w, id, from) { STARTED } else { BLOCKED }
 }
