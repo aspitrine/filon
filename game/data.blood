@@ -42,11 +42,14 @@ pub const REMOVE: u32 = 10
 /// Véhicules : des outils à part, qui ne vont pas sur la grille.
 pub const BUGGY: u32 = 12
 pub const BOAT: u32 = 13
+/// Logistique : réserve d'un seul type d'objet, posée sur une ligne.
+pub const CHEST: u32 = 14
+pub const CHEST_CAP: u32 = 200
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST => true,
         _ => false,
     }
 }
@@ -108,6 +111,7 @@ pub fn cost(kind: u32) -> Three {
         BUGGY => Three { a: lot(PLATE, 30), b: lot(ROD, 16), c: lot(SCREW, 40) },
         BOAT => Three { a: lot(PLATE, 40), b: lot(ROD, 16), c: NIL },
         LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL },
+        CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -115,7 +119,7 @@ pub fn cost(kind: u32) -> Three {
 /// Niveau (nombre de commandes expédiées) qui débloque un bâtiment.
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
-        MAKER | ROUTER | BOAT => 1,
+        MAKER | ROUTER | BOAT | CHEST => 1,
         GENERATOR | BUGGY => 2,
         ASSEMBLER => 3,
         _ => 0,

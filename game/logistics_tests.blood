@@ -1,0 +1,80 @@
+/// Règles de la logistique.
+namespace filon
+
+fn bld(w: World, x: i32, y: i32) -> Bld { w.blds[(at(w, x, y) - 1).to_u64()] }
+
+test "un coffre garde un seul type, jusqu'à 200, et accepte tout sauf par sa sortie" {
+    let w = blank_world()
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    // Sortie vers +x : on n'entre pas en venant de ce côté.
+    assert !push(mut w, 20, 20, 2, IRON)
+    assert push(mut w, 20, 20, 0, IRON) && push(mut w, 20, 20, 1, IRON) && push(mut w, 20, 20, 3, IRON)
+    assert !push(mut w, 20, 20, 0, COPPER)
+    assert bld(w, 20, 20).a == 3 && bld(w, 20, 20).opt == IRON
+    for _ in 0..197u64 { assert push(mut w, 20, 20, 0, IRON) }
+    assert !push(mut w, 20, 20, 0, IRON) && bld(w, 20, 20).a == CHEST_CAP
+}
+
+test "un coffre ressort par l'avant à la cadence des convoyeurs, puis change de type" {
+    let w = blank_world()
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].opt = IRON
+    w.blds[i].a = 30
+    let _ = put_bld(mut w, CHEST, 21, 20, 0)
+    run(mut w, 2)
+    // Trois objets par seconde, et le second coffre les garde à son tour avant de les rendre.
+    let sent = 30 - w.blds[i].a
+    assert sent >= 5 && sent <= 6
+    run(mut w, 20)
+    assert w.blds[i].a == 0 && bld(w, 21, 20).a == 30
+    assert push(mut w, 20, 20, 0, COPPER) && w.blds[i].opt == COPPER
+}
+
+test "un coffre sur une ligne laisse passer le flux" {
+    let w = blank_world()
+    for x in 18..20i32 { let _ = put_bld(mut w, BELT, x, 20, 0) }
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    assert push(mut w, 18, 20, 0, IRON)
+    run(mut w, 4)
+    assert bld(w, 21, 20).item0 == IRON && bld(w, 20, 20).a == 0
+}
+
+test "tout prendre et démonter rendent le contenu d'un coffre" {
+    let w = blank_world()
+    w.level = 1
+    let plates = have(w, PLATE)
+    let rods = have(w, ROD)
+    take(mut w, CHEST)
+    assert click_at(mut w, 20, 20) == PLACED
+    for _ in 0..5u64 { assert push(mut w, 20, 20, 0, COAL) }
+    assert empty_chest(mut w, at(w, 20, 20)) == 5 && have(w, COAL) == 5 && bld(w, 20, 20).a == 0
+    for _ in 0..7u64 { assert push(mut w, 20, 20, 0, COAL) }
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED
+    assert have(w, COAL) == 12 && have(w, PLATE) == plates && have(w, ROD) == rods
+    assert empty_chest(mut w, 0) == 0 && empty_chest(mut w, at(w, 48, 48)) == 0
+}
+
+test "un tracé part de la bouche d'un coffre et peut y arriver, mais pas par la sortie" {
+    let w = blank_world()
+    let _ = put_at(mut w, CHEST, 20, 20, 0, 1, 1)
+    let _ = put_at(mut w, CHEST, 30, 20, 1, 1, 1)
+    take(mut w, BELT)
+    set_height(mut w, 1)
+    w.hx = 20
+    w.hy = 20
+    w.hover = at_level(w, 20, 20, 1)
+    aim(mut w)
+    assert w.path[0].x == 21 && w.path[0].z == 1
+    assert click(mut w) == STARTED
+    w.hx = 30
+    w.hy = 20
+    w.hover = at_level(w, 30, 20, 1)
+    aim(mut w)
+    assert w.path_state == 1 && click(mut w) == PLACED
+    assert push_at(mut w, 21, 20, 1, 0, IRON)
+    run(mut w, 10)
+    assert w.blds[(at_level(w, 30, 20, 1) - 1).to_u64()].a == 1
+}

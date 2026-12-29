@@ -164,7 +164,7 @@ pub fn covers(w: World, id: u32, x: i32, y: i32) -> bool {
 /// Demi-côté d'un bâtiment, sans compter la case centrale.
 pub fn half(kind: u32) -> i32 {
     match kind {
-        BELT | ROUTER | CROSS | LIFT => 0,
+        BELT | ROUTER | CROSS | LIFT | CHEST => 0,
         HUB => 2,
         _ => 1,
     }
@@ -290,7 +290,7 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == CHEST }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
@@ -353,6 +353,7 @@ pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool 
                 return false
             }
         }
+        CHEST => if !stow(mut b, m, item) { return false }
         _ => return false,
     }
     w.blds[i] = b
@@ -382,6 +383,7 @@ pub fn simulate(mut w: World, dt: f32) {
             ROUTER => run_router(mut w, i, dt)
             CROSS => run_cross(mut w, i, dt)
             GENERATOR => supply += run_generator(mut w, i, dt)
+            CHEST => run_chest(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
     }

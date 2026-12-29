@@ -67,7 +67,7 @@ function refreshHeld() {
     $("heldT").textContent = KIND[k];
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
     const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
-    if (k === BELT || k === ROUTER) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
+    if (RAISED.includes(k)) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
     if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
@@ -125,17 +125,18 @@ function describe() {
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
-    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
+    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
     if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
-    return drone ? `${name} · ${act} pour poser` : "";
+    return drone ? `${name} · ${act} pour poser` : f[71] && RAISED.includes(tool) ? `${name}${up}` : "";
   }
   if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
   const name = `<strong>${KIND[kind]}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
+  if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
   if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
@@ -297,6 +298,7 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
+  if (kind === CHEST) { openChest(); return; }
   if (kind !== MINER && kind !== GENERATOR && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
@@ -327,6 +329,31 @@ function refreshMachine() {
     $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
   });
   $("flow").querySelector(".p").style.transform = `scaleX(${f[40]})`;
+}
+
+// ── Coffre ──────────────────────────────────────────────────────────────────
+const CHEST_ITEM = () => f[EXTRA], CHEST_COUNT = () => f[RESERVES], CHEST_SIZE = () => f[EXTRA + 1];
+const chestText = () => (CHEST_COUNT() ? `${CHEST_COUNT()} / ${CHEST_SIZE()} × ${ITEM[CHEST_ITEM()].toLowerCase()}` : "vide");
+function openChest() {
+  machine = f[55];
+  forget("chest");
+  open("chestD");
+  refreshChest();
+  $("take").focus();
+}
+function refreshChest() {
+  if (f[55] !== machine || f[38] !== CHEST) { $("chestD").close(); return; }
+  set("chest", `${CHEST_ITEM()}|${CHEST_COUNT()}`, () => {
+    const n = CHEST_COUNT(), item = CHEST_ITEM();
+    $("chestC").replaceChildren(...(n ? [el("div", "slot", itemIcon(item), el("b", "", `${n} / ${CHEST_SIZE()}`), ITEM[item])] : [el("p", "soft", `Vide. Il gardera jusqu'à ${CHEST_SIZE()} objets du premier type qui arrive.`)]));
+    $("take").disabled = !n;
+  });
+}
+function takeAll() {
+  const item = CHEST_ITEM(), n = game.empty(machine);
+  if (!n) return;
+  gain(item, n);
+  sound.act(R.REMOVED);
 }
 
 let bench = 1, crafting = false;
@@ -370,6 +397,7 @@ function bindPanels() {
   c.addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "Enter") start(e); });
   for (const type of ["pointerup", "pointercancel", "pointerleave", "blur", "keyup"]) c.addEventListener(type, stop);
   $("hubS").onclick = () => { $("hubD").close(); ship(); };
+  $("take").onclick = takeAll;
 }
 
 /** Petite fiche « +1 » en bas à gauche. */
@@ -452,7 +480,7 @@ function choose(tool) {
   game.tool(f[36] === tool ? 0 : tool);
 }
 function changeHeight(by = 1) {
-  if (f[36] !== BELT && f[36] !== ROUTER) { choose(BELT); return; }
+  if (!RAISED.includes(f[36])) { choose(BELT); return; }
   game.height((f[71] + by + LEVEL.length) % LEVEL.length);
   sound.act(R.STARTED);
 }
@@ -510,7 +538,7 @@ function released() {
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", chestD: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
@@ -771,6 +799,7 @@ function frame(now) {
     drawCompass();
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
+    if (d?.id === "chestD") refreshChest();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
     sound.hum(Math.min(0.12, f[47] * 0.0012));

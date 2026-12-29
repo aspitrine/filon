@@ -388,6 +388,7 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         50 => pine(mut out, true),
         51 => fern(mut out),
         52 => kelp(mut out),
+        M_CHEST => chest(mut out),
         _ => 0,
     }
 }

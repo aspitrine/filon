@@ -91,7 +91,7 @@ pub fn aim(mut w: World) {
             y = NODE[n].y
         }
     }
-    let z: u32 = if w.tool == ROUTER { w.height } else { 0 }
+    let z: u32 = if raisable(w.tool) { w.height } else { 0 }
     w.path[0] = Step { x, y, dir: w.dir, from: w.dir, kind: w.tool, z, z2: z }
     w.path_n = 1
     w.path_state = if !fits(w, w.tool, x, y, z) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
@@ -346,7 +346,7 @@ fn remove(mut w: World) -> u32 {
     let i = (w.hover - 1).to_u64()
     let kind = w.blds[i].kind
     if kind == HUB || kind == 0 { return BLOCKED }
-    refund(mut w, cost(kind))
+    salvage(mut w, i)
     erase(mut w, i)
     w.hover = 0
     REMOVED

@@ -20,14 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 53
+pub const MODELS: u64 = 54
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 53] = [
+pub const CAP: [u32; 54] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
+    600,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -82,6 +83,7 @@ const M_GIANT_FAR: u64 = 49
 const M_PINE_FAR: u64 = 50
 const M_FERN: u64 = 51
 const M_KELP: u64 = 52
+const M_CHEST: u64 = 53
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -94,7 +96,7 @@ fn family(m: u64) -> u32 {
     match m {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
-        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 => ON_LINE,
+        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST => ON_LINE,
         M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
@@ -114,6 +116,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         HUB => (M_HUB, M_ROCKET),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
+        CHEST => (M_CHEST, MODELS),
         _ => (MODELS, MODELS),
     }
 }
@@ -176,6 +179,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         ASSEMBLER => math.Vec3.new(0.16, 0.42, 0.26),
         GENERATOR => math.Vec3.new(0.80, 0.52, 0.06),
         BOAT => math.Vec3.new(0.80, 0.80, 0.76),
+        CHEST => math.Vec3.new(0.34, 0.44, 0.13),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -186,6 +190,7 @@ fn tall(kind: u32) -> f32 {
         0 => 0.0,
         BELT | CROSS | LIFT => 0.6,
         ROUTER => 0.9,
+        CHEST => 1.25,
         MINER => 3.4,
         SMELTER => 2.4,
         _ => 2.3,
@@ -288,7 +293,7 @@ pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
         }
         t += 0.12
     }
-    if id == 0 && w.height > 0 && dir.y < -0.01 && (w.tool == BELT || w.tool == ROUTER) {
+    if id == 0 && w.height > 0 && dir.y < -0.01 && raisable(w.tool) {
         // Le curseur suit l'étage choisi et non le sol en dessous.
         let q = c.eye.add(dir.scale((DECK + w.height.to_f32() * RISE - c.eye.y) / dir.y))
         x = q.x.floor().to_i32()
@@ -343,7 +348,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 53] }
+struct Base { at: [u64; 54] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -401,7 +406,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 53] }
+    let base = Base { at: [0; 54] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -417,6 +422,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     put4(mut out, 64, c.r.scale(c.tan * aspect).extend(0.0))
     put4(mut out, 68, c.u.scale(c.tan).extend(0.0))
     status(w, mut out)
+    logistics_status(w, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
@@ -523,6 +529,7 @@ fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
     let b = w.blds[(id - 1).to_u64()]
     if b.kind == BELT || b.kind == LIFT { return b.dir == m && b.z2 == z }
     if b.kind == ROUTER || b.kind == CROSS { return true }
+    if b.kind == CHEST { return b.dir == m }
     z == 0 && has_exit(b.kind) && b.dir == m && exit_x(b) == x && exit_y(b) == y
 }
 
@@ -602,6 +609,7 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             if b.item1 != 0 { draw_item(mut out, base, b.item1, b.x, b.y, b.z, b.from1, b.dir, b.pos1) }
         }
         ROUTER => emit(mut out, base, M_ROUTER, body)
+        CHEST => draw_chest(mut out, base, b, p, body)
         CROSS => {
             emit(mut out, base, M_CROSS, body)
             if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.from0, b.pos0) }
@@ -654,6 +662,12 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
         }
         _ => {}
     }
+}
+
+/// Coffre : sa jauge, et l'objet gardé posé sur le couvercle.
+fn draw_chest(mut out: [f32], base: Base, b: Bld, p: math.Vec3, body: Inst) {
+    emit(mut out, base, M_CHEST, Inst { glow: b.a.to_f32() / CHEST_CAP.to_f32(), ..body })
+    if b.a > 0 { emit(mut out, base, item_model(b.opt), Inst { p: p.add(v(0.0, 1.13, 0.0)), scale: 1.15, c: body.c, s: body.s, color: item_color(b.opt) }) }
 }
 
 /// Point du repère d'un bâtiment vers le monde.
@@ -869,6 +883,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             SMELTER => M_SMELTER,
             MAKER => M_MAKER,
             ROUTER => M_ROUTER,
+            CHEST => M_CHEST,
             ASSEMBLER => M_ASSEMBLER,
             GENERATOR => M_GENERATOR,
             CROSS => M_CROSS,
@@ -881,7 +896,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
         if has_exit(st.kind) || lone {
             let up: f32 = if h == 0 { 0.75 } else { 0.5 }
-            let far = if h == 0 { 0.0 } else { h.to_f32() + 1.0 }
+            let far = if h > 0 { h.to_f32() + 1.0 } else if st.kind == BELT { 0.0 } else { 0.8 }
             emit(mut out, base, M_ARROW, Inst { p: local(g.p, g.c, g.s, far, up, 0.0), c: g.c, s: g.s, color, alpha: 0.95, extra: 2.0 })
         }
     }
@@ -893,7 +908,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         if has_exit(b.kind) {
             let c = dx(b.dir).to_f32()
             let s = dy(b.dir).to_f32()
-            emit(mut out, base, M_ARROW, Inst { p: local(mark.p, c, s, 2.0, 1.25, 0.0), c, s, color: mark.color, extra: 2.0 })
+            emit(mut out, base, M_ARROW, Inst { p: local(mark.p, c, s, half(b.kind).to_f32() + 1.0, 1.25, 0.0), c, s, color: mark.color, extra: 2.0 })
         }
     }
 }

@@ -35,6 +35,7 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
     match b.kind {
         BELT | CROSS => (under, base + DECK),
         ROUTER => (under, base + 0.92),
+        CHEST => (under, base + 1.1),
         LIFT => (under, hi.to_f32() * RISE + 1.2),
         MINER => (0.0, if px.abs() < 0.75 && pz.abs() < 0.65 { 3.27 } else { 2.65 }),
         SMELTER => (0.0, 1.89),

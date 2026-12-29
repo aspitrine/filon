@@ -1,0 +1,54 @@
+/// Logistique : coffres et ce qui se pose sur une ligne de convoyeurs.
+namespace filon
+
+/// Ce qui se pose à l'étage choisi, comme un convoyeur.
+pub fn raisable(kind: u32) -> bool { kind == BELT || kind == ROUTER || kind == CHEST }
+
+// ── Coffre ──────────────────────────────────────────────────────────────────
+// `opt` : l'objet gardé ; `a` : combien. `t` : la cadence de sortie.
+
+/// Range un objet arrivant vers `m`. Un coffre vide accepte un nouveau type.
+pub fn stow(mut b: Bld, m: u32, item: u32) -> bool {
+    if m == back(b.dir) || b.a >= CHEST_CAP || b.a > 0 && b.opt != item { return false }
+    b.opt = item
+    b.a += 1
+    true
+}
+
+/// Sort par l'avant deux objets par case parcourue, comme un convoyeur plein.
+pub fn run_chest(mut w: World, i: u64, dt: f32) {
+    let b = w.blds[i]
+    let step = 2.0 * belt_speed(w) * dt
+    b.t = std.f32.min(b.t + step, 1.0 + std.f32.min(step, 1.0))
+    if b.a > 0 && b.t >= 0.999 && push_at(mut w, exit_x(b), exit_y(b), b.z, b.dir, b.opt) {
+        b.a -= 1
+        b.t -= 1.0
+    }
+    w.blds[i] = b
+}
+
+/// Prend tout le contenu du coffre `id` (numéro plus un) dans l'inventaire.
+pub fn empty_chest(mut w: World, id: u32) -> u32 {
+    if id == 0 || id > w.top { return 0 }
+    let i = (id - 1).to_u64()
+    let b = w.blds[i]
+    if b.kind != CHEST || b.a == 0 { return 0 }
+    w.stock[b.opt.to_u64()] += b.a
+    w.blds[i].a = 0
+    b.a
+}
+
+/// Rend au stock ce que vaut le bâtiment numéro `i`, contenu compris : rien ne se perd.
+pub fn salvage(mut w: World, i: u64) {
+    refund(mut w, cost(w.blds[i].kind))
+    let _ = empty_chest(mut w, i.to_u32() + 1)
+}
+
+// ── Affichage ───────────────────────────────────────────────────────────────
+
+/// Places `EXTRA` 0 à 7 de l'image : le réglage du bâtiment visé et la capacité d'un coffre.
+pub fn logistics_status(w: World, mut out: [f32]) {
+    let b = if w.hover != 0 { w.blds[(w.hover - 1).to_u64()] } else { NO_BLD }
+    out[EXTRA] = b.opt.to_f32()
+    out[EXTRA + 1] = CHEST_CAP.to_f32()
+}
