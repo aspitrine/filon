@@ -81,9 +81,11 @@ void main(){ if(D<-.12) discard;
   o=vec4(haze(c,-v,d),clamp(mix(.30,.97,smoothstep(0.,3.6,D))+fr*.5+foam*.5,0.,1.)*smoothstep(-.12,.02,D)); }`;
 const SKY_FS = COMMON + `
 in vec2 uv; uniform vec3 f,r,u; uniform float time; uniform sampler2D surf; out vec4 o;
+// L'image de travail n'a que 5 ou 6 bits de mantisse : ce tramage évite des bandes dans les dégradés du ciel.
+vec3 grain(vec3 c){ vec2 p=gl_FragCoord.xy; return c+exp2(floor(log2(max(c,vec3(1e-4))))-vec3(6,6,5))*vec3(hash(p),hash(p+37.),hash(p+71.)); }
 float cloud(vec2 q){ return texture(surf,q*.045+time*.0005).r*.62+texture(surf,q*.13+time*.0011).r*.27+texture(surf,q*.41-time*.0009).r*.11; }
 void main(){ vec2 q=uv*2.-1.; vec3 d=normalize(f+r*q.x+u*q.y); vec3 c=sky(d);
-  if(wet>.5){ o=vec4(haze(vec3(0),d,400.),1); return; }
+  if(wet>.5){ o=vec4(grain(haze(vec3(0),d,400.)),1); return; }
   // Une géante à anneaux, voilée par l'atmosphère.
   vec3 P=normalize(vec3(-.72,.40,-.50)); float R=.125; vec3 X=normalize(cross(P,vec3(.25,1.,.1))),Y=cross(X,P);
   vec2 k=vec2(dot(d,X),dot(d,Y)); float front=step(0.,dot(d,P)); float l=length(k);
@@ -100,7 +102,7 @@ void main(){ vec2 q=uv*2.-1.; vec3 d=normalize(f+r*q.x+u*q.y); vec3 c=sky(d);
     float m=smoothstep(.50,.66,a),t=clamp((a-b)*7.+.55,0.,1.);
     vec3 cc=mix(vec3(.50,.56,.66),vec3(1.35,1.27,1.16),t)+vec3(1.,.7,.4)*pow(max(dot(d,SUN),0.),12.)*.5*(1.-m);
     c=mix(c,mix(cc,air(d),.25),m*smoothstep(.015,.20,d.y)*.92); }
-  o=vec4(c,1); }`;
+  o=vec4(grain(c),1); }`;
 const LAND_VS = COMMON + `
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 ab; uniform mat4 vp; out vec3 P,N; out vec2 B;
 void main(){ P=p; N=n; B=ab; gl_Position=vp*vec4(p,1); }`;
@@ -347,7 +349,8 @@ const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 function makeRenderer(canvas, game) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("Ce navigateur ne propose pas WebGL 2. Essayez une version récente de Chrome, Firefox ou Safari.");
-  const format = gl.getExtension("EXT_color_buffer_float") ? gl.RGBA16F : gl.RGBA8;
+  // Les icônes ont besoin d'une couche alpha ; l'image du jeu non, et tient dans moitié moins de mémoire.
+  const float = !!gl.getExtension("EXT_color_buffer_float"), ICON = float ? gl.RGBA16F : gl.RGBA8, LIGHT = float ? gl.R11F_G11F_B10F : gl.RGBA8;
   const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
 
   const lite = coarse, SHADOW = lite ? 1024 : 2048;
@@ -634,7 +637,7 @@ function makeRenderer(canvas, game) {
   let W = 0, H = 0, scene, mips = [], quality = 1;
   // Les cibles se lisent sur les unités 5 à 7 ; les précédentes gardent leurs textures.
   const FREE = 5;
-  function target(w, h, ms, deep) {
+  function target(w, h, ms, deep, format = LIGHT) {
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     if (ms) {
@@ -677,7 +680,7 @@ function makeRenderer(canvas, game) {
     mips.forEach((m) => m.free());
     scene = target(w, h, true);
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1), bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2);
-    mips = [target(w, h, false, true), target(bw, bh), target(bw, bh), target(hw, hh), target(hw, hh)];
+    mips = [target(w, h, false, true), target(bw, bh), target(bw, bh), target(hw, hh, false, false, gl.R8), target(hw, hh, false, false, gl.R8)];
   }
   function pass(prog, dst, textures, set) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst?.fbo ?? null);
@@ -703,7 +706,7 @@ function makeRenderer(canvas, game) {
     }
     const k = 2 / (Math.max(x1 - x0, y1 - y0) * 1.08), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, z = -0.02;
     const vp = new Float32Array([R[0] * k, U[0] * k, dir[0] * z, 0, R[1] * k, U[1] * k, dir[1] * z, 0, R[2] * k, U[2] * k, dir[2] * z, 0, -cx * k, -cy * k, 0, 1]);
-    const t = target(N, N), depth = gl.createRenderbuffer();
+    const t = target(N, N, false, false, ICON), depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, N, N);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
@@ -725,7 +728,7 @@ function makeRenderer(canvas, game) {
       for (const id of ids) drawOne({ first: { [id]: 0 }, count: { [id]: 1 } }, id, parts);
     }
     gl.deleteBuffer(one);
-    const float = format === gl.RGBA16F, px = float ? new Float32Array(N * N * 4) : new Uint8Array(N * N * 4);
+    const px = float ? new Float32Array(N * N * 4) : new Uint8Array(N * N * 4);
     gl.readPixels(0, 0, N, N, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, px);
     gl.deleteRenderbuffer(depth);
     t.free();
