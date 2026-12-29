@@ -24,7 +24,7 @@ pub const MODELS: u64 = 53
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 pub const CAP: [u32; 53] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
-    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
+    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 700, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
@@ -417,6 +417,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     put4(mut out, 64, c.r.scale(c.tan * aspect).extend(0.0))
     put4(mut out, 68, c.u.scale(c.tan).extend(0.0))
     status(w, mut out)
+    zone_status(w, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
@@ -429,6 +430,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     }
     draw_cars(w, mut out, base)
     draw_ghost(w, mut out, base)
+    draw_zone(w, mut out, base)
     if w.drone == 0 && w.riding == 0 && w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
     HEADER + base_of(MODELS) * STRIDE
 }
@@ -587,8 +589,9 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
     let c = dx(b.dir).to_f32()
     let s = dy(b.dir).to_f32()
     let doomed = w.tool == REMOVE && w.hover == i.to_u32() + 1
-    let color = if doomed { math.Vec3.new(1.0, 0.05, 0.03) } else { paint(b.kind) }
-    let body = Inst { p, c, s, color, glow: b.busy, extra: if doomed { 2.0 } else if w.age[i] < 1.0 { 3.0 + clampf(w.age[i], 0.0, 1.0) } else { 0.0 } }
+    let picked = zone_takes(w, b)
+    let color = if doomed { math.Vec3.new(1.0, 0.05, 0.03) } else if picked { math.Vec3.new(0.10, 0.85, 0.75) } else { paint(b.kind) }
+    let body = Inst { p, c, s, color, glow: b.busy, extra: if doomed || picked { 2.0 } else if w.age[i] < 1.0 { 3.0 + clampf(w.age[i], 0.0, 1.0) } else { 0.0 } }
     if half(b.kind) == 0 && ((b.x + b.y) % 2 == 0 || b.kind != BELT) { draw_pole(w, mut out, base, b.x, b.y, lo, body) }
     match b.kind {
         LIFT => {
@@ -885,7 +888,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             emit(mut out, base, M_ARROW, Inst { p: local(g.p, g.c, g.s, far, up, 0.0), c: g.c, s: g.s, color, alpha: 0.95, extra: 2.0 })
         }
     }
-    if w.tool == 0 && w.hover != 0 {
+    if w.tool == 0 && w.hover != 0 && !zoning(w) {
         let b = w.blds[(w.hover - 1).to_u64()]
         let (lo, _) = span(b.kind, b.z, b.z2)
         let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * RISE, 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
@@ -896,4 +899,30 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             emit(mut out, base, M_ARROW, Inst { p: local(mark.p, c, s, 2.0, 1.25, 0.0), c, s, color: mark.color, extra: 2.0 })
         }
     }
+}
+
+/// Cadre de la zone, case par case sur son pourtour, posé sur le relief.
+fn draw_zone(w: World, mut out: [f32], base: Base) {
+    let z = w.memo.zone
+    if z.mode == ZONE_OFF { return }
+    let color = if z.count.to_u64() > MAX_PLAN { math.Vec3.new(1.0, 0.08, 0.05) } else { math.Vec3.new(1.0, 0.75, 0.20) }
+    if z.mode == ZONE_START {
+        if aimed(w) { flag(w, mut out, base, w.hx, w.hy, color) }
+        return
+    }
+    let (lx, ly, hx, hy) = zone_rect(w)
+    for x in lx..hx + 1 {
+        flag(w, mut out, base, x, ly, color)
+        if hy > ly { flag(w, mut out, base, x, hy, color) }
+    }
+    for y in ly + 1..hy {
+        flag(w, mut out, base, lx, y, color)
+        if hx > lx { flag(w, mut out, base, hx, y, color) }
+    }
+}
+
+fn flag(w: World, mut out: [f32], base: Base, x: i32, y: i32, color: math.Vec3) {
+    let p = center(x, y)
+    let h = std.f32.max(ground(w, p.x, p.z), 0.0) + 0.05
+    emit(mut out, base, M_MARK, Inst { p: math.Vec3.new(p.x, h, p.z), scale: 0.9, color, extra: 2.0 })
 }

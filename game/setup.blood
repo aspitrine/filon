@@ -9,12 +9,14 @@ pub struct Memo {
     /// Machine dont les réglages sont copiés (`kind` 0 : aucune).
     clip: Bld,
     hist: History,
+    zone: Zone,
 }
-pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY }
+pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY, zone: NO_ZONE }
 
 pub fn wipe(mut w: World) {
     w.memo.held = NO_BLD
     w.memo.clip = NO_BLD
+    w.memo.zone = NO_ZONE
     forget_history(mut w)
 }
 

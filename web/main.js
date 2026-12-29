@@ -16,6 +16,9 @@ const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse débloquée", "Acier, tubes et châssis débloqués", "Stator et moteur débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const RUN = 1, JUMP = 2, CROUCH = 4, CALM = 8, DIG = 1, DISMANTLE = 2, CRAFT = 3, SEARCH = 4, JET_TIER = 3;
+// Zones : places dans l'image (à partir de `EXTRA`), modes et commandes de `g_zone`.
+const Z = { START: 1, END: 2, SET: 3, OFF: 0, REMOVE: 2 }, PLAN_MAX = 400;
+let ZONE;
 const R = { NOTHING: 0, PLACED: 1, BLOCKED: 2, LACKING: 3, STARTED: 4, REMOVED: 5, OPENED: 6, GAINED: 7, FOUND: 8 };
 const SAVE = "filon.save";
 const number = new Intl.NumberFormat("fr-FR");
@@ -32,6 +35,7 @@ async function loadGame() {
   let pixels = 0;
   const view = (p, n) => new Float32Array(w.memory.buffer, p, n);
   readLayout(view(scratch, w.g_layout(scratch, scratchFloats) >>> 0).slice());
+  ZONE = EXTRA + 32;
   // La première ligne des tables donne leur largeur, le nombre de cristaux, puis le nombre de lignes de chacune.
   const table = view(scratch, w.g_tables(scratch, scratchFloats) >>> 0).slice(), [width, gems, ...sizes] = table;
   let next = 1;
@@ -72,6 +76,7 @@ async function loadGame() {
     sample: () => w.g_sample(world) === 1,
     setup: (paste) => w.g_setup(world, paste ? 1 : 0) >>> 0,
     undo: () => w.g_undo(world) >>> 0,
+    zone: (what) => w.g_zone(world, what) >>> 0,
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     ship: () => w.g_ship(world) === 1,

@@ -1,0 +1,90 @@
+/// Essais des zones et des plans.
+namespace filon
+
+/// Choisit les deux coins, comme le ferait le joueur.
+fn select(mut w: World, x1: i32, y1: i32, x2: i32, y2: i32) {
+    assert zone_start(mut w) == STARTED
+    face(mut w, x1, y1)
+    assert click(mut w) == STARTED
+    face(mut w, x2, y2)
+    assert click(mut w) == STARTED
+}
+
+test "la zone prend les bâtiments dont la case centrale est dedans, à tous les étages, sauf la base" {
+    let w = blank_world()
+    put_bld(mut w, SMELTER, 40, 40, 0)
+    // Centre hors de la zone, même si un bord y déborde.
+    put_bld(mut w, SMELTER, 53, 40, 0)
+    let _ = put_at(mut w, BELT, 50, 44, 0, 2, 2)
+    let _ = put_at(mut w, LIFT, 45, 44, 0, 0, 1)
+    select(mut w, 52, 52, 39, 39)
+    assert w.memo.zone.count == 3 && w.memo.zone.mode == ZONE_SET
+    assert zone_takes(w, bld_at(w, 40, 40)) && !zone_takes(w, bld_at(w, 48, 48)) && !zone_takes(w, bld_at(w, 53, 40))
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[COUNTS + M_MARK] == 52.0 && out[EXTRA + 34] == 3.0
+}
+
+test "démonter une zone rend tous les matériaux en une action, et l'annuler repose tout" {
+    let w = blank_world()
+    w.level = 4
+    let start = w.stock
+    take(mut w, SMELTER)
+    rotate(mut w, 1)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 24, 20) == PLACED
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 25) == STARTED && click_at(mut w, 30, 25) == PLACED
+    let stock = w.stock
+    select(mut w, 15, 15, 35, 30)
+    assert w.memo.zone.count == 13
+    assert zone_remove(mut w) == REMOVED
+    assert !zoning(w) && count(w, SMELTER) == 0 && count(w, BELT) == 0 && same_stock(start, w)
+    assert undo(mut w) == PLACED
+    assert count(w, SMELTER) == 2 && count(w, BELT) == 11 && same_stock(stock, w)
+    assert bld_at(w, 20, 20).recipe == 3 && bld_at(w, 20, 20).dir == 1
+}
+
+test "une zone vide, pas encore fixée ou trop remplie ne démonte rien" {
+    let w = blank_world()
+    assert zone_remove(mut w) == NOTHING
+    assert zone_start(mut w) == STARTED
+    face(mut w, 10, 10)
+    assert click(mut w) == STARTED && zone_remove(mut w) == NOTHING
+    assert click(mut w) == STARTED && zone_remove(mut w) == NOTHING
+    for y in 0..21i32 { for x in 0..20i32 { let _ = put_bld(mut w, BELT, 100 + x, 100 + y, 0) } }
+    let stock = w.stock
+    select(mut w, 100, 100, 119, 120)
+    assert w.memo.zone.count == 420 && zone_remove(mut w) == BLOCKED
+    assert count(w, BELT) == 420 && same_stock(stock, w)
+}
+
+test "la zone ne dépasse pas son côté maximal, et prendre un outil ou monter en véhicule l'abandonne" {
+    let w = blank_world()
+    assert zone_start(mut w) == STARTED
+    face(mut w, -100, 10)
+    assert click(mut w) == STARTED
+    face(mut w, 200, 12)
+    assert zone_rect(w) == (-100, 10, 27, 12)
+    take(mut w, BELT)
+    assert !zoning(w)
+    // Le regard perdu dans le ciel ne pose pas de coin.
+    assert zone_start(mut w) == STARTED
+    face(mut w, -1, -1)
+    assert click(mut w) == NOTHING && w.memo.zone.mode == ZONE_START
+    // Tourner ne fait pas pivoter la machine visée.
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    face(mut w, 20, 20)
+    rotate(mut w, 1)
+    assert bld_at(w, 20, 20).dir == 0
+}
+
+test "le journal garde les grosses actions entières et oublie les plus anciennes" {
+    let w = blank_world()
+    let b = Bld { kind: BELT, x: 0, y: 0, ..NO_BLD }
+    // Sept actions de 400 cases : la première ne tient plus.
+    for _ in 0..7u64 { for i in 0..MAX_PLAN { note(mut w, b, NO_BLD, i > 0) } }
+    assert w.memo.hist.n == 6 && w.memo.hist.used.to_u64() == LOG
+    for _ in 0..DEPTH { note(mut w, b, NO_BLD, false) }
+    assert w.memo.hist.n.to_u64() == DEPTH && w.memo.hist.used.to_u64() == DEPTH
+}

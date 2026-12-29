@@ -55,6 +55,10 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 .costs .lack span { color: var(--bad); }
 #held dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 9px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); font-size: .92rem; color: #d6d5d0; }
 
+#zone { position: absolute; right: var(--r); bottom: var(--b); width: 236px; padding: 12px 14px; background: var(--panel); border-right: 3px solid var(--gold); pointer-events: auto; }
+#zone h3 { font-size: 1.05rem; font-weight: 650; } #zone p { font-size: .92rem; color: #d6d5d0; } #zone p:empty, #zone ul:empty { display: none; }
+#zone .row { gap: 6px; } #zone .go { min-height: 40px; padding: 0 12px; font-size: .95rem; text-shadow: none; }
+
 #gauges { position: absolute; left: var(--l); bottom: var(--b); width: 190px; display: grid; gap: 7px; }
 .meter { font-size: .92rem; } .meter i { display: block; height: 7px; margin-top: 2px; background: #0009; border-radius: 1px; overflow: hidden; }
 #gAir b { background: var(--air); }
@@ -129,13 +133,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   #compass { top: calc(var(--t) + 52px); left: var(--l); transform: none; width: 40vw; height: 40px; }
   #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; }
   #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
+  #zone { right: auto; left: var(--l); bottom: calc(var(--b) + 200px); width: min(230px, 62vw); padding: 9px 11px; font-size: .86rem; }
   #gauges { bottom: calc(var(--b) + 200px); width: 130px; } #gains { bottom: calc(var(--b) + 250px); }
   .screen dl { grid-template-columns: auto 1fr; } h1 { font-size: 5rem; }
   #build .in, #mapD .in, #hubD .in, #prefs .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
 }
 /* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
 @media (max-width: 560px) { #order { top: calc(var(--t) + 52px); } }
-@media (pointer: coarse) { #bar .k, #ship kbd, #setup kbd, dialog .x kbd { display: none; } }
+@media (pointer: coarse) { #bar .k, #ship kbd, #zone kbd, #setup kbd, dialog .x kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -149,6 +154,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <button id="bBuild" aria-label="Construire" title="Construire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l4 4M4 20l9-9M12 4l8 8 2-2-8-8Z"/></svg></button>
     <button id="bInv" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
     <button id="bMap" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
+    <button id="bZone" aria-label="Zone" title="Zone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2"/></svg></button>
     <button id="drone" aria-label="Vue drone" title="Vue drone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/></svg></button>
     <button id="menuB" aria-label="Pause" title="Pause (Échap)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button>
   </div>
@@ -169,6 +175,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <div class="meter" id="gJet" hidden>Propulseur<i><b></b></i></div>
   </div>
   <section id="held" hidden><h3 id="heldT"></h3><ul class="costs" id="heldC"></ul><dl id="heldK"></dl></section>
+  <section id="zone" hidden aria-labelledby="zoneT"><h3 id="zoneT"></h3><p id="zoneS"></p><ul class="costs" id="zoneC"></ul>
+    <div class="row"><button class="go" id="zDel">Démonter <kbd data-act="remove"></kbd></button><button class="go alt" id="zStop">Quitter</button></div></section>
   <div id="foot">
     <div id="touch" hidden><button id="tUse">Utiliser</button><button id="tJump">Sauter</button><button id="tDive">Plonger</button><button id="tRotate">Tourner</button><button id="tHeight">Hauteur</button><button id="tCancel">Annuler</button><button id="tUndo">Défaire</button></div>
     <div id="bar" role="toolbar" aria-label="Raccourcis de construction"></div>

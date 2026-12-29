@@ -13,7 +13,7 @@ function labelKeys() {
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], ["Clic molette", "pipette"], [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("zone"), "démonter une zone"], ["Clic molette", "pipette"], [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -116,12 +116,51 @@ function hint() {
   return "";
 }
 
+// ── Zones ───────────────────────────────────────────────────────────────────
+const zoneMode = () => f[ZONE];
+const many = (n, one) => `${n} ${one}${n > 1 ? "s" : ""}`;
+/** Panneau de la zone : ce qu'elle prend et ce qu'on peut en faire. */
+function refreshZone() {
+  const mode = zoneMode();
+  set("zone", mode ? `${mode}|${f[ZONE + 2]}|${f[ZONE + 3]}` : "", () => {
+    $("zone").hidden = !mode;
+    $("bZone").setAttribute("aria-pressed", String(mode > 0));
+    if (!mode) return;
+    const n = f[ZONE + 2], act = coarse ? "Touchez" : "Cliquez";
+    $("zoneT").textContent = mode === Z.START ? "Zone" : `Zone : ${many(n, "bâtiment")}`;
+    $("zoneS").textContent = mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.`
+      : n > PLAN_MAX ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : n ? "La base n'est jamais prise." : "Aucun bâtiment ici.";
+    $("zDel").hidden = mode !== Z.SET;
+    $("zDel").disabled = !n || n > PLAN_MAX;
+  });
+}
+/** Démonte la zone fixée. */
+function zoneRemove() {
+  const n = f[ZONE + 2], r = game.zone(Z.REMOVE);
+  sound.act(r);
+  if (r === R.REMOVED) toast(`${many(n, "bâtiment")} démonté${n > 1 ? "s" : ""}`);
+  else toast(r === R.BLOCKED ? `Trop de bâtiments : ${PLAN_MAX} au plus` : "Aucun bâtiment dans la zone");
+}
+/** Entre dans la sélection d'une zone, ou la quitte. */
+function toggleZone() {
+  if (state !== "play") return;
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  sound.act(game.zone(zoneMode() ? Z.OFF : Z.START));
+}
+function zoneLine() {
+  const mode = zoneMode(), n = f[ZONE + 2], act = coarse ? "touchez" : "cliquez", name = "<strong>Zone</strong>";
+  if (mode === Z.START) return `${name} · ${act} le premier coin`;
+  if (mode === Z.END) return `${name} · ${act} le coin opposé · ${many(n, "bâtiment")}`;
+  return `${name} · ${many(n, "bâtiment")}${coarse || !n ? "" : ` · <kbd>${kk("remove")}</kbd> démonter`}`;
+}
+
 // ── Invite sous le viseur ───────────────────────────────────────────────────
 function describe() {
   const tool = f[36], step = f[54], kind = f[38], P = (i) => f[PLAYER + i];
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
   const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
   if (P(18)) return coarse ? use("descendre") : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
+  if (zoneMode()) return zoneLine();
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
@@ -466,7 +505,7 @@ function act() {
 /** Touche E : véhicule, épave, machine ou gisement, selon ce qui se trouve à portée. */
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
-  if (f[36]) game.tool(0);
+  if (busy()) game.tool(0);
   if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
@@ -514,6 +553,8 @@ const HELD = new Set(["up", "down", "left", "right", "run", "jump", "crouch"]);
 const holds = (action) => { for (const a of keys.values()) if (a === action) return true; return false; };
 let lockedAt = 0;
 const cancel = () => game.tool(f[53] ? f[36] : 0);
+/** Outil ou zone en cours : Échap et le clic droit l'abandonnent d'abord. */
+const busy = () => f[36] || zoneMode();
 
 function pressed() {
   mouse.down = true;
@@ -523,7 +564,7 @@ function pressed() {
 }
 function released() {
   // Glisser d'une machine à l'autre vaut deux clics.
-  if (mouse.down && f[53] && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
+  if (mouse.down && (f[53] || zoneMode() === Z.END) && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
   mouse.down = false;
 }
 /** Ctrl+Z ou Cmd+Z, repéré par la lettre comme tout raccourci ; par la position si le clavier n'a pas de lettres latines. */
@@ -546,7 +587,7 @@ function bindKeys() {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (panel()) { panelKey(e, panel()); return; }
-    if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (f[36]) cancel(); else pause(); } else if (state === "pause") play(); return; }
+    if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (busy()) cancel(); else pause(); } else if (state === "pause") play(); return; }
     if (state !== "play") return;
     const digit = digitOf(e.code), a = actionFor(e);
     if (HELD.has(a)) keys.set(e.code, a);
@@ -554,6 +595,8 @@ function bindKeys() {
     else if (digit >= 0) { if (slots[digit]) choose(slots[digit]); }
     else if (a === "build") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
     else if (a === "inv") open("inv");
+    else if (a === "remove" && zoneMode() === Z.SET) zoneRemove();
+    else if (a === "zone") toggleZone();
     else if (a === "remove") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
     else if (a === "rotate") { game.rotate(); sound.act(R.STARTED); }
     else if (a === "height") changeHeight();
@@ -577,7 +620,7 @@ function bindMouse() {
     if (!drone && !locked()) { grab(); return; }
     if (e.button === 0) pressed();
     else if (e.button === 1) { e.preventDefault(); sample(); }
-    else if (e.button === 2 && f[36]) cancel();
+    else if (e.button === 2 && busy()) cancel();
     else if (drone) mouse.turning = true;
   });
   addEventListener("mouseup", (e) => { if (coarse) return; if (e.button === 0) released(); else mouse.turning = false; });
@@ -705,6 +748,9 @@ function bindButtons() {
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
+  $("bZone").onclick = () => { toggleZone(); $("bZone").blur(); };
+  $("zDel").onclick = () => { zoneRemove(); $("zDel").blur(); };
+  $("zStop").onclick = () => { game.tool(0); $("zStop").blur(); };
   $("tUndo").onclick = undo;
   for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };
   $("touch").hidden = !coarse;
@@ -795,7 +841,7 @@ function frame(now) {
   else { drawn = now; f = renderer.render(); }
   if (state === "play") {
     react();
-    refreshBar(); refreshHeld(); refreshOrder(); refreshGauges();
+    refreshBar(); refreshHeld(); refreshZone(); refreshOrder(); refreshGauges();
     set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
     drawCompass();
     if (d?.id === "inv") refreshInventory();

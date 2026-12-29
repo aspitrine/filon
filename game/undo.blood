@@ -1,8 +1,9 @@
 /// Annuler les constructions : poses, remplacements et démontages. Rien de ceci n'est sauvegardé.
 namespace filon
 
-/// Actions gardées.
+/// Actions gardées, et cases notées au total : les plus grosses actions y tiennent plusieurs fois.
 pub const DEPTH: u64 = 20
+pub const LOG: u64 = 2400
 
 /// Une case d'une action : le bâtiment posé, et celui qu'il a remplacé ou qu'on a démonté
 /// (`kind` 0 : aucun). On le retrouve par sa place, car son numéro a pu resservir.
@@ -10,12 +11,15 @@ pub const DEPTH: u64 = 20
 pub struct Change { put: Bld, was: Bld }
 const NO_CHANGE: Change = Change { put: NO_BLD, was: NO_BLD }
 
-/// Anneau de `DEPTH` actions d'au plus `MAX_PATH` cases ; `last` est la plus récente.
+/// Journal circulaire : les actions s'y suivent et la plus récente finit avant `head`. `len` est
+/// l'anneau de leurs longueurs, `last` la plus récente. Quand la place manque, la plus ancienne part.
 @repr(C) @derive(Copy)
-pub struct History { last: u32, n: u32, len: [u32; 20], log: [Change; 2400] }
-pub const NO_HISTORY: History = History { last: 0, n: 0, len: [0; 20], log: [NO_CHANGE; 2400] }
+pub struct History { head: u32, used: u32, last: u32, n: u32, len: [u32; 20], log: [Change; 2400] }
+pub const NO_HISTORY: History = History { head: 0, used: 0, last: 0, n: 0, len: [0; 20], log: [NO_CHANGE; 2400] }
 
 pub fn forget_history(mut w: World) {
+    w.memo.hist.head = 0
+    w.memo.hist.used = 0
     w.memo.hist.last = 0
     w.memo.hist.n = 0
 }
@@ -23,14 +27,21 @@ pub fn forget_history(mut w: World) {
 /// Note une case. `more` : elle appartient à la même action que la précédente.
 pub fn note(mut w: World, put: Bld, was: Bld, more: bool) {
     let a = w.memo.hist.last.to_u64()
-    if !more || w.memo.hist.n == 0 || w.memo.hist.len[a].to_u64() == MAX_PATH {
+    if !more || w.memo.hist.n == 0 || w.memo.hist.len[a].to_u64() == MAX_PLAN {
         a = (a + 1) % DEPTH
+        if w.memo.hist.n.to_u64() == DEPTH { w.memo.hist.used -= w.memo.hist.len[a] } else { w.memo.hist.n += 1 }
         w.memo.hist.last = a.to_u32()
         w.memo.hist.len[a] = 0
-        if w.memo.hist.n.to_u64() < DEPTH { w.memo.hist.n += 1 }
     }
-    w.memo.hist.log[a * MAX_PATH + w.memo.hist.len[a].to_u64()] = Change { put, was }
+    if w.memo.hist.used.to_u64() == LOG {
+        w.memo.hist.used -= w.memo.hist.len[(a + DEPTH + 1 - w.memo.hist.n.to_u64()) % DEPTH]
+        w.memo.hist.n -= 1
+    }
+    let o = w.memo.hist.head.to_u64()
+    w.memo.hist.log[o] = Change { put, was }
+    w.memo.hist.head = ((o + 1) % LOG).to_u32()
     w.memo.hist.len[a] += 1
+    w.memo.hist.used += 1
 }
 
 /// Le bâtiment posé est-il encore à sa place ? Son numéro plus un, ou 0.
@@ -41,16 +52,12 @@ fn standing(w: World, b: Bld) -> u32 {
     if o.kind == b.kind && o.x == b.x && o.y == b.y && o.z == b.z && o.z2 == b.z2 { id } else { 0 }
 }
 
-/// La place d'un bâtiment démonté est-elle restée libre ?
+/// La place est-elle libre pour ce bâtiment ? Mêmes règles qu'à la pose.
 fn room(w: World, b: Bld) -> bool {
-    let h = half(b.kind)
+    if b.z == b.z2 { return fits(w, b.kind, b.x, b.y, b.z) }
+    // Un élévateur occupe tous les étages qu'il relie.
     let (lo, hi) = span(b.kind, b.z, b.z2)
-    for j in 0..2 * h + 1 {
-        for i in 0..2 * h + 1 {
-            if !clear(w, b.x - h + i, b.y - h + j, lo, hi) { return false }
-        }
-    }
-    true
+    clear(w, b.x, b.y, lo, hi)
 }
 
 fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { standing(w, c.put) != 0 } else { room(w, c.was) } }
@@ -58,13 +65,13 @@ fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { standing(w, c.put
 /// Le stock, plus ce que rendent les démontages de l'action, paie-t-il tout ce qu'il faut reposer ?
 fn affordable(mut w: World, from: u64, len: u64) -> bool {
     let stock = w.stock
-    for i in from..from + len {
-        let c = w.memo.hist.log[i]
+    for i in 0..len {
+        let c = w.memo.hist.log[(from + i) % LOG]
         if applies(w, c) { refund(mut w, cost(c.put.kind)) }
     }
     let ok: bool = true
-    for i in from..from + len {
-        let c = w.memo.hist.log[i]
+    for i in 0..len {
+        let c = w.memo.hist.log[(from + i) % LOG]
         if c.was.kind == 0 || !applies(w, c) { continue }
         if can_pay(w, cost(c.was.kind), 1) { pay(mut w, cost(c.was.kind)) } else { ok = false }
     }
@@ -87,13 +94,13 @@ fn rebuild(mut w: World, b: Bld) -> bool {
 pub fn undo(mut w: World) -> u32 {
     if w.memo.hist.n == 0 || w.riding != 0 { return NOTHING }
     let a = w.memo.hist.last.to_u64()
-    let from = a * MAX_PATH
     let len = w.memo.hist.len[a].to_u64()
+    let from = (w.memo.hist.head.to_u64() + LOG - len) % LOG
     if !affordable(mut w, from, len) { return LACKING }
     let done: u32 = 0
     let rebuilt: bool = false
     for k in 0..len {
-        let c = w.memo.hist.log[from + len - 1 - k]
+        let c = w.memo.hist.log[(from + len - 1 - k) % LOG]
         if !applies(w, c) { continue }
         if c.put.kind != 0 {
             let id = standing(w, c.put)
@@ -107,6 +114,8 @@ pub fn undo(mut w: World) -> u32 {
     }
     w.memo.hist.last = ((a + DEPTH - 1) % DEPTH).to_u32()
     w.memo.hist.n -= 1
+    w.memo.hist.head = from.to_u32()
+    w.memo.hist.used -= len.to_u32()
     // Le tracé en cours partait peut-être de ce qui vient de disparaître ; un démontage maintenu repart de zéro.
     w.laying = 0
     w.hover = 0
