@@ -272,6 +272,9 @@ test "une sauvegarde abîmée ou trafiquée est refusée sans planter" {
     w.ports[r].queue[0] = 250
     assert !valid_world(w)
     w.ports[r].queue[0] = IRON.to_u8()
+    w.ports[r].to_x = -9999
+    assert !valid_world(w)
+    w.ports[r].to_x = 0
     assert valid_world(w)
     // Élévateur à plat ou passerelle au sol : refusés avant l'affichage.
     assert put_at(mut w, LIFT, 22, 20, 0, 0, 1)
@@ -306,4 +309,183 @@ test "une sauvegarde abîmée ou trafiquée est refusée sans planter" {
     o.blds[1] = OLD_BLD
     o.top = 5000
     assert !from_v3(o, mut dst)
+}
+
+test "valid_world accepte chaque étape d'une vraie partie complète et simulée" {
+    let w = blank_world()
+    shape(mut w)
+    w.level = 10
+    for k in 1..HABITAT + 1 { w.stock[k.to_u64()] = 50000 }
+    assert valid_world(w)
+
+    // Pose de machines, énergie, lampe, recette et remplacement sur place.
+    take(mut w, MINER)
+    assert click_at(mut w, NODE[0].x, NODE[0].y) == PLACED && valid_world(w)
+    take(mut w, MINER2)
+    assert click_at(mut w, NODE[0].x, NODE[0].y) == PLACED && valid_world(w)
+    take(mut w, SMELTER)
+    assert click_at(mut w, 40, 46) == PLACED && set_recipe(mut w, at(w, 40, 46), 1) && valid_world(w)
+    take(mut w, SOLAR)
+    assert click_at(mut w, 12, 12) == PLACED && valid_world(w)
+    take(mut w, WIND)
+    assert click_at(mut w, 16, 12) == PLACED && valid_world(w)
+    take(mut w, BATTERY)
+    assert click_at(mut w, 20, 12) == PLACED && valid_world(w)
+    take(mut w, LAMPPOST)
+    assert click_at(mut w, 24, 12) == PLACED && valid_world(w)
+
+    // Convoyeurs, élévateurs montant et descendant, croisement et remplacement rapide.
+    take(mut w, BELT)
+    assert click_at(mut w, 10, 20) == STARTED
+    set_height(mut w, 1)
+    assert click_at(mut w, 14, 20) == PLACED && valid_world(w)
+    take(mut w, BELT)
+    set_height(mut w, 1)
+    assert click_at(mut w, 15, 20) == STARTED
+    set_height(mut w, 0)
+    assert click_at(mut w, 18, 20) == PLACED && valid_world(w)
+    let up = w.blds[(at_level(w, 10, 20, 0) - 1).to_u64()]
+    let down = w.blds[(at_level(w, 15, 20, 0) - 1).to_u64()]
+    assert up.kind == LIFT && up.z == 0 && up.z2 == 1 && down.kind == LIFT && down.z == 1 && down.z2 == 0
+    // Croisement sur un convoyeur droit au sol.
+    take(mut w, BELT)
+    assert click_at(mut w, 10, 24) == STARTED && click_at(mut w, 16, 24) == PLACED
+    take(mut w, BELT)
+    assert click_at(mut w, 13, 22) == STARTED && click_at(mut w, 13, 26) == PLACED
+    assert w.blds[(at(w, 13, 24) - 1).to_u64()].kind == CROSS && valid_world(w)
+    // Remplacement sur place en rapide (convoyeur + croisement).
+    take(mut w, FAST_BELT)
+    assert click_at(mut w, 11, 24) == PLACED && valid_world(w)
+    assert click_at(mut w, 13, 24) == PLACED && valid_world(w)
+
+    // Coffre rempli à plein puis vidé, et répartiteur filtré.
+    take(mut w, CHEST)
+    assert click_at(mut w, 26, 20) == PLACED && valid_world(w)
+    let cid = at(w, 26, 20)
+    for _ in 0..CHEST_CAP { assert push(mut w, 26, 20, 0, IRON) }
+    assert valid_world(w)
+    assert empty_chest(mut w, cid) == CHEST_CAP && valid_world(w)
+    take(mut w, SORTER)
+    assert click_at(mut w, 28, 20) == PLACED
+    assert set_filter(mut w, at(w, 28, 20), 0, IRON) && set_filter(mut w, at(w, 28, 20), 2, SORT_ANY) && valid_world(w)
+
+    // Décor : sols, escaliers, passerelles, murs, panneaux.
+    take(mut w, FLOOR)
+    assert click_at(mut w, 10, 30) == STARTED && click_at(mut w, 14, 33) == PLACED && valid_world(w)
+    take(mut w, STAIRS)
+    set_height(mut w, 1)
+    assert click_at(mut w, 10, 30) == PLACED && click_at(mut w, 11, 30) == PLACED && valid_world(w)
+    take(mut w, WALKWAY)
+    set_height(mut w, 1)
+    assert click_at(mut w, 12, 30) == PLACED && valid_world(w)
+    take(mut w, WALL)
+    assert click_at(mut w, 10, 32) == PLACED && click_at(mut w, 11, 32) == PLACED && valid_world(w)
+    take(mut w, SIGN)
+    assert click_at(mut w, 13, 32) == PLACED && set_sign(mut w, at(w, 13, 32), PLATE) && valid_world(w)
+
+    // Téléporteurs et voyage.
+    take(mut w, TELEPORTER)
+    assert click_at(mut w, 20, 30) == PLACED && click_at(mut w, 30, 30) == PLACED && valid_world(w)
+    let tp2 = at(w, 30, 30)
+    w.px = 20.5
+    w.pz = 30.5
+    w.py = PAD_TOP
+    run(mut w, 2)
+    assert teleport(mut w, tp2) == TP_DONE && valid_world(w)
+
+    // Ports de fret : vol, cible disparue en plein vol, retour, démontage.
+    take(mut w, DRONE_PORT)
+    assert click_at(mut w, 20, 40) == PLACED && click_at(mut w, 60, 20) == PLACED && valid_world(w)
+    let p1 = at(w, 20, 40)
+    let p2 = at(w, 60, 20)
+    assert link_ports(mut w, p1, p2) == LINK_DONE
+    for _ in 0..35u32 { assert feed_port(mut w, w.blds[(p1 - 1).to_u64()], IRON) }
+    run(mut w, 5)
+    assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].phase == OUTBOUND && valid_world(w)
+    // Démontage de la cible en plein vol.
+    take(mut w, REMOVE)
+    assert click_at(mut w, 60, 20) == REMOVED && valid_world(w)
+    run(mut w, 2)
+    assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].phase == INBOUND && valid_world(w)
+    // Démontage du port de départ pendant le retour.
+    assert click_at(mut w, 20, 40) == REMOVED && valid_world(w)
+
+    // Annulation et démontage du dernier bâtiment (`w.top - 1`).
+    assert undo(mut w) == PLACED && valid_world(w)
+    take(mut w, WALL)
+    assert click_at(mut w, 15, 32) == PLACED
+    let last_id = at(w, 15, 32)
+    assert last_id == w.top && valid_world(w)
+    take(mut w, REMOVE)
+    assert click_at(mut w, 15, 32) == REMOVED && valid_world(w)
+
+    // Repère, véhicule conduit puis rangé.
+    let mid = add_mark(mut w, 25.0, 25.0)
+    assert mid != 0 && edit_mark(mut w, MARK_FOLLOW, mid, 0) != 0 && valid_world(w)
+    take(mut w, BUGGY)
+    assert click_at(mut w, 25, 25) == PLACED && valid_world(w)
+    w.px = 25.5
+    w.pz = 25.5
+    w.py = ground(w, w.px, w.pz)
+    assert board(mut w) && valid_world(w)
+    for _ in 0..30 { walk(mut w, 1.0, 0.2, 0, DT) }
+    assert valid_world(w)
+    assert pack_up(mut w) && valid_world(w)
+
+    // Entrée et sortie de grotte.
+    let (mx, mz) = cave_mouth(ICE_CAVE)
+    w.px = mx + 1.5
+    w.pz = mz
+    w.py = ground(w, w.px, w.pz)
+    assert cross_threshold(mut w) && w.cave == ICE_CAVE && valid_world(w)
+    run(mut w, 2)
+    assert valid_world(w)
+    w.px = EXIT_X + 1.5
+    w.pz = 0.0
+    w.py = 0.0
+    assert cross_threshold(mut w) && w.cave == 0 && valid_world(w)
+
+    // Station (vol de fusée), commandes sans fin et amélioration.
+    w.level = 5
+    assert ship(mut w) && w.launch > 0.0 && valid_world(w)
+    run(mut w, 25)
+    assert valid_world(w)
+    w.level = ORDERS
+    w.launch = 0.0
+    assert ship(mut w) && w.cycles == 1 && improve(mut w, B_MACHINE) && valid_world(w)
+
+    // Plusieurs minutes de simulation sur l'ensemble.
+    run(mut w, 240)
+    assert valid_world(w)
+
+    // Conversion d'une V3 réaliste puis simulation.
+    let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+    let body = BodyV3 {
+        vx: 0.0, vz: 0.0, air: 0.0, fuel: 0.8, thrust: 0, slide: 0, crouch: 0, jump: 0,
+        phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+        steps: 40, lands: 3, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+    }
+    let v3 = WorldV3 {
+        version: 3, seed: 77, t: 1800.0, level: 5, launch: 0.0, supply: 120.0, demand: 60.0, ratio: 1.0,
+        px: 44.0, pz: 54.5, py: 0.0, vy: 0.0, yaw: -0.9, pitch: 0.0, zoom: 24.0, drone: 0,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 0, path_n: 0, path_state: 0, top: 8, stock: [0; 24], body, ax: 44.0, az: 54.5,
+        found: 3, gems: 15, places: 7, bumps: 1, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
+        blds: [OLD_BLD; 4000], age: [1.0; 4000], grid: [0; 786432],
+    }
+    v3.stock[PLATE.to_u64()] = 300
+    v3.cars[0] = CarV3 { kind: BUGGY, x: 55.0, z: 55.0, ..car }
+    v3.blds[0] = BldV3 { kind: HUB, x: 48, y: 48, ..OLD_BLD }
+    v3.blds[1] = BldV3 { kind: MINER, x: NODE[0].x, y: NODE[0].y, recipe: IRON_ORE, ..OLD_BLD }
+    v3.blds[2] = BldV3 { kind: SMELTER, x: 40, y: 46, recipe: 1, a: 2, out: 1, ..OLD_BLD }
+    v3.blds[3] = BldV3 { kind: LIFT, x: 20, y: 20, z: 0, z2: 1, item0: IRON, pos0: 0.5, ..OLD_BLD }
+    v3.blds[4] = BldV3 { kind: LIFT, x: 22, y: 20, z: 1, z2: 0, ..OLD_BLD }
+    v3.blds[5] = BldV3 { kind: BELT, x: 21, y: 20, z: 1, z2: 1, item0: COPPER, pos0: 0.3, ..OLD_BLD }
+    v3.blds[6] = BldV3 { kind: GENERATOR, x: 30, y: 30, a: 4, ..OLD_BLD }
+    v3.blds[7] = BldV3 { kind: SMELTER, x: 36, y: -62, ..OLD_BLD }
+    let migrated = blank_world()
+    assert from_v3(v3, mut migrated) && valid_world(migrated)
+    shape(mut migrated)
+    run(mut migrated, 60)
+    assert valid_world(migrated)
 }

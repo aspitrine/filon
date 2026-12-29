@@ -80,7 +80,7 @@ fn valid_bld_common(b: Bld, max_item: u32, max_recipe: u32) -> bool {
     if (b.z != b.z2) != (b.kind == LIFT || b.kind == STAIRS) || half(b.kind) > 0 && b.z != 0 { return false }
     if b.kind == WALKWAY && b.z == 0 || b.kind == STAIRS && b.z2 != b.z + 1 { return false }
     if is_miner(b.kind) { if b.recipe >= max_item { return false } }
-    else if b.kind == SMELTER || b.kind == MAKER || b.kind == ASSEMBLER || b.kind == MIXER { if b.recipe > max_recipe { return false } }
+    else if b.kind == SMELTER || b.kind == MAKER || b.kind == ASSEMBLER || b.kind == MIXER { if b.recipe >= max_recipe { return false } }
     true
 }
 
@@ -98,9 +98,9 @@ fn on_mouth(b: Bld) -> bool {
 pub fn valid_world(w: World) -> bool {
     if w.version != VERSION { return false }
     if w.top.to_u64() > MAX_BLDS || w.riding.to_u64() > CARS || w.hover > w.top || w.cave > CAVES { return false }
-    if w.dir >= 4 || w.height >= LEVELS || w.tool.to_u64() >= KINDS || w.drone > 1 || w.laying > 2 || w.sdir >= 4 || w.sz >= LEVELS { return false }
+    if w.dir >= 4 || w.height >= LEVELS || w.tool.to_u64() >= KINDS || w.drone > 1 || w.laying > 2 || w.sdir >= 4 || w.sz >= LEVELS || w.path_n.to_u64() > MAX_PATH { return false }
     if !finite(w.t) || w.t < 0.0 || !finite(w.launch) || w.launch < 0.0 || !finite(w.supply) || w.supply < 0.0 || !finite(w.demand) || w.demand < 0.0 { return false }
-    if !finite(w.ratio) || w.ratio < 0.0 || w.ratio > 1.01 || !finite(w.charge) || w.charge < 0.0 || !finite(w.clock) || w.clock < 0.0 || w.clock > 1.0 { return false }
+    if !finite(w.ratio) || w.ratio < 0.0 || !finite(w.charge) || w.charge < 0.0 || !finite(w.clock) || w.clock < 0.0 || w.clock > 1.0 { return false }
     if !finite(w.px) || !finite(w.pz) || !finite(w.py) || !finite(w.vy) || !finite(w.yaw) || !finite(w.pitch) || !finite(w.zoom) || w.zoom < 1.0 || w.zoom > 100.0 || !finite(w.ax) || !finite(w.az) { return false }
     let h = w.body
     if !finite(h.vx) || !finite(h.vz) || !finite(h.air) || !finite(h.fuel) || !finite(h.phase) || !finite(h.gait) || !finite(h.dip) || !finite(h.low) || !finite(h.rush) || !finite(h.lag_x) || !finite(h.lag_y) || !finite(h.raise) || !finite(h.breath) || !finite(h.hold) { return false }
@@ -122,7 +122,7 @@ pub fn valid_world(w: World) -> bool {
         let owner = w.blds[(p.owner - 1).to_u64()]
         if owner.kind != DRONE_PORT || owner.a != r.to_u32() + 1 { return false }
         if p.head >= 96 || p.n > HOLD || p.load > CARGO || p.phase > INBOUND { return false }
-        if p.phase != DOCKED && !inside(p.to_x, p.to_y) { return false }
+        if !inside(p.to_x, p.to_y) { return false }
         if !finite(p.wait) || !finite(p.along) || !finite(p.ceiling) || !finite(p.perch) { return false }
         for k in 0..p.n { if p.queue[((p.head + k) % 96).to_u64()].to_u64() >= ITEMS { return false } }
         for k in 0..p.load.to_u64() { if p.cargo[k].to_u64() >= ITEMS { return false } }
@@ -133,14 +133,15 @@ pub fn valid_world(w: World) -> bool {
         if b.kind == 0 { continue }
         if i.to_u32() >= w.top { return false }
         if b.kind.to_u64() >= KINDS || b.kind == REMOVE || is_car(b.kind) || b.kind == FLOOR { return false }
-        if !valid_bld_common(b, ITEMS.to_u32(), RECIPES) { return false }
-        if b.kind == CHEST && (b.opt.to_u64() >= ITEMS || b.a > CHEST_CAP) { return false }
+        if !valid_bld_common(b, ITEMS.to_u32(), MAX_RECIPES) { return false }
+        if b.kind == CHEST && b.opt.to_u64() >= ITEMS { return false }
         if b.kind == SIGN && b.opt.to_u64() >= ITEMS { return false }
         if b.kind == SORTER {
-            if b.opt >> 24 != 0 { return false }
-            for side in 0..3u32 { if !valid_filter(side_filter(b.opt, side)) { return false } }
+            for side in 0..3u32 {
+                let f = side_filter(b.opt, side)
+                if f != SORT_ANY && f.to_u64() >= ITEMS { return false }
+            }
         }
-        if b.kind == LIFT && b.opt > 1 || b.kind == CROSS && b.opt > 3 { return false }
         if b.kind == DRONE_PORT {
             if b.a == 0 || b.a.to_u64() > MAX_PORTS || w.ports[(b.a - 1).to_u64()].owner != i.to_u32() + 1 || b.turn.to_u64() > CELLS { return false }
         }
@@ -185,7 +186,7 @@ pub fn from_v1(o: WorldV1, mut w: World) -> bool {
             item0: b.item0, item1: b.item1, pos0: b.pos0, pos1: b.pos1, from0: b.from0, from1: b.from1,
             turn: b.turn, busy: b.busy, spin: b.spin, ..NO_BLD
         }
-        if !old_kind(full.kind, true) || !valid_bld_common(full, 24, RECIPES) || !settle_in(mut w, i, full) { return false }
+        if !old_kind(full.kind, true) || !valid_bld_common(full, 24, MAX_RECIPES) || !settle_in(mut w, i, full) { return false }
     }
     true
 }
@@ -197,7 +198,7 @@ pub fn from_v2(o: WorldV2, mut w: World) -> bool {
     for i in 0..1600u64 {
         if o.blds[i].kind == 0 { continue }
         let full = bld_v3(o.blds[i])
-        if !old_kind(full.kind, false) || !valid_bld_common(full, 24, RECIPES) || !settle_in(mut w, i, full) { return false }
+        if !old_kind(full.kind, false) || !valid_bld_common(full, 24, MAX_RECIPES) || !settle_in(mut w, i, full) { return false }
     }
     true
 }
@@ -263,7 +264,7 @@ pub fn from_v3(o: WorldV3, mut w: World) -> bool {
         w.age[i] = o.age[i]
         if o.blds[i].kind == 0 { continue }
         let full = bld_v3(o.blds[i])
-        if !old_kind(full.kind, false) || !valid_bld_common(full, 24, RECIPES) || !settle_in(mut w, i, full) { return false }
+        if !old_kind(full.kind, false) || !valid_bld_common(full, 24, MAX_RECIPES) || !settle_in(mut w, i, full) { return false }
     }
     if o.top > w.top { w.top = o.top }
     if w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind == 0 { w.hover = 0 }
