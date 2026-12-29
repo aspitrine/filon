@@ -55,6 +55,7 @@ fn standing(w: World, b: Bld) -> u32 {
 /// La place est-elle libre pour ce bâtiment ? Mêmes règles qu'à la pose.
 fn room(w: World, b: Bld) -> bool {
     if b.kind == FLOOR { return vacant(w, b) > 0 }
+    if b.kind == STAIRS { return raised_fits(w, b.kind, b.x, b.y, b.dir, b.z, b.z2) }
     if b.z == b.z2 { return fits(w, b.kind, b.x, b.y, b.z) }
     // Un élévateur occupe tous les étages qu'il relie.
     let (lo, hi) = span(b.kind, b.z, b.z2)
@@ -64,12 +65,29 @@ fn room(w: World, b: Bld) -> bool {
 fn present(w: World, b: Bld) -> bool { if b.kind == FLOOR { laid(w, b) > 0 } else { standing(w, b) != 0 } }
 fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { present(w, c.put) } else { room(w, c.was) } }
 
+/// Ajoute au stock simulé ce que contiennent un coffre ou un port qui vont être démontés.
+fn refund_contents(mut w: World, b: Bld) {
+    if b.kind == 0 || b.kind == FLOOR { return }
+    let id = standing(w, b)
+    if id == 0 { return }
+    let o = w.blds[(id - 1).to_u64()]
+    if o.kind == CHEST && o.a > 0 { w.stock[o.opt.to_u64()] += o.a }
+    if o.kind == DRONE_PORT && o.a != 0 {
+        let p = w.ports[(o.a - 1).to_u64()]
+        for k in 0..p.n { w.stock[p.queue[((p.head + k) % 96).to_u64()].to_u64()] += 1 }
+        for k in 0..p.load.to_u64() { w.stock[p.cargo[k].to_u64()] += 1 }
+    }
+}
+
 /// Le stock, plus ce que rendent les démontages de l'action, paie-t-il tout ce qu'il faut reposer ?
 fn affordable(mut w: World, from: u64, len: u64) -> bool {
     let stock = w.stock
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
-        if applies(w, c) { refund(mut w, price_back(w, c.put)) }
+        if applies(w, c) {
+            refund(mut w, price_back(w, c.put))
+            refund_contents(mut w, c.put)
+        }
     }
     let ok: bool = true
     for i in 0..len {
@@ -82,18 +100,24 @@ fn affordable(mut w: World, from: u64, len: u64) -> bool {
     ok
 }
 
-/// Repose un bâtiment tel qu'il était, sans ce qu'il contenait.
-fn rebuild(mut w: World, b: Bld) -> bool {
+/// Repose un bâtiment tel qu'il était, sans ce qu'il contenait ni toucher au stock.
+fn put_again(mut w: World, b: Bld) -> bool {
     if b.kind == FLOOR {
-        pay(mut w, price_again(w, b))
         pave(mut w, b)
         return true
     }
     if !put_at(mut w, b.kind, b.x, b.y, b.dir, b.z, b.z2) { return false }
-    pay(mut w, price(b))
     let id = at_level(w, b.x, b.y, b.z)
     if b.kind == CROSS || b.kind == LIFT { w.blds[(id - 1).to_u64()].opt = b.opt }
     let _ = tune(mut w, id, b)
+    true
+}
+
+/// Repose un bâtiment tel qu'il était, sans ce qu'il contenait.
+fn rebuild(mut w: World, b: Bld) -> bool {
+    let due = price_again(w, b)
+    if !put_again(mut w, b) { return false }
+    pay(mut w, due)
     true
 }
 
@@ -109,32 +133,39 @@ pub fn undo(mut w: World) -> u32 {
     if !affordable(mut w, from, len) { return LACKING }
     let done: u32 = 0
     let rebuilt: bool = false
+    let bill: [i32; 48] = [0; 48]
     for k in 0..len {
         let c = w.memo.hist.log[(from + len - 1 - k) % LOG]
         if !applies(w, c) { continue }
         if c.put.kind == FLOOR {
-            refund(mut w, price_back(w, c.put))
+            add(mut bill, price_back(w, c.put), -1)
             unpave(mut w, c.put)
         } else if c.put.kind != 0 {
             let id = standing(w, c.put)
-            salvage(mut w, (id - 1).to_u64())
+            let i = (id - 1).to_u64()
+            add(mut bill, price(w.blds[i]), -1)
+            let _ = empty_chest(mut w, id)
             // Une amélioration sur place garde les objets présents, même s'ils ont changé depuis la pose.
             if in_place(c.was, c.put) {
-                let i = (id - 1).to_u64()
-                pay(mut w, price(c.was))
+                add(mut bill, price(c.was), 1)
                 w.blds[i].kind = c.was.kind
                 w.blds[i].dir = c.was.dir
                 w.blds[i].opt = c.was.opt
                 done += 1
                 continue
             }
-            erase(mut w, (id - 1).to_u64())
+            erase(mut w, i)
         } else {
             rebuilt = true
         }
-        if c.was.kind != 0 && !rebuild(mut w, c.was) { continue }
+        if c.was.kind != 0 {
+            let due = price_again(w, c.was)
+            if !put_again(mut w, c.was) { continue }
+            add(mut bill, due, 1)
+        }
         done += 1
     }
+    settle_bill(mut w, bill)
     w.memo.hist.last = ((a + DEPTH - 1) % DEPTH).to_u32()
     w.memo.hist.n -= 1
     w.memo.hist.head = from.to_u32()

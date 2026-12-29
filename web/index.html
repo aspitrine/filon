@@ -80,6 +80,7 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 #banner { position: absolute; left: 0; right: 0; top: 17%; text-align: center; opacity: 0; transition: opacity .6s; padding: 0 5vw; }
 #banner strong { display: block; font-size: clamp(2.1rem, 5.5vw, 3.9rem); line-height: 1.05; font-weight: 700; letter-spacing: -.025em; text-wrap: balance; }
 #banner span { font-size: 1.12rem; } #toast.on, #banner.on { opacity: 1; }
+#banner.on + #toast { top: calc(17% + clamp(6.2rem, 11vw, 8.2rem)); }
 #gains { position: absolute; left: var(--l); bottom: calc(var(--b) + 92px); display: grid; gap: 4px; }
 #gains div { display: flex; align-items: center; gap: 8px; padding: 2px 12px 2px 4px; background: var(--panel); border-left: 3px solid var(--gold); } #gains .ic { width: 28px; height: 28px; }
 
@@ -174,7 +175,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 @media (max-width: 860px) {
   #compass { top: calc(var(--t) + 52px); left: var(--l); transform: none; width: 40vw; height: 40px; }
   #clock { top: calc(var(--t) + 96px); left: var(--l); transform: none; }
-  #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; }
+  #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; } #banner.on + #toast { top: calc(36% + 7rem); }
   #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
   /* Écran étroit : le panneau prend sa place au-dessus des boutons, qui passent sur une ou deux rangées. */
   #zone { position: static; width: max-content; max-width: 100%; padding: 8px 10px; font-size: .86rem; }

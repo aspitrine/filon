@@ -116,7 +116,11 @@ pub fn carried_opt(b: Bld) -> u32 { if is_transport(b.kind) { 0 } else { b.opt }
 /// Ce qu'il contenait est déjà au stock.
 pub fn restore_transport(mut w: World, i: u64, from: Bld) {
     if from.opt != 0 && !number_taken(w, i, from.opt) { w.blds[i].opt = from.opt }
-    if from.kind == DRONE_PORT { w.blds[i].turn = from.turn }
+    if from.kind == DRONE_PORT && from.turn != 0 && !targeted(w, w.blds[i]) {
+        let (tx, ty) = aim_of(from.turn)
+        let dest = port_at(w, tx, ty)
+        if dest == 0 || w.blds[(dest - 1).to_u64()].turn == 0 { w.blds[i].turn = from.turn }
+    }
 }
 
 // ── Téléporteurs ────────────────────────────────────────────────────────────

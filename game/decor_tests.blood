@@ -345,3 +345,12 @@ test "on ne traverse pas un panneau, mais on le contourne" {
     assert blocked(w, 20.5, 20.5, 0.0) == SIGN && blocked(w, 20.05, 20.5, 0.0) == 0
     assert bars_car(w, 20.5, 20.5, 1.0, 0.0) && !bars_car(w, 20.5, 22.0, 1.0, 0.0)
 }
+
+test "une copie ne prolonge pas une volée d'escaliers au-delà de trois marches" {
+    let w = yard()
+    for x in 20..23i32 { assert lay_at(mut w, STAIRS, x, 20, 1) == PLACED }
+    select(mut w, 20, 20, 20, 20)
+    assert zone_copy(mut w) == STARTED
+    face(mut w, 23, 20)
+    assert stamp_state(w) == STAMP_BLOCKED && click(mut w) == BLOCKED && count(w, STAIRS) == 3
+}

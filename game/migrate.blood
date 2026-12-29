@@ -62,34 +62,160 @@ pub struct WorldV2 {
     dist: [u32; 9216], queue: [u32; 9216],
 }
 
+fn finite(x: f32) -> bool { x == x && x.abs() < 1e30 }
+
+/// Bâtiment admissible sur la grille d'une ancienne sauvegarde (V1 à V3).
+fn old_kind(kind: u32, flat: bool) -> bool {
+    kind >= MINER && kind <= HUB || (!flat && kind == LIFT)
+}
+
+fn valid_bld_common(b: Bld, max_item: u32, max_recipe: u32) -> bool {
+    if b.dir >= 4 || b.from0 >= 4 || b.from1 >= 4 || b.z >= LEVELS || b.z2 >= LEVELS { return false }
+    if b.item0 >= max_item || b.item1 >= max_item { return false }
+    if !finite(b.t) || !finite(b.pos0) || !finite(b.pos1) || !finite(b.busy) || !finite(b.spin) { return false }
+    let h = half(b.kind)
+    if !inside(b.x - h, b.y - h) || !inside(b.x + h, b.y + h) { return false }
+    let (lo, hi) = span(b.kind, b.z, b.z2)
+    if lo >= LEVELS || hi >= LEVELS { return false }
+    if (b.z != b.z2) != (b.kind == LIFT || b.kind == STAIRS) || half(b.kind) > 0 && b.z != 0 { return false }
+    if b.kind == WALKWAY && b.z == 0 || b.kind == STAIRS && b.z2 != b.z + 1 { return false }
+    if is_miner(b.kind) { if b.recipe >= max_item { return false } }
+    else if b.kind == SMELTER || b.kind == MAKER || b.kind == ASSEMBLER || b.kind == MIXER { if b.recipe >= max_recipe { return false } }
+    true
+}
+
+/// Le bâtiment recouvre-t-il une entrée de grotte ?
+fn on_mouth(b: Bld) -> bool {
+    if b.kind == HUB { return false }
+    let h = half(b.kind)
+    for q in 0..2 * h + 1 {
+        for p in 0..2 * h + 1 { if reserved(b.x - h + p, b.y - h + q) { return true } }
+    }
+    false
+}
+
+/// Vérifie qu'une partie V4 rechargée ou importée n'a aucun indice hors bornes ni incohérence.
+pub fn valid_world(w: World) -> bool {
+    if w.version != VERSION { return false }
+    if w.top.to_u64() > MAX_BLDS || w.riding.to_u64() > CARS || w.hover > w.top || w.cave > CAVES { return false }
+    if w.dir >= 4 || w.height >= LEVELS || w.tool.to_u64() >= KINDS || w.drone > 1 || w.laying > 2 || w.sdir >= 4 || w.sz >= LEVELS || w.path_n.to_u64() > MAX_PATH { return false }
+    if !finite(w.t) || w.t < 0.0 || !finite(w.launch) || w.launch < 0.0 || !finite(w.supply) || w.supply < 0.0 || !finite(w.demand) || w.demand < 0.0 { return false }
+    if !finite(w.ratio) || w.ratio < 0.0 || !finite(w.charge) || w.charge < 0.0 || !finite(w.clock) || w.clock < 0.0 || w.clock > 1.0 { return false }
+    if !finite(w.px) || !finite(w.pz) || !finite(w.py) || !finite(w.vy) || !finite(w.yaw) || !finite(w.pitch) || !finite(w.zoom) || w.zoom < 1.0 || w.zoom > 100.0 || !finite(w.ax) || !finite(w.az) { return false }
+    let h = w.body
+    if !finite(h.vx) || !finite(h.vz) || !finite(h.air) || !finite(h.fuel) || !finite(h.phase) || !finite(h.gait) || !finite(h.dip) || !finite(h.low) || !finite(h.rush) || !finite(h.lag_x) || !finite(h.lag_y) || !finite(h.raise) || !finite(h.breath) || !finite(h.hold) { return false }
+    for k in 0..BONUSES { if w.bonus[k] > perk_max(k.to_u32()) { return false } }
+    for i in 0..MARKS {
+        let m = w.marks[i]
+        if m.used > MARK_FOLLOWED || m.color >= MARK_COLORS || !finite(m.x) || !finite(m.z) { return false }
+    }
+    for i in 0..CARS {
+        let c = w.cars[i]
+        if c.kind != 0 && !is_car(c.kind) { return false }
+        if !finite(c.x) || !finite(c.y) || !finite(c.z) || !finite(c.yaw) || !finite(c.speed) || !finite(c.vy) || !finite(c.pitch) || !finite(c.roll) { return false }
+    }
+    if w.riding != 0 && w.cars[(w.riding - 1).to_u64()].kind == 0 { return false }
+    for r in 0..MAX_PORTS {
+        let p = w.ports[r]
+        if p.owner == 0 { continue }
+        if p.owner > w.top { return false }
+        let owner = w.blds[(p.owner - 1).to_u64()]
+        if owner.kind != DRONE_PORT || owner.a != r.to_u32() + 1 { return false }
+        if p.head >= 96 || p.n > HOLD || p.load > CARGO || p.phase > INBOUND { return false }
+        if !inside(p.to_x, p.to_y) { return false }
+        if !finite(p.wait) || !finite(p.along) || !finite(p.ceiling) || !finite(p.perch) { return false }
+        for k in 0..p.n { if p.queue[((p.head + k) % 96).to_u64()].to_u64() >= ITEMS { return false } }
+        for k in 0..p.load.to_u64() { if p.cargo[k].to_u64() >= ITEMS { return false } }
+    }
+    for i in 0..MAX_BLDS {
+        let b = w.blds[i]
+        if !finite(w.age[i]) { return false }
+        if b.kind == 0 { continue }
+        if i.to_u32() >= w.top { return false }
+        if b.kind.to_u64() >= KINDS || b.kind == REMOVE || is_car(b.kind) || b.kind == FLOOR { return false }
+        if !valid_bld_common(b, ITEMS.to_u32(), MAX_RECIPES) { return false }
+        if b.kind == CHEST && b.opt.to_u64() >= ITEMS { return false }
+        if b.kind == SIGN && b.opt.to_u64() >= ITEMS { return false }
+        if b.kind == SORTER {
+            for side in 0..3u32 {
+                let f = side_filter(b.opt, side)
+                if f != SORT_ANY && f.to_u64() >= ITEMS { return false }
+            }
+        }
+        if b.kind == DRONE_PORT {
+            if b.a == 0 || b.a.to_u64() > MAX_PORTS || w.ports[(b.a - 1).to_u64()].owner != i.to_u32() + 1 || b.turn.to_u64() > CELLS { return false }
+        }
+        let id = (i.to_u32() + 1).to_u16()
+        let half_b = half(b.kind)
+        let (lo, hi) = span(b.kind, b.z, b.z2)
+        for z in lo..hi + 1 {
+            for q in 0..2 * half_b + 1 {
+                for p in 0..2 * half_b + 1 {
+                    if w.grid[z.to_u64() * CELLS + cell(b.x - half_b + p, b.y - half_b + q)] != id { return false }
+                }
+            }
+        }
+    }
+    for z in 0..LEVELS {
+        let base = z.to_u64() * CELLS
+        for c in 0..CELLS {
+            let id = w.grid[base + c].to_u32()
+            if id == 0 { continue }
+            if id > w.top { return false }
+            let b = w.blds[(id - 1).to_u64()]
+            if b.kind == 0 { return false }
+            let (lo, hi) = span(b.kind, b.z, b.z2)
+            let x = c.to_i32() % SIZE + LOW
+            let y = c.to_i32() / SIZE + LOW
+            if z < lo || z > hi || !covers(w, id, x, y) { return false }
+        }
+    }
+    true
+}
+
 /// Reconstruit dans `w` la partie enregistrée dans `o` ; tout y était au sol.
 pub fn from_v1(o: WorldV1, mut w: World) -> bool {
-    if o.version != 1 { return false }
+    if o.version != 1 || !finite(o.t) || o.t < 0.0 || !finite(o.launch) || o.launch < 0.0 { return false }
     revive(mut w, o.seed, o.t, o.level, o.launch)
     for i in 0..24u64 { w.stock[i] = o.stock[i] }
     for i in 0..1600u64 {
         let b = o.blds[i]
         if b.kind == 0 { continue }
-        settle_in(mut w, i, Bld {
+        let full = Bld {
             kind: b.kind, x: b.x, y: b.y, dir: b.dir, recipe: b.recipe, t: b.t, a: b.a, b: b.b, out: b.out,
             item0: b.item0, item1: b.item1, pos0: b.pos0, pos1: b.pos1, from0: b.from0, from1: b.from1,
             turn: b.turn, busy: b.busy, spin: b.spin, ..NO_BLD
-        })
+        }
+        if !old_kind(full.kind, true) || !valid_bld_common(full, 24, MAX_RECIPES) || !settle_in(mut w, i, full) { return false }
     }
     true
 }
 
 pub fn from_v2(o: WorldV2, mut w: World) -> bool {
-    if o.version != 2 { return false }
+    if o.version != 2 || !finite(o.t) || o.t < 0.0 || !finite(o.launch) || o.launch < 0.0 { return false }
     revive(mut w, o.seed, o.t, o.level, o.launch)
     for i in 0..24u64 { w.stock[i] = o.stock[i] }
-    for i in 0..1600u64 { if o.blds[i].kind != 0 { settle_in(mut w, i, bld_v3(o.blds[i])) } }
+    for i in 0..1600u64 {
+        if o.blds[i].kind == 0 { continue }
+        let full = bld_v3(o.blds[i])
+        if !old_kind(full.kind, false) || !valid_bld_common(full, 24, MAX_RECIPES) || !settle_in(mut w, i, full) { return false }
+    }
     true
 }
 
 /// La version 3 avait la même île : tout est gardé. Les champs nouveaux restent à leur valeur de départ.
 pub fn from_v3(o: WorldV3, mut w: World) -> bool {
-    if o.version != 3 { return false }
+    if o.version != 3 || o.top.to_u64() > MAX_BLDS || o.riding.to_u64() > CARS || o.dir >= 4 || o.height >= LEVELS || o.drone > 1 || o.laying > 2 || o.sdir >= 4 || o.sz >= LEVELS { return false }
+    if !finite(o.t) || o.t < 0.0 || !finite(o.launch) || o.launch < 0.0 || !finite(o.supply) || o.supply < 0.0 || !finite(o.demand) || o.demand < 0.0 || !finite(o.ratio) || o.ratio < 0.0 { return false }
+    if !finite(o.px) || !finite(o.pz) || !finite(o.py) || !finite(o.vy) || !finite(o.yaw) || !finite(o.pitch) || !finite(o.zoom) || o.zoom < 1.0 || o.zoom > 100.0 || !finite(o.ax) || !finite(o.az) { return false }
+    let h = o.body
+    if !finite(h.vx) || !finite(h.vz) || !finite(h.air) || !finite(h.fuel) || !finite(h.phase) || !finite(h.gait) || !finite(h.dip) || !finite(h.low) || !finite(h.rush) || !finite(h.lag_x) || !finite(h.lag_y) || !finite(h.raise) || !finite(h.breath) || !finite(h.hold) { return false }
+    for i in 0..8u64 {
+        let c = o.cars[i]
+        if c.kind != 0 && !is_car(c.kind) { return false }
+        if !finite(c.x) || !finite(c.y) || !finite(c.z) || !finite(c.yaw) || !finite(c.speed) || !finite(c.vy) || !finite(c.pitch) || !finite(c.roll) { return false }
+    }
+    if o.riding != 0 && o.cars[(o.riding - 1).to_u64()].kind == 0 { return false }
     revive(mut w, o.seed, o.t, o.level, o.launch)
     w.seed = o.seed
     w.supply = o.supply
@@ -103,9 +229,9 @@ pub fn from_v3(o: WorldV3, mut w: World) -> bool {
     w.pitch = o.pitch
     w.zoom = o.zoom
     w.drone = o.drone
-    w.tool = o.tool
+    w.tool = if o.tool.to_u64() < KINDS { o.tool } else { 0 }
     w.dir = o.dir
-    w.hover = o.hover
+    w.hover = if o.hover <= o.top { o.hover } else { 0 }
     w.hx = o.hx
     w.hy = o.hy
     w.laying = o.laying
@@ -115,7 +241,6 @@ pub fn from_v3(o: WorldV3, mut w: World) -> bool {
     w.sz = o.sz
     w.height = o.height
     for i in 0..24u64 { w.stock[i] = o.stock[i] }
-    let h = o.body
     w.body = Body {
         vx: h.vx, vz: h.vz, air: h.air, fuel: h.fuel, thrust: h.thrust, slide: h.slide, crouch: h.crouch, jump: h.jump,
         phase: h.phase, gait: h.gait, dip: h.dip, low: h.low, rush: h.rush, lag_x: h.lag_x, lag_y: h.lag_y, raise: h.raise,
@@ -135,10 +260,22 @@ pub fn from_v3(o: WorldV3, mut w: World) -> bool {
     }
     for i in 0..4096u64 { w.seen[i] = o.seen[i] }
     for i in 0..4000u64 {
+        if !finite(o.age[i]) { return false }
         w.age[i] = o.age[i]
-        if o.blds[i].kind != 0 { settle_in(mut w, i, bld_v3(o.blds[i])) }
+        if o.blds[i].kind == 0 { continue }
+        let full = bld_v3(o.blds[i])
+        if !old_kind(full.kind, false) || !valid_bld_common(full, 24, MAX_RECIPES) || !settle_in(mut w, i, full) { return false }
     }
-    w.top = o.top
+    if o.top > w.top { w.top = o.top }
+    if w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind == 0 { w.hover = 0 }
+    // Si le joueur se trouvait dans ce qui est devenu un porche de grotte, on le dégage devant.
+    for id in 1..CAVES + 1 {
+        let (a, b) = cave_mouth(id)
+        if w.px > a - 2.0 && w.px < a + 1.4 && (w.pz - b).abs() < 3.6 {
+            w.px = a + 2.5
+            w.pz = b
+        }
+    }
     true
 }
 
@@ -160,8 +297,24 @@ fn revive(mut w: World, seed: u32, t: f32, level: u32, launch: f32) {
     w.launch = launch
     resume_story(mut w)
 }
-fn settle_in(mut w: World, i: u64, b: Bld) {
+
+/// Replace un bâtiment d'une ancienne partie ; démonte et rembourse ceux qui tomberaient sur une entrée de grotte.
+fn settle_in(mut w: World, i: u64, b: Bld) -> bool {
+    if on_mouth(b) {
+        refund(mut w, price(b))
+        return true
+    }
+    let h = half(b.kind)
+    let (lo, hi) = span(b.kind, b.z, b.z2)
+    for z in lo..hi + 1 {
+        for q in 0..2 * h + 1 {
+            for p in 0..2 * h + 1 {
+                if at_level(w, b.x - h + p, b.y - h + q, z) != 0 { return false }
+            }
+        }
+    }
     w.blds[i] = b
     if i.to_u32() + 1 > w.top { w.top = i.to_u32() + 1 }
     occupy(mut w, b, i.to_u32() + 1)
+    true
 }

@@ -366,6 +366,7 @@ test "un plan abîmé ou trafiqué est refusé sans rien changer" {
     // Hors bornes, étage inexistant, élévateur à plat, convoyeur en pente, machine en hauteur.
     assert !single(BELT, ZONE_SIDE + 1, 0) && !single(BELT, 0, 64) && !single(BELT, 0, (3 << 2) | (3 << 4))
     assert !single(LIFT, 0, 0) && !single(BELT, 0, 1 << 4) && !single(SMELTER, 0, (1 << 2) | (1 << 4))
+    assert !single(LAMPPOST, 0, (1 << 2) | (1 << 4))
     // Deux pièces l'une sur l'autre.
     words_of(mut words[..], 1, BELT, 1, 1, 0)
     assert !plan_valid(words[..]) && !plan_read(mut w, words[..]) && !zoning(w) && w.memo.zone.n == 0

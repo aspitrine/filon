@@ -471,7 +471,7 @@ fn read_piece(data: [u32], i: u64) -> Bld {
     if kind == FLOOR && (s != 0 || data[o + 4] == 0 || data[o + 4] > side || data[o + 5] == 0 || data[o + 5] > side) { return NO_BLD }
     // Seuls élévateur et escalier relient deux étages ; une machine reste au sol, une passerelle jamais.
     if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT || kind == STAIRS) || half(kind) > 0 && z != 0 { return NO_BLD }
-    if kind == STAIRS && z2 != z + 1 || kind == WALKWAY && z == 0 || (kind == WALL || kind == SIGN) && z != 0 { return NO_BLD }
+    if kind == STAIRS && z2 != z + 1 || kind == WALKWAY && z == 0 || (kind == WALL || kind == SIGN || kind == LAMPPOST) && z != 0 { return NO_BLD }
     if kind == SIGN && data[o + 5].to_u64() >= ITEMS { return NO_BLD }
     let opt = if is_source(kind) || is_transport(kind) { 0 } else { data[o + 5] }
     if kind == CHEST && opt != 0 || kind == LIFT && opt > 1 || kind == CROSS && opt > 3 { return NO_BLD }
