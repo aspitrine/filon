@@ -15,7 +15,7 @@ test "les tables tiennent dans les capacités" {
 
 test "seuls les outils se prennent en main" {
     let w = blank_world()
-    w.level = ORDERS
+    w.level = 99
     for kind in 0..KINDS.to_u32() {
         take(mut w, kind)
         assert w.tool == if is_tool(kind) { kind } else { 0 }
@@ -93,7 +93,7 @@ test "les tables donnent leurs tailles" {
     let row = out[0].to_u64()
     assert row == ROW && out[1] == GEMS.to_f32()
     let rows: u64 = 1
-    for i in 0..7u64 { rows += out[2 + i].to_u64() }
+    for i in 0..8u64 { rows += out[2 + i].to_u64() }
     assert n == rows * row
     // Recette 11 : quatre plaques et six vis donnent une plaque renforcée.
     let o = row * (1 + ITEMS + 11)

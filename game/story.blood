@@ -1,0 +1,151 @@
+/// La suite de l'histoire : après la fusée, une station assemblée en orbite, lancement après lancement.
+namespace filon
+
+/// Nombre de paliers des parties d'avant la station ; le dernier envoie le premier module.
+pub const FIRST_ORBIT: u32 = 6
+/// Durée d'un vol, en secondes : montée, absence, puis retour de la fusée sur le pas de tir.
+pub const FLIGHT: f32 = 40.0
+const TURN: f32 = 24.0
+/// Instant du vol où le module s'arrime à la station.
+pub const DOCK: f32 = 20.0
+
+/// La commande en cours : celle du palier, puis après le dernier une commande sans fin.
+pub fn wanted(w: World) -> Three { if w.level < ORDERS { order(w.level) } else { contract(w.cycles) } }
+
+/// La commande en cours est-elle réunie, et la fusée là pour l'emporter ?
+pub fn ready(w: World) -> bool { w.launch <= 0.0 && can_pay(w, wanted(w), 1) }
+
+/// Expédie la commande en cours. Un palier débloque le niveau suivant ; après le dernier, chaque
+/// commande compte pour le score et vaut une amélioration.
+pub fn ship(mut w: World) -> bool {
+    if !ready(w) { return false }
+    pay(mut w, wanted(w))
+    if w.level >= ORDERS {
+        w.cycles += 1
+        return true
+    }
+    w.level += 1
+    if w.level >= FIRST_ORBIT { lift_off(mut w) }
+    true
+}
+
+/// Le drone se place face à la base pour assister au décollage.
+fn lift_off(mut w: World) {
+    w.launches += 1
+    w.launch = 0.001
+    if w.riding != 0 { let _ = board(mut w) }
+    if w.drone == 0 { set_drone(mut w, true) }
+    w.px = 48.9
+    w.pz = 48.9
+    w.zoom = 30.0
+    w.pitch = -0.45
+    take(mut w, 0)
+}
+
+pub fn fly(mut w: World, dt: f32) {
+    if w.launch <= 0.0 { return }
+    w.launch += dt
+    if w.launch >= FLIGHT { w.launch = 0.0 }
+}
+
+/// Hauteur de la fusée au-dessus du pas de tir, pendant un vol.
+pub fn altitude(t: f32) -> f32 {
+    if t < TURN { return 0.45 * t * t }
+    let left = std.f32.max(FLIGHT - t, 0.0)
+    1.0125 * left * left
+}
+
+/// Modules arrivés en orbite.
+pub fn orbited(w: World) -> u32 {
+    if w.launch > 0.0 && w.launch < DOCK && w.launches > 0 { w.launches - 1 } else { w.launches }
+}
+
+/// Une partie d'avant la station, fusée déjà partie, la voit revenir : son envol compte pour le
+/// premier module et l'aventure continue.
+pub fn resume_story(mut w: World) {
+    if w.level < FIRST_ORBIT { return }
+    w.launches = 1
+    w.launch = 0.0
+}
+
+// Commandes sans fin : trois objets avancés tirés du numéro de la commande, les mêmes pour tous.
+
+const WANTED: [Lot; 16] = [
+    Lot { item: REINFORCED, n: 60 }, Lot { item: ROTOR, n: 60 }, Lot { item: FRAME, n: 30 }, Lot { item: STATOR, n: 40 },
+    Lot { item: MOTOR, n: 20 }, Lot { item: PANE, n: 120 }, Lot { item: CIRCUIT, n: 60 }, Lot { item: PLASTIC, n: 150 },
+    Lot { item: FUEL, n: 200 }, Lot { item: SHEET, n: 120 }, Lot { item: LATEX, n: 100 }, Lot { item: COMPUTER, n: 30 },
+    Lot { item: SAIL, n: 40 }, Lot { item: HULL, n: 30 }, Lot { item: THRUSTER, n: 15 }, Lot { item: HABITAT, n: 12 },
+]
+
+/// La commande numéro `c` : les quantités montent d'un quart à chaque fois, jusqu'à vingt fois.
+pub fn contract(c: u32) -> Three {
+    let i = draw_lot(c, 1, 16)
+    let j = (i + 1 + draw_lot(c, 2, 15)) % 16
+    let k = draw_lot(c, 3, 14)
+    if k >= std.num.min(i, j) { k += 1 }
+    if k >= std.num.max(i, j) { k += 1 }
+    Three { a: grown(i, c), b: grown(j, c), c: grown(k, c) }
+}
+fn draw_lot(c: u32, salt: i32, n: u32) -> u32 { std.num.min((hash(c.to_i32(), salt) * n.to_f32()).to_u32(), n - 1) }
+fn grown(i: u32, c: u32) -> Lot {
+    let l = WANTED[i.to_u64()]
+    lot(l.item, l.n * (4 + std.num.min(c, 76)) / 4)
+}
+
+// Améliorations payées par ces commandes : leur place dans `World.bonus`.
+pub const B_MACHINE: u32 = 0
+pub const B_BELT: u32 = 1
+pub const B_ENERGY: u32 = 2
+pub const B_DRILL: u32 = 3
+pub const B_STORE: u32 = 4
+pub const B_JET: u32 = 5
+pub const B_CAR: u32 = 6
+pub const B_BASE: u32 = 7
+
+/// Nombre de niveaux d'une amélioration, et ce que chacun ajoute : une part, ou des MW pour la base.
+pub fn perk_max(k: u32) -> u32 { match k { B_STORE | B_JET => 4, B_CAR => 3, _ => 5 } }
+pub fn perk_step(k: u32) -> f32 { match k { B_STORE | B_JET => 0.25, B_BASE => 20.0, _ => 0.1 } }
+/// Ce que les niveaux achetés ajoutent.
+pub fn gain(w: World, k: u32) -> f32 { w.bonus[k.to_u64()].to_f32() * perk_step(k) }
+/// Le même, en facteur.
+pub fn perk(w: World, k: u32) -> f32 { 1.0 + gain(w, k) }
+pub fn haste(w: World, kind: u32) -> f32 { perk(w, if is_miner(kind) { B_DRILL } else { B_MACHINE }) }
+
+/// Améliorations à choisir : une par commande livrée, tant qu'il reste des niveaux.
+pub fn pending(w: World) -> u32 {
+    let spent: u32 = 0
+    let room: u32 = 0
+    for k in 0..BONUSES {
+        spent += w.bonus[k]
+        room += perk_max(k.to_u32()) - w.bonus[k]
+    }
+    std.num.min(w.cycles - std.num.min(spent, w.cycles), room)
+}
+
+pub fn improve(mut w: World, k: u32) -> bool {
+    if k >= BONUSES.to_u32() || pending(w) == 0 || w.bonus[k.to_u64()] >= perk_max(k) { return false }
+    w.bonus[k.to_u64()] += 1
+    true
+}
+
+// Places dans `out[EXTRA + k]`, lues par la page.
+pub const X_CYCLES: u64 = 36
+/// Trois places : les lots de la commande en cours, quantité × 64 + objet.
+pub const X_WANTED: u64 = 37
+/// Niveaux des améliorations, trois bits chacun.
+pub const X_PERKS: u64 = 40
+/// Vitesse de la machine visée, en facteur.
+pub const X_HASTE: u64 = 41
+pub const X_PENDING: u64 = 42
+
+pub fn story_status(w: World, b: Bld, mut out: [f32]) {
+    out[EXTRA + X_CYCLES] = w.cycles.to_f32()
+    let t = wanted(w)
+    let lots = [t.a, t.b, t.c]
+    for k in 0..3u64 { out[EXTRA + X_WANTED + k] = (lots[k].n * 64 + lots[k].item).to_f32() }
+    let packed: u32 = 0
+    for k in 0..BONUSES { packed += w.bonus[k] << (3 * k.to_u32()) }
+    out[EXTRA + X_PERKS] = packed.to_f32()
+    out[EXTRA + X_HASTE] = haste(w, b.kind)
+    out[EXTRA + X_PENDING] = pending(w).to_f32()
+}

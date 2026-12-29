@@ -1,4 +1,4 @@
-/// Actions du joueur : poser, tracer, démonter, régler, expédier.
+/// Actions du joueur : poser, tracer, démonter, régler.
 namespace filon
 
 // Résultats d'une action, lus par la page.
@@ -437,26 +437,5 @@ pub fn set_recipe(mut w: World, id: u32, r: u32) -> bool {
     w.blds[i].d = 0
     w.blds[i].out = 0
     w.blds[i].t = 0.0
-    true
-}
-
-pub fn ready(w: World) -> bool { w.level < ORDERS && can_pay(w, order(w.level), 1) }
-
-/// Expédie la commande en cours et débloque le niveau suivant.
-pub fn ship(mut w: World) -> bool {
-    if !ready(w) { return false }
-    pay(mut w, order(w.level))
-    w.level += 1
-    if w.level == ORDERS {
-        // Le drone se place face à la base pour assister au décollage.
-        w.launch = 0.001
-        if w.riding != 0 { let _ = board(mut w) }
-        if w.drone == 0 { set_drone(mut w, true) }
-        w.px = 48.9
-        w.pz = 48.9
-        w.zoom = 30.0
-        w.pitch = -0.45
-        take(mut w, 0)
-    }
     true
 }

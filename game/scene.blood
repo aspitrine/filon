@@ -20,18 +20,29 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 68
+pub const MODELS: u64 = 96
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 68] = [
+pub const CAP: [u32; 96] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
-    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
+    1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
     600, 600, 600, 600, 600,
     900, 900, 900, 900,
     1000, 1000, 4000, 1300, 1300, 1300,
+    // Minerais des biomes (objets), puis leurs gisements.
+    900, 600, 600, 600, 600, 600, 600, 600, 600,
+    8, 8, 8,
+    600,
+    // Tôles, ordinateurs, moteurs de fusée ; façonneuse et son plateau.
+    600, 600, 600, 600, 600,
+    // Coques, voiles et habitats ; les cinq modules de la station.
+    600, 600, 600,
+    1, 1, 1, 1, 1,
+    // Centrale à carburant et son rotor.
+    560, 560,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -100,6 +111,35 @@ const M_FAST_LEFT: u64 = 65
 const M_FAST_RIGHT: u64 = 66
 const M_MINER2: u64 = 67
 const DETAIL: f32 = 42.0
+// Modèles de `story_models.blood`, dans cet ordre.
+const M_SHARD: u64 = 68
+const M_DRUM: u64 = 69
+const M_DROP: u64 = 70
+const M_PILE: u64 = 71
+const M_PANE: u64 = 72
+const M_BOARD: u64 = 73
+const M_PELLETS: u64 = 74
+const M_JERRY: u64 = 75
+const M_TIRE: u64 = 76
+const M_QUARTZ_PATCH: u64 = 77
+const M_SEEP: u64 = 78
+const M_AMBER: u64 = 79
+const M_BILLETS: u64 = 80
+const M_SHEET: u64 = 81
+const M_COMPUTER: u64 = 82
+const M_NOZZLE: u64 = 83
+const M_MIXER: u64 = 84
+const M_TABLE: u64 = 85
+const M_HULL: u64 = 86
+const M_SAIL: u64 = 87
+const M_HABITAT: u64 = 88
+/// Et les quatre suivants : un module par lancement.
+const M_STATION: u64 = 89
+const M_FUEL_PLANT: u64 = 94
+const M_TURBO: u64 = 95
+
+/// Chaque minerai a son allure au sol.
+fn patch_model(item: u32) -> u64 { match item { QUARTZ => M_QUARTZ_PATCH, OIL => M_SEEP, RESIN => M_AMBER, _ => M_PATCH } }
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
 const LEAFY: u32 = 1
@@ -112,7 +152,7 @@ fn family(m: u64) -> u32 {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
         M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST | M_SORTER | M_FAST_STRAIGHT | M_FAST_LEFT | M_FAST_RIGHT => ON_LINE,
-        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_MINER2 | M_SOLAR | M_TURBINE | M_BATTERY => ON_MACHINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_MINER2 | M_SOLAR | M_TURBINE | M_BATTERY | M_MIXER | M_FUEL_PLANT => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
     }
@@ -132,6 +172,8 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         SOLAR => (M_SOLAR, MODELS),
         WIND => (M_TURBINE, M_BLADES),
         BATTERY => (M_BATTERY, MODELS),
+        MIXER => (M_MIXER, M_TABLE),
+        FUEL_GEN => (M_FUEL_PLANT, M_TURBO),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         CHEST => (M_CHEST, MODELS),
@@ -177,6 +219,23 @@ pub fn item_color(item: u32) -> math.Vec3 {
         FRAME => math.Vec3.new(0.95, 0.52, 0.08),
         STATOR => math.Vec3.new(0.12, 0.55, 0.50),
         MOTOR => math.Vec3.new(0.50, 0.20, 0.65),
+        QUARTZ => math.Vec3.new(0.86, 0.82, 0.96),
+        OIL => math.Vec3.new(0.028, 0.018, 0.040),
+        BAUXITE => math.Vec3.new(0.82, 0.40, 0.36),
+        RESIN => math.Vec3.new(0.95, 0.46, 0.02),
+        SILICA => math.Vec3.new(0.90, 0.84, 0.66),
+        PANE => math.Vec3.new(0.30, 0.62, 1.0),
+        CIRCUIT => math.Vec3.new(0.05, 0.42, 0.14),
+        PLASTIC => math.Vec3.new(0.88, 0.30, 0.55),
+        FUEL => math.Vec3.new(0.80, 0.07, 0.03),
+        ALUMINIUM => math.Vec3.new(0.86, 0.90, 0.96),
+        LATEX => math.Vec3.new(0.085, 0.055, 0.040),
+        SHEET => math.Vec3.new(0.70, 0.80, 0.92),
+        COMPUTER => math.Vec3.new(0.66, 0.66, 0.70),
+        THRUSTER => math.Vec3.new(0.92, 0.34, 0.10),
+        HULL => math.Vec3.new(0.78, 0.66, 0.46),
+        SAIL => math.Vec3.new(0.05, 0.10, 0.45),
+        HABITAT => math.Vec3.new(0.96, 0.96, 0.98),
         _ => math.Vec3.ONE,
     }
 }
@@ -184,6 +243,23 @@ pub fn item_color(item: u32) -> math.Vec3 {
 pub fn item_model(item: u32) -> u64 {
     if item <= COAL { M_CHUNK } else if item <= STEEL { M_INGOT } else {
         match item {
+            QUARTZ => M_SHARD,
+            OIL => M_DRUM,
+            BAUXITE => M_CHUNK,
+            RESIN => M_DROP,
+            SILICA => M_PILE,
+            PANE => M_PANE,
+            CIRCUIT => M_BOARD,
+            PLASTIC => M_PELLETS,
+            FUEL => M_JERRY,
+            ALUMINIUM => M_BILLETS,
+            LATEX => M_TIRE,
+            SHEET => M_SHEET,
+            COMPUTER => M_COMPUTER,
+            THRUSTER => M_NOZZLE,
+            HULL => M_HULL,
+            SAIL => M_SAIL,
+            HABITAT => M_HABITAT,
             PLATE | REINFORCED => M_PLATE,
             ROD | SCREW | PIPE => M_ROD,
             WIRE | CABLE => M_COIL,
@@ -207,6 +283,8 @@ pub fn paint(kind: u32) -> math.Vec3 {
         SORTER => math.Vec3.new(0.20, 0.07, 0.36),
         FAST_BELT => math.Vec3.new(0.04, 0.30, 0.78),
         MINER2 => math.Vec3.new(0.05, 0.24, 0.66),
+        MIXER => math.Vec3.new(0.40, 0.14, 0.52),
+        FUEL_GEN => math.Vec3.new(0.36, 0.025, 0.018),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -225,6 +303,8 @@ fn tall(kind: u32) -> f32 {
         SOLAR => 1.6,
         WIND => 6.0,
         BATTERY => 2.0,
+        MIXER => 2.8,
+        FUEL_GEN => 3.0,
         _ => 2.3,
     }
 }
@@ -380,7 +460,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 68] }
+struct Base { at: [u64; 96] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -438,7 +518,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 68] }
+    let base = Base { at: [0; 96] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -459,7 +539,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
 
     for i in 0..NODES {
         let n = NODE[i]
-        emit(mut out, base, M_PATCH, Inst { p: center(n.x, n.y), color: item_color(n.item) })
+        emit(mut out, base, patch_model(n.item), Inst { p: center(n.x, n.y), color: item_color(n.item) })
     }
     draw_nature(w, c, mut out, base)
     for i in 0..w.top.to_u64() {
@@ -468,10 +548,20 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     }
     draw_signs(w, c, mut out, base)
     draw_cars(w, mut out, base)
+    draw_station(w, c, mut out, base)
     draw_ghost(w, mut out, base)
     draw_zone(w, mut out, base)
     if w.drone == 0 && w.riding == 0 && w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
     HEADER + base_of(MODELS) * STRIDE
+}
+
+/// La station : toujours au même endroit du ciel, comme un astre, et plus grande à chaque lancement.
+fn draw_station(w: World, c: Cam, mut out: [f32], base: Base) {
+    let p = c.eye.add(math.Vec3.new(0.60, 0.44, -0.80).normalize_or_zero().scale(430.0))
+    let (s, k) = (0.6435 + 0.12 * (w.t * 0.05).sin()).sin_cos()
+    for i in 0..std.num.min(orbited(w), 5).to_u64() {
+        emit(mut out, base, M_STATION + i, Inst { p, c: k, s, color: math.Vec3.new(0.92, 0.55, 0.12) })
+    }
 }
 
 /// L'outil tenu en main, dans le repère de la caméra : x devant, y en haut, z à droite.
@@ -520,6 +610,7 @@ fn status(w: World, mut out: [f32]) {
     out[71] = w.height.to_f32()
     // Raison d'arrêt du bâtiment visé, sans le délai des signaux.
     out[EXTRA + 16] = halt_reason(w, b).to_f32()
+    story_status(w, b, mut out)
     out[RESERVES] = b.a.to_f32()
     out[RESERVES + 1] = b.b.to_f32()
     out[RESERVES + 2] = b.c.to_f32()
@@ -697,12 +788,24 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             let (sn, cs) = b.spin.sin_cos()
             emit(mut out, base, M_ARM, Inst { p, c: cs, s: sn, color })
         }
+        MIXER => {
+            emit(mut out, base, M_MIXER, body)
+            let (sn, cs) = (b.spin * 0.6).sin_cos()
+            emit(mut out, base, M_TABLE, Inst { p, c: cs, s: sn, color })
+        }
         GENERATOR => {
             emit(mut out, base, M_GENERATOR, body)
             let (sn, cs) = (b.spin * 1.5).sin_cos()
             emit(mut out, base, M_FAN, Inst { p: local(p, c, s, 0.72, 1.60, 0.0), c: cs, s: sn })
             smoke(w, i, mut out, base, local(p, c, s, -0.8, 3.7, 0.65), b.busy, 0.8)
             smoke(w, i + 7, mut out, base, local(p, c, s, -0.8, 3.7, -0.65), b.busy, 0.8)
+        }
+        FUEL_GEN => {
+            emit(mut out, base, M_FUEL_PLANT, body)
+            let (sn, cs) = (b.spin * 2.5).sin_cos()
+            emit(mut out, base, M_TURBO, Inst { p: local(p, c, s, 0.55, 1.50, 0.0), c: cs, s: sn, color })
+            smoke(w, i, mut out, base, local(p, c, s, 0.0, 3.45, 1.02), b.busy, 0.5)
+            smoke(w, i + 7, mut out, base, local(p, c, s, 0.0, 3.45, -1.02), b.busy, 0.5)
         }
         SOLAR => emit(mut out, base, M_SOLAR, body)
         WIND => {
@@ -719,11 +822,11 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
         }
         HUB => {
             emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
-            let up = 0.45 * w.launch * w.launch
+            let up = altitude(w.launch)
             if up < 260.0 {
                 emit(mut out, base, M_ROCKET, Inst { p: math.Vec3.new(p.x + 0.9, 0.55 + up, p.z + 0.9), color, glow: if w.launch > 0.0 { 3.0 } else { 0.0 } })
             }
-            if w.launch > 0.0 && w.launch < 14.0 {
+            if w.launch > 0.0 && (w.launch < 14.0 || w.launch > FLIGHT - 7.0) {
                 for k in 0..60u64 {
                     let a = k.to_f32() * 2.4
                     let age = ((w.launch * 0.7 + k.to_f32() * 0.137) % 1.0)
@@ -996,6 +1099,8 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             SOLAR => M_SOLAR,
             WIND => M_TURBINE,
             BATTERY => M_BATTERY,
+            MIXER => M_MIXER,
+            FUEL_GEN => M_FUEL_PLANT,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => sped(st.kind, if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT }),

@@ -295,7 +295,7 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == CHEST }
+pub fn has_exit(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == MIXER || kind == CHEST }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
@@ -339,11 +339,11 @@ pub fn deliver(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32, lead: f3
             if w.stock[k] < 99999 { w.stock[k] += 1 }
             return true
         }
-        GENERATOR => {
-            if item != COAL || b.a >= 8 { return false }
+        GENERATOR | FUEL_GEN => {
+            if item != burns(b.kind) || b.a >= 8 { return false }
             b.a += 1
         }
-        SMELTER | MAKER | ASSEMBLER => {
+        SMELTER | MAKER | ASSEMBLER | MIXER => {
             // Une machine neuve adopte la première recette compatible avec ce qui arrive.
             if b.recipe == 0 { b.recipe = guess(b.kind, w.level, item) }
             if b.recipe == 0 { return false }
@@ -371,7 +371,7 @@ fn guess(kind: u32, level: u32, item: u32) -> u32 {
 pub fn simulate(mut w: World, dt: f32) {
     w.t += dt
     tick_stats(mut w, dt)
-    if w.launch > 0.0 { w.launch += dt }
+    fly(mut w, dt)
     w.ratio = balance(mut w, dt)
     let demand: f32 = 0.0
     let supply: f32 = hub_power(w)
@@ -383,7 +383,7 @@ pub fn simulate(mut w: World, dt: f32) {
         match w.blds[i].kind {
             0 | HUB => {}
             BELT | FAST_BELT | LIFT | ROUTER | SORTER | CROSS => serve(mut w, i, 0, 0, dt)
-            GENERATOR => supply += run_generator(mut w, i, dt)
+            GENERATOR | FUEL_GEN => supply += run_generator(mut w, i, dt)
             SOLAR | WIND => supply += run_source(mut w, i, dt)
             BATTERY => banks += 1
             CHEST => run_chest(mut w, i, dt)
@@ -396,7 +396,7 @@ pub fn simulate(mut w: World, dt: f32) {
     trim(mut w, banks)
 }
 
-/// Brûle un charbon toutes les 5 secondes. Renvoie la puissance fournie.
+/// Brûle son combustible, une unité à la fois. Renvoie la puissance fournie.
 fn run_generator(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
     if b.t <= 0.0 && b.a > 0 {
@@ -404,11 +404,11 @@ fn run_generator(mut w: World, i: u64, dt: f32) -> f32 {
         b.t = 1.0
     }
     let on = b.t > 0.0
-    b.t = clampf(b.t - dt / 5.0, 0.0, 1.0)
-    if on && b.t <= 0.0 { count_used(mut w, COAL, 1) }
+    b.t = clampf(b.t - dt / burn_time(b.kind), 0.0, 1.0)
+    if on && b.t <= 0.0 { count_used(mut w, burns(b.kind), 1) }
     animate(mut b, on, 1.0, dt)
     w.blds[i] = b
-    if on { COAL_POWER } else { 0.0 }
+    if on { rating(b.kind) * perk(w, B_ENERGY) } else { 0.0 }
 }
 
 fn animate(mut b: Bld, on: bool, speed: f32, dt: f32) {
@@ -439,7 +439,7 @@ fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
     }
     let on = b.t > 0.0
     if on {
-        b.t += dt * w.ratio / r.time
+        b.t += dt * w.ratio / r.time * haste(w, b.kind)
         if b.t >= 1.0 {
             b.t = 0.0
             b.out += r.out.n

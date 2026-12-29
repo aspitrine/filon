@@ -45,7 +45,7 @@ pub fn sample(mut w: World) -> bool {
     true
 }
 
-fn tunable(kind: u32) -> bool { kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == SORTER }
+fn tunable(kind: u32) -> bool { kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == MIXER || kind == SORTER }
 
 /// Copie les réglages de la machine visée : `STARTED`, ou `NOTHING` s'il n'y a rien à copier.
 pub fn copy_setup(mut w: World) -> u32 {

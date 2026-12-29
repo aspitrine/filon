@@ -262,8 +262,8 @@ fn ones(v: u32) -> u32 {
 }
 
 /// Puissance fournie par la base, cristaux et épaves compris.
-pub fn hub_power(w: World) -> f32 { HUB_POWER + 3.0 * ones(w.gems).to_f32() + (if has_up(w, UP_POWER) { 30.0 } else { 0.0 }) }
-pub fn belt_speed(w: World) -> f32 { if has_up(w, UP_BELT) { BELT_SPEED * 1.5 } else { BELT_SPEED } }
+pub fn hub_power(w: World) -> f32 { HUB_POWER + 3.0 * ones(w.gems).to_f32() + (if has_up(w, UP_POWER) { 30.0 } else { 0.0 }) + gain(w, B_BASE) }
+pub fn belt_speed(w: World) -> f32 { (if has_up(w, UP_BELT) { BELT_SPEED * 1.5 } else { BELT_SPEED }) * perk(w, B_BELT) }
 
 /// Zones de 8 m déjà parcourues, pour la carte.
 pub const PATCHES: i32 = 64

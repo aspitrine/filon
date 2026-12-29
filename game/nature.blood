@@ -398,6 +398,6 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         M_FAST_LEFT => fast_corner(mut out, 1.0),
         M_FAST_RIGHT => fast_corner(mut out, -1.0),
         M_MINER2 => miner2(mut out),
-        _ => if id >= M_SIGN && id < M_SIGN + HALTS - 1 { sign_model((id - M_SIGN).to_u32() + 1, mut out) } else { 0 },
+        _ => if id >= M_SIGN && id < M_SIGN + HALTS - 1 { sign_model((id - M_SIGN).to_u32() + 1, mut out) } else { story_model(id, mut out) },
     }
 }

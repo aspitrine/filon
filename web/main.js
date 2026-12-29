@@ -5,11 +5,16 @@ const canvas = $("view");
 const coarse = matchMedia("(pointer: coarse)").matches;
 
 const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", "Lingot de fer", "Lingot de cuivre", "Lingot d'acier", "Plaque de fer", "Tige de fer", "Vis",
-  "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur"];
+  "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
+  "Quartz", "Pétrole", "Bauxite", "Résine", "Silice", "Verre", "Circuit", "Plastique", "Carburant", "Lingot d'aluminium", "Caoutchouc",
+  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
 const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
-const GROUPS = [["Production", [1, 17, 3, 4, 6]], ["Logistique", [2, 16, 5, 15, 14]], ["Énergie", [7, 19, 20, 21]], ["Véhicules", [12, 13]]];
+const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
 const SOLAR = 19, WIND = 20, BATTERY = 21, SOURCES = [SOLAR, WIND];
+const MIXER = 18, FUEL_GEN = 22;
+Object.assign(KIND, { 18: "Façonneuse", 22: "Centrale à carburant" });
+Object.assign(ABOUT, { 18: "Assemble jusqu'à quatre ingrédients. Trois faces pour les amener, une sortie ; un convoyeur mélangé convient aussi.", 22: "Brûle du carburant et fournit 200 MW. Un seul constructeur de carburant en alimente deux." });
 Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie" });
 Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale. Meilleur au désert, moins bon en forêt et dans les marais.",
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
@@ -17,8 +22,11 @@ Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centr
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
-const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Décollage"];
-const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués"];
+const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Premier lancement", "Électronique", "Informatique", "Voiles solaires", "Station habitée"];
+/** Les améliorations des commandes sans fin, dans l'ordre de Blood : nom, et ce qu'un niveau ajoute. */
+const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énergie", "de production"], ["Foreuses", "de rendement"], ["Batteries", "de réserve"], ["Propulseur", "d'autonomie"], ["Véhicules", "de vitesse"], ["Base", "de courant"]];
+const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués",
+  "Quartz, verre et circuits débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255;
 const isBelt = (k) => k === BELT || k === FAST_BELT;
@@ -55,7 +63,7 @@ async function loadGame() {
   // La première ligne des tables donne leur largeur, le nombre de cristaux, puis le nombre de lignes de chacune.
   const table = view(scratch, w.g_tables(scratch, scratchFloats) >>> 0).slice(), [width, gems, ...sizes] = table;
   let next = 1;
-  const [items, recipes, kinds, orders, looks, nodes, wrecks] = sizes.slice(0, 7).map((count) =>
+  const [items, recipes, kinds, orders, looks, nodes, wrecks, perks] = sizes.slice(0, 8).map((count) =>
     Array.from({ length: count }, () => table.subarray(next * width, ++next * width)));
   /** Les lots (objet, quantité) rangés à partir de la place `from`, sans les vides. */
   const lots = (r, from, count) => Array.from({ length: count }, (_, k) => [r[from + 2 * k], r[from + 2 * k + 1]]).filter(([, q]) => q > 0);
@@ -66,8 +74,9 @@ async function loadGame() {
     limit: Math.max(kept, w.g_size_v1(), w.g_size_v2(), w.g_size_v3()),
     color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = items[i]; return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
     recipes: recipes.map((r, id) => ({ id, machine: r[0], tier: r[1], time: r[2], out: r[3], n: r[4], in: lots(r, 5, 4) })),
-    kinds: kinds.map((r, k) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], cost: lots(r, 3, 3), half: looks[k][6] })),
+    kinds: kinds.map((r, k) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], burns: r[10], burn: r[11], cost: lots(r, 3, 3), half: looks[k][6] })),
     orders: orders.map((r) => lots(r, 3, 3)),
+    perks: perks.map((r) => ({ max: r[0], step: r[1] })),
     paint: (k) => Array.from(looks[k].subarray(0, 3)),
     /** Modèles de l'icône d'un bâtiment. */
     parts: (k) => Array.from(looks[k].subarray(4, 4 + looks[k][3])),
@@ -108,6 +117,7 @@ async function loadGame() {
     empty: (id) => w.g_empty(world, id) >>> 0,
     filter: (id, side, value) => w.g_filter(world, id, side, value) === 1,
     ship: () => w.g_ship(world) === 1,
+    improve: (k) => w.g_improve(world, k) === 1,
     draw(a) { w.g_draw(world, a, frame, frameFloats); return view(frame, frameFloats); },
     /** Production et consommation par objet : débits, et courbes des dernières minutes. */
     flows() {

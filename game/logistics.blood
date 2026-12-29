@@ -226,14 +226,14 @@ pub fn side_dir(b: Bld, s: u32) -> u32 { (b.dir + 3 + s) % 4 }
 pub fn side_filter(opt: u32, s: u32) -> u32 { (opt >> (8 * s)) & 255 }
 
 /// Réglage que doit avoir un côté pour laisser sortir `item` : son filtre s'il en existe un, sinon « le reste ».
-fn wanted(opt: u32, item: u32) -> u32 {
+fn filter_for(opt: u32, item: u32) -> u32 {
     for s in 0..3u32 { if side_filter(opt, s) == item { return item } }
     SORT_ANY
 }
 
 /// L'objet a-t-il au moins une sortie, libre ou non ?
 pub fn routable(opt: u32, item: u32) -> bool {
-    let want = wanted(opt, item)
+    let want = filter_for(opt, item)
     for s in 0..3u32 { if side_filter(opt, s) == want { return true } }
     false
 }
@@ -244,7 +244,7 @@ fn run_sorter(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
     b.pos0 = glide(b.pos0, swift_pace(w, b.x, b.y, b.z), dt)
     if b.pos0 >= 1.0 - NEAR {
         // Sans sortie pour lui, l'objet reste là et bloque la ligne : c'est le réglage qu'il faut revoir.
-        let want = wanted(b.opt, b.item0)
+        let want = filter_for(b.opt, b.item0)
         for k in 0..3u32 {
             let s = (b.turn + k) % 3
             if side_filter(b.opt, s) != want { continue }
@@ -260,7 +260,7 @@ fn run_sorter(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
     w.blds[i] = b
 }
 
-fn valid_filter(value: u32) -> bool { value == SORT_ANY || value <= MOTOR }
+fn valid_filter(value: u32) -> bool { value == SORT_ANY || value <= HABITAT }
 
 /// Règle un côté du répartiteur `id` (numéro plus un) : 0 rien, un objet, ou `SORT_ANY`.
 pub fn set_filter(mut w: World, id: u32, side: u32, value: u32) -> bool {

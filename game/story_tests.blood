@@ -1,0 +1,355 @@
+/// Suite de l'histoire : minerais des biomes, machines à plusieurs entrées, paliers, station, commandes.
+namespace filon
+
+test "chaque biome a son minerai, sur des gisements ajoutés à la fin" {
+    let w = blank_world()
+    shape(mut w)
+    let place: [u32; 4] = [DESERT, SWAMP, SNOW, FOREST]
+    let ore: [u32; 4] = [QUARTZ, OIL, BAUXITE, RESIN]
+    for k in 0..4u64 {
+        let n: u64 = 0
+        for i in 0..NODES {
+            let d = NODE[i]
+            if d.item != ore[k] { continue }
+            n += 1
+            // Les gisements d'avant gardent leur numéro, et tout ce qui est loin est riche.
+            assert i >= 28 && i >= POOR && biome(w, d.x.to_f32() + 0.5, d.y.to_f32() + 0.5) == place[k]
+            assert fits(w, MINER, d.x, d.y, 0)
+        }
+        assert n >= 2
+    }
+    assert NODE[0].x == 33 && NODE[27].x == 24 && NODE[27].item == COAL
+    for i in 0..NODES {
+        let d = NODE[i]
+        for k in 0..i { assert far_from(d.x.to_f32(), d.y.to_f32(), NODE[k].x.to_f32(), NODE[k].y.to_f32()) >= 7.0 }
+        for k in 0..WRECKS { assert far_from(WRECK[k].x, WRECK[k].z, d.x.to_f32(), d.y.to_f32()) > 12.0 }
+        // Ni dans l'eau, jusqu'aux bords.
+        for q in 0..16u64 { assert ground(w, (d.x - 1).to_f32() + (q % 4).to_f32(), (d.y - 1).to_f32() + (q / 4).to_f32()) == 0.0 }
+    }
+}
+
+test "les minerais nouveaux s'extraient à la main et à la foreuse, puis se transforment" {
+    let w = blank_world()
+    w.level = 9
+    let n: u64 = 28
+    let d = NODE[n]
+    w.drone = 1
+    w.hx = d.x
+    w.hy = d.y
+    for _ in 0..20u64 { let _ = hold(mut w, DIG, 0, 0.0333) }
+    assert have(w, d.item) == 1
+    let _ = put_bld(mut w, MINER, d.x, d.y, 0)
+    let m = w.blds[(at(w, d.x, d.y) - 1).to_u64()]
+    assert m.recipe == QUARTZ && work(w, m).out.n == 2
+    // Une machine neuve adopte la recette de ce qui arrive.
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    assert push(mut w, 20, 20, 0, QUARTZ) && w.blds[(at(w, 20, 20) - 1).to_u64()].recipe == 16
+    let _ = put_bld(mut w, SMELTER, 20, 30, 0)
+    assert push(mut w, 20, 30, 0, BAUXITE) && w.blds[(at(w, 20, 30) - 1).to_u64()].recipe == 21
+    let _ = put_bld(mut w, SMELTER, 20, 40, 0)
+    assert push(mut w, 20, 40, 0, RESIN) && w.blds[(at(w, 20, 40) - 1).to_u64()].recipe == 22
+    let _ = put_bld(mut w, MAKER, 30, 20, 0)
+    assert push(mut w, 30, 20, 0, OIL) && set_recipe(mut w, at(w, 30, 20), 20)
+}
+
+test "les chaînes des biomes ne s'ouvrent qu'avec leur palier" {
+    for item in [PANE, CIRCUIT, PLASTIC, FUEL, ALUMINIUM, LATEX] { assert !reachable(item, 5) }
+    assert reachable(PANE, 6) && reachable(CIRCUIT, 6) && !reachable(PLASTIC, 6)
+    assert reachable(PLASTIC, 7) && reachable(FUEL, 7) && !reachable(ALUMINIUM, 7)
+    assert reachable(ALUMINIUM, 8) && !reachable(LATEX, 8) && reachable(LATEX, 9)
+}
+
+test "chaque gisement a sa place dans l'image, et les objets nouveaux ne se confondent pas" {
+    let w = blank_world()
+    shape(mut w)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    for m in 0..MODELS {
+        let n: u64 = 0
+        for i in 0..NODES { if patch_model(NODE[i].item) == m { n += 1 } }
+        assert out[COUNTS + m] >= n.to_f32()
+    }
+    // Deux objets ne partagent pas à la fois la forme et une couleur voisine.
+    for a in 1..LATEX + 1 {
+        for b in 1..a {
+            let p = item_color(a)
+            let q = item_color(b)
+            let d = (p.x - q.x).abs() + (p.y - q.y).abs() + (p.z - q.z).abs()
+            assert a < QUARTZ || item_model(a) != item_model(b) || d > 0.25
+        }
+    }
+}
+
+test "la façonneuse réunit quatre ingrédients en ordinateur, sur trois faces" {
+    let w = blank_world()
+    w.level = 7
+    for i in [PLATE, REINFORCED, CIRCUIT] { w.stock[i.to_u64()] = 100 }
+    take(mut w, MIXER)
+    assert click_at(mut w, 20, 20) == PLACED && have(w, CIRCUIT) == 92
+    let id = at(w, 20, 20)
+    assert set_recipe(mut w, id, 24)
+    // Une case de chaque face libre.
+    for _ in 0..2u64 { assert push(mut w, 19, 20, 0, CIRCUIT) && push(mut w, 20, 19, 1, PLASTIC) }
+    for _ in 0..4u64 { assert push(mut w, 20, 21, 3, WIRE) }
+    run(mut w, 2)
+    assert halt_reason(w, w.blds[(id - 1).to_u64()]) == NO_INPUT
+    for _ in 0..6u64 { assert push(mut w, 19, 20, 0, SCREW) }
+    run(mut w, 20)
+    // La sortie donne sur une case vide : l'ordinateur attend dans la machine.
+    assert w.blds[(id - 1).to_u64()].out == 1 && watts(MIXER) == 20.0
+}
+
+test "un convoyeur mélangé mal proportionné ne bloque pas la façonneuse" {
+    let w = blank_world()
+    w.level = 7
+    let _ = put_bld(mut w, MIXER, 24, 20, 0)
+    let _ = put_bld(mut w, BELT, 22, 20, 0)
+    let id = at(w, 24, 20)
+    assert set_recipe(mut w, id, 24)
+    // Bien plus de circuits qu'il n'en faut pour deux fournées, puis seulement le reste.
+    let order: [u32; 4] = [CIRCUIT, PLASTIC, WIRE, SCREW]
+    let left: [u32; 4] = [40, 2, 4, 6]
+    for k in 0..4u64 {
+        let n: u32 = 0
+        for _ in 0..3000u64 {
+            if n < left[k] && push(mut w, 22, 20, 0, order[k]) { n += 1 }
+            if n == left[k] { break }
+            simulate(mut w, DT)
+        }
+        assert n == left[k]
+    }
+    run(mut w, 20)
+    let m = w.blds[(id - 1).to_u64()]
+    assert m.out == 1 && m.a == 38 && m.b == 0 && m.d == 0
+}
+
+test "une assembleuse, elle, ne garde que deux fournées d'avance" {
+    let w = blank_world()
+    w.level = 7
+    let _ = put_bld(mut w, ASSEMBLER, 20, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 18)
+    for _ in 0..3u64 { assert push(mut w, 20, 20, 0, PANE) }
+    assert !push(mut w, 20, 20, 0, PANE)
+}
+
+test "la façonneuse se copie et se colle comme les autres machines" {
+    let w = blank_world()
+    w.level = 9
+    let _ = put_bld(mut w, MIXER, 20, 20, 0)
+    let _ = put_bld(mut w, MIXER, 30, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 25)
+    w.hover = at(w, 20, 20)
+    assert copy_setup(mut w) == STARTED
+    w.hover = at(w, 30, 20)
+    assert paste_setup(mut w) == STARTED && w.blds[(w.hover - 1).to_u64()].recipe == 25
+}
+
+/// Minutes pour réunir la commande `level` avec une usine de référence : deux machines par recette (une
+/// seule façonneuse), trois foreuses sur les minerais de la plaine, deux sur ceux des biomes. Renvoie
+/// aussi la puissance que demande cette usine, en MW.
+fn tempo(level: u32) -> (f32, f32) {
+    let need: [f32; 48] = [0.0; 48]
+    let o = order(level)
+    for l in [o.a, o.b, o.c] { need[l.item.to_u64()] += l.n.to_f32() }
+    let slowest: f32 = 0.0
+    let power: f32 = 0.0
+    for k in 0..RECIPES {
+        // Des plus complexes aux plus simples : chaque ingrédient vient d'une recette d'avant.
+        let r = recipe(RECIPES - k)
+        let wanted = need[r.out.item.to_u64()]
+        if wanted <= 0.0 { continue }
+        let machines: f32 = if r.machine == MIXER { 1.0 } else { 2.0 }
+        let batches = wanted / r.out.n.to_f32()
+        slowest = std.f32.max(slowest, batches * r.time / machines)
+        power += machines * watts(r.machine)
+        for l in [r.a, r.b, r.c, r.d] { need[l.item.to_u64()] += batches * l.n.to_f32() }
+    }
+    for i in 1..ITEMS.to_u32() {
+        if !is_raw(i) || need[i.to_u64()] <= 0.0 { continue }
+        let biome_ore = i >= QUARTZ
+        let miners: f32 = if biome_ore { 2.0 } else { 3.0 }
+        let per_second: f32 = if biome_ore { 2.0 / 1.5 } else { 1.0 / 1.5 }
+        slowest = std.f32.max(slowest, need[i.to_u64()] / (miners * per_second))
+        power += miners * watts(MINER)
+    }
+    (slowest / 60.0, power)
+}
+
+test "chaque palier de la station tient en quelques minutes pour une usine raisonnable" {
+    for id in 1..RECIPES + 1 {
+        let r = recipe(id)
+        for l in [r.a, r.b, r.c, r.d] {
+            if l.n == 0 || is_raw(l.item) { continue }
+            let before: bool = false
+            for k in 1..id { if recipe(k).out.item == l.item { before = true } }
+            assert before
+        }
+    }
+    for level in FIRST_ORBIT..ORDERS {
+        let (minutes, mw) = tempo(level)
+        assert minutes > 2.0 && minutes < 12.0
+        // Trois centrales à charbon et la base y suffisent, sans compter les sources gratuites.
+        assert mw <= HUB_POWER + 6.0 * COAL_POWER
+    }
+}
+
+test "après le premier lancement la fusée revient, et la station grandit d'un module par palier" {
+    let w = blank_world()
+    w.level = FIRST_ORBIT - 1
+    for i in 0..ITEMS { w.stock[i] = 9000 }
+    assert ship(mut w) && w.level == FIRST_ORBIT && w.launches == 1 && w.drone == 1
+    // En vol : rien à expédier, le module n'est pas encore là.
+    assert w.launch > 0.0 && orbited(w) == 0 && !ready(w) && !ship(mut w)
+    run(mut w, 25)
+    assert orbited(w) == 1 && altitude(w.launch) > 200.0
+    run(mut w, 20)
+    assert w.launch == 0.0 && altitude(0.0) == 0.0 && ready(w)
+    for k in 2..6u32 {
+        assert ship(mut w) && w.launches == k
+        run(mut w, 45)
+        assert orbited(w) == k
+    }
+    assert w.level == ORDERS && w.launches == 5
+}
+
+test "la station n'apparaît dans le ciel qu'après son premier lancement" {
+    let w = blank_world()
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    for i in 0..5u64 { assert out[COUNTS + M_STATION + i] == 0.0 }
+    w.launches = 3
+    let _ = draw(w, 1.6, mut out)
+    for i in 0..5u64 { assert out[COUNTS + M_STATION + i] == if i < 3 { 1.0 } else { 0.0 } }
+}
+
+test "une partie de la version 3 à la fusée partie continue vers la station" {
+    let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+    let body = BodyV3 {
+        vx: 0.0, vz: 0.0, air: 0.0, fuel: 1.0, thrust: 0, slide: 0, crouch: 0, jump: 0,
+        phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+        steps: 0, lands: 0, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+    }
+    let o = WorldV3 {
+        version: 3, seed: 9, t: 3000.0, level: 6, launch: 700.0, supply: 50.0, demand: 0.0, ratio: 1.0,
+        px: 48.9, pz: 48.9, py: 0.0, vy: 0.0, yaw: 0.0, pitch: -0.45, zoom: 30.0, drone: 1,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 0, path_n: 0, path_state: 0, top: 1, stock: [0; 24], body, ax: 44.0, az: 54.0,
+        found: 0, gems: 0, places: 1, bumps: 0, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
+        blds: [BldV3 {
+            kind: 0, x: 0, y: 0, dir: 0, z: 0, z2: 0, recipe: 0, t: 0.0, a: 0, b: 0, out: 0, item0: 0, item1: 0,
+            pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0,
+        }; 4000],
+        age: [1.0; 4000], grid: [0; 786432],
+    }
+    let w = blank_world()
+    assert from_v3(o, mut w)
+    // La fusée est revenue, son envol a mis le premier module en orbite.
+    assert w.level == 6 && w.launches == 1 && w.launch == 0.0 && orbited(w) == 1
+    for i in 0..ITEMS { w.stock[i] = 9000 }
+    assert ready(w) && ship(mut w) && w.level == 7 && w.launches == 2
+    // Une partie qui n'avait pas fini ne change pas.
+    o.level = 4
+    o.launch = 0.0
+    assert from_v3(o, mut w) && w.level == 4 && w.launches == 0 && w.launch == 0.0
+}
+
+fn full_stock(mut w: World) { for i in 0..ITEMS { w.stock[i] = 90000 } }
+
+test "chaque commande sans fin demande trois objets fabricables, de plus en plus nombreux" {
+    for c in 0..300u32 {
+        let t = contract(c)
+        assert t.a.item != t.b.item && t.a.item != t.c.item && t.b.item != t.c.item
+        for l in [t.a, t.b, t.c] { assert reachable(l.item, ORDERS - 1) && l.n >= 12 && l.n <= 4000 }
+        let again = contract(c)
+        assert again.a.item == t.a.item && again.b.n == t.b.n && again.c.item == t.c.item
+    }
+    // Vingt fois la quantité de départ au plus.
+    for t in [contract(100), contract(500)] {
+        for l in [t.a, t.b, t.c] { assert l.n % 20 == 0 && l.n >= 240 }
+    }
+}
+
+test "après le dernier palier, les commandes continuent et la page les lit" {
+    let w = blank_world()
+    w.level = ORDERS
+    assert !ready(w) && !ship(mut w)
+    full_stock(mut w)
+    let t = contract(0)
+    assert ship(mut w) && w.cycles == 1 && w.level == ORDERS && w.launches == 0 && w.launch == 0.0
+    assert have(w, t.a.item) == 90000 - t.a.n && have(w, t.c.item) == 90000 - t.c.n && pending(w) == 1
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    let next = contract(1)
+    assert out[EXTRA + X_CYCLES] == 1.0 && out[EXTRA + X_PENDING] == 1.0
+    assert out[EXTRA + X_WANTED + 1] == (next.b.n * 64 + next.b.item).to_f32()
+}
+
+test "chaque commande vaut une amélioration, jusqu'au plafond" {
+    let w = blank_world()
+    w.level = ORDERS
+    assert !improve(mut w, B_MACHINE)
+    w.cycles = 7
+    for _ in 0..5u64 { assert improve(mut w, B_MACHINE) }
+    assert !improve(mut w, B_MACHINE) && !improve(mut w, 8) && pending(w) == 2
+    assert improve(mut w, B_BELT) && improve(mut w, B_CAR) && !improve(mut w, B_JET) && pending(w) == 0
+    // Tout au plus haut : plus rien à choisir, mais les commandes restent ouvertes pour le score.
+    w.cycles = 100
+    for k in 0..BONUSES.to_u32() { for _ in 0..perk_max(k) { let _ = improve(mut w, k) } }
+    for k in 0..BONUSES { assert w.bonus[k] == perk_max(k.to_u32()) }
+    full_stock(mut w)
+    assert pending(w) == 0 && ship(mut w) && w.cycles == 101
+}
+
+test "les améliorations ont des effets réels" {
+    let w = blank_world()
+    w.level = ORDERS
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    let _ = put_bld(mut w, GENERATOR, 30, 20, 0)
+    let _ = put_bld(mut w, BATTERY, 40, 20, 0)
+    let smelter = (at(w, 20, 20) - 1).to_u64()
+    assert push(mut w, 20, 20, 0, IRON_ORE) && push(mut w, 30, 20, 0, COAL)
+    let base = hub_power(w)
+    w.bonus[B_MACHINE.to_u64()] = 5
+    w.bonus[B_ENERGY.to_u64()] = 5
+    w.bonus[B_STORE.to_u64()] = 4
+    w.bonus[B_BASE.to_u64()] = 5
+    w.bonus[B_BELT.to_u64()] = 5
+    assert hub_power(w) == base + 100.0 && belt_speed(w) == BELT_SPEED * 1.5
+    w.charge = 1000000.0
+    simulate(mut w, DT)
+    assert w.charge <= 2.0 * BATTERY_STORE && w.charge > 1.9 * BATTERY_STORE
+    assert (w.supply - hub_power(w) - 1.5 * COAL_POWER).abs() < 0.001
+    let time = recipe(w.blds[smelter].recipe).time
+    assert (w.blds[smelter].t - 0.0001 - 1.5 * DT / time).abs() < 0.0001
+    w.bonus[B_DRILL.to_u64()] = 2
+    w.bonus[B_JET.to_u64()] = 4
+    w.bonus[B_CAR.to_u64()] = 3
+    assert haste(w, MINER) == perk(w, B_DRILL) && (haste(w, MINER) - 1.2).abs() < 0.0001 && haste(w, MAKER) == 1.5
+    assert perk(w, B_JET) == 2.0 && (perk(w, B_CAR) - 1.3).abs() < 0.0001
+}
+
+test "la centrale à carburant brûle du carburant, plus longtemps et plus fort que le charbon" {
+    let w = blank_world()
+    assert tier_of(FUEL_GEN) == 7 && reachable(FUEL, tier_of(FUEL_GEN)) && is_tool(FUEL_GEN)
+    w.level = 7
+    let _ = put_bld(mut w, FUEL_GEN, 20, 20, 0)
+    let _ = put_bld(mut w, GENERATOR, 30, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    assert halt_reason(w, w.blds[i]) == NO_FUEL
+    assert !push(mut w, 20, 20, 0, COAL) && !push(mut w, 30, 20, 0, FUEL)
+    assert push(mut w, 20, 20, 0, FUEL)
+    run(mut w, 7)
+    assert (w.supply - hub_power(w) - FUEL_POWER).abs() < 0.001 && halt_reason(w, w.blds[i]) == RUNNING
+    run(mut w, 2)
+    assert w.supply == hub_power(w) && halt_reason(w, w.blds[i]) == NO_FUEL
+}
+
+test "la foreuse avancée profite du rendement des foreuses, et le filtre connaît les nouveaux objets" {
+    let w = blank_world()
+    w.bonus[B_DRILL.to_u64()] = 2
+    assert haste(w, MINER2) == haste(w, MINER) && haste(w, MINER2) > haste(w, MAKER)
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let id = at(w, 20, 20)
+    assert set_filter(mut w, id, 0, QUARTZ) && set_filter(mut w, id, 2, HABITAT) && !set_filter(mut w, id, 1, HABITAT + 1)
+    assert routable(bld(w, 20, 20).opt, HABITAT)
+}

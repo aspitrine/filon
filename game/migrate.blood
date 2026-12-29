@@ -158,6 +158,7 @@ fn revive(mut w: World, seed: u32, t: f32, level: u32, launch: f32) {
     w.t = t
     w.level = level
     w.launch = launch
+    resume_story(mut w)
 }
 fn settle_in(mut w: World, i: u64, b: Bld) {
     w.blds[i] = b
