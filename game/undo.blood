@@ -55,6 +55,7 @@ fn standing(w: World, b: Bld) -> u32 {
 /// La place est-elle libre pour ce bâtiment ? Mêmes règles qu'à la pose.
 fn room(w: World, b: Bld) -> bool {
     if b.kind == FLOOR { return vacant(w, b) > 0 }
+    if b.kind == STAIRS { return raised_fits(w, b.kind, b.x, b.y, b.dir, b.z, b.z2) }
     if b.z == b.z2 { return fits(w, b.kind, b.x, b.y, b.z) }
     // Un élévateur occupe tous les étages qu'il relie.
     let (lo, hi) = span(b.kind, b.z, b.z2)
