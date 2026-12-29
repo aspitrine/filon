@@ -111,11 +111,14 @@ async function readSave() {
 
 // ── Son ─────────────────────────────────────────────────────────────────────
 const sound = (() => {
-  let ctx, out, hum, engine, motor, wash, muted = false;
+  let ctx, out, hum, engine, motor, wash, resting = 0, muted = false;
   try { muted = localStorage.getItem("filon.mute") === "1"; } catch {}
+  /** Coupé ou en pause, le son n'est plus calculé du tout, une fois les derniers échos éteints. */
+  const rest = () => { clearTimeout(resting); resting = setTimeout(() => ctx?.suspend(), 1500); };
+  const wake = () => { clearTimeout(resting); if (muted) rest(); else ctx?.resume(); };
   const level = () => (muted ? 0 : 0.5);
   function tone(type, f0, f1, dur, vol, delay = 0) {
-    if (!ctx) return;
+    if (!ctx || muted) return;
     const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(f0, t);
@@ -129,7 +132,7 @@ const sound = (() => {
   }
   /** Souffle filtré : pas, chocs, éclaboussures. */
   function puff(freq, dur, vol, delay = 0) {
-    if (!ctx) return;
+    if (!ctx || muted) return;
     const t = ctx.currentTime + delay, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = hiss;
     b.type = "bandpass"; b.frequency.value = freq; b.Q.value = 0.8;
@@ -167,11 +170,12 @@ const sound = (() => {
         wash = { gain: ctx.createGain(), band }; wash.gain.gain.value = 0;
         air.connect(band).connect(wash.gain).connect(out); air.start();
       }
-      ctx.resume();
+      wake();
     },
+    rest,
     /** Ambiance continue : régime du moteur, souffle et sa hauteur. */
     ambience(speed, riding, blow, tone) {
-      if (!ctx) return;
+      if (!ctx || muted) return;
       const t = ctx.currentTime;
       engine.frequency.setTargetAtTime(38 + Math.abs(speed) * 5.2, t, 0.08);
       motor.gain.setTargetAtTime(riding ? 0.10 + Math.abs(speed) * 0.004 : 0, t, 0.1);
@@ -184,8 +188,8 @@ const sound = (() => {
     bump() { puff(220, 0.25, 0.9); tone("triangle", 120, 50, 0.18, 0.5); },
     gem() { [880, 1175, 1568].forEach((f, i) => tone("sine", f, f, 0.3, 0.22, i * 0.06)); },
     discover() { [262, 392, 523, 659].forEach((f, i) => tone("triangle", f, f, 0.9, 0.2, i * 0.13)); },
-    hum(v) { hum?.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },
-    toggle() { muted = !muted; out?.gain.setTargetAtTime(level(), ctx.currentTime, 0.02); try { localStorage.setItem("filon.mute", muted ? "1" : "0"); } catch {} },
+    hum(v) { if (!muted) hum?.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },
+    toggle() { muted = !muted; out?.gain.setTargetAtTime(level(), ctx.currentTime, 0.02); wake(); try { localStorage.setItem("filon.mute", muted ? "1" : "0"); } catch {} },
     act(r) {
       if (r === R.PLACED) { tone("triangle", 210, 90, 0.13, 0.5); tone("sawtooth", 180, 720, 0.45, 0.07, 0.03); puff(2400, 0.4, 0.08, 0.05); }
       if (r === R.STARTED) tone("triangle", 420, 520, 0.07, 0.25);

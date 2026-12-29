@@ -405,7 +405,7 @@ function show(next) {
   $("hud").hidden = next !== "play";
   keys.clear();
   mouse.down = mouse.turning = digging = false;
-  if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); if (locked()) document.exitPointerLock(); }
+  if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); if (next === "pause") sound.rest(); if (locked()) document.exitPointerLock(); }
   const b = { menu: $("cont").hidden ? "fresh" : "cont", pause: "resume", win: "onward" }[next];
   if (b) $(b).focus({ preventScroll: true });
 }
@@ -671,7 +671,7 @@ function skip(now) {
   skipped = 0;
   return false;
 }
-let mapped = 0, last = 0, debt = 0, slow = 0, sinceSave = 0;
+let mapped = 0, drawn = 0, last = 0, debt = 0, slow = 0, sinceSave = 0;
 function movePlayer(elapsed) {
   let fwd = pad.y, side = pad.x;
   for (const k of keys) if (MOVE[k]) { fwd += MOVE[k][0]; side += MOVE[k][1]; }
@@ -732,7 +732,9 @@ function frame(now) {
     if (!d) game.pick(drone ? mouse.x : 0, drone ? mouse.y : 0, canvas.clientWidth / canvas.clientHeight);
     holdGesture(elapsed);
   }
-  f = renderer.render();
+  // Derrière un panneau, le décor assombri se contente de 20 images par seconde ; l'état du jeu, lui, reste à jour.
+  if (d && state === "play" && now - drawn < 45 && !renderer.resized()) f = game.draw(canvas.width / canvas.height);
+  else { drawn = now; f = renderer.render(); }
   if (state === "play") {
     react();
     refreshBar(); refreshHeld(); refreshOrder(); refreshGauges();
