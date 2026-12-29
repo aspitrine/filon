@@ -9,6 +9,9 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 ./test.sh      # règles du jeu
 ```
 
+Pour mesurer les usines de 76 et 3 900 bâtiments dans Chrome, installez Playwright hors du dépôt avec `npm i --prefix /tmp/filon-bench playwright-core`.
+Lancez `NODE_PATH=/tmp/filon-bench/node_modules node bench/run.cjs` pour obtenir les médianes et 95es centiles en ms, les tailles en octets et les pertes d’instances (code de sortie 1 si une instance manque).
+
 | Fichier | Contenu |
 |---|---|
 | `game/data.blood` | Objets, recettes, coûts, commandes, gisements : tout l'équilibrage |
