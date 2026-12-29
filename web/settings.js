@@ -15,8 +15,8 @@ const ALIAS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight:
 /** Échap, les chiffres, les raccourcis et les touches du navigateur ne se choisissent pas. */
 const reserved = (e) => e.ctrlKey || e.metaKey || e.altKey || /^$|^(Escape|Digit|Control|Alt|Meta|OS|F\d|Unidentified)/.test(e.code);
 
-const DEFAULTS = { volume: 100, mouse: 100, fov: 69 };
-const RANGE = { volume: [0, 100], mouse: [25, 300], fov: [55, 95] };
+const DEFAULTS = { volume: 100, music: 100, ambience: 100, mouse: 100, fov: 69 };
+const RANGE = { volume: [0, 100], music: [0, 100], ambience: [0, 100], mouse: [25, 300], fov: [55, 95] };
 const prefs = { ...DEFAULTS }, binds = {}, names = {};
 function defaultKeys() { for (const [a, , code] of ACTIONS) binds[a] = code; }
 // Ce qui est abîmé ou inconnu dans le navigateur reprend sa valeur d'origine.
@@ -65,6 +65,7 @@ function showPrefs() {
 }
 function applyPrefs() {
   sound.volume(prefs.volume / 100);
+  sound.mix(prefs.music / 100, prefs.ambience / 100);
   game.fov(((prefs.fov - DEFAULTS.fov) * Math.PI) / 360);
   paused = false; // L'image figée de la pause est à refaire.
 }
@@ -111,6 +112,7 @@ function bindSettings() {
   }
   // Un aperçu du volume, y compris en pause où le son est en veille.
   $("volume").onchange = () => { sound.unlock(); sound.act(R.STARTED); sound.rest(); };
+  for (const k of ["music", "ambience"]) $(k).onchange = () => { sound.unlock(); sound.sample(k); sound.rest(); };
   $("mute").onclick = () => { sound.unlock(); sound.toggle(); sound.rest(); showPrefs(); };
   $("rate").onclick = () => { setRate(!swift); showPrefs(); };
   $("defaults").onclick = () => {
