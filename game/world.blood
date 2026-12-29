@@ -17,7 +17,7 @@ pub const MAX_PATH: u64 = 120
 pub const TREES: u64 = 5400
 /// Côté de la fenêtre où l'on cherche un détour.
 pub const WINDOW: i32 = 192
-pub const VERSION: u32 = 3
+pub const VERSION: u32 = 4
 /// Cases parcourues par seconde sur un convoyeur, à deux objets par case au plus.
 pub const BELT_SPEED: f32 = 1.5
 
@@ -29,14 +29,23 @@ pub struct Bld {
     recipe: u32,
     /// Avancement de la fabrication, de 0 (arrêt) à 1.
     t: f32,
-    /// Réserves d'entrée et de sortie.
-    a: u32, b: u32, out: u32,
+    /// Réserves d'entrée, dans l'ordre des ingrédients de la recette, et de sortie.
+    a: u32, b: u32, c: u32, d: u32, out: u32,
     /// Objets en transit : 0 est devant, 1 derrière (ou les deux axes d'un croisement).
     item0: u32, item1: u32, pos0: f32, pos1: f32, from0: u32, from1: u32,
     turn: u32,
     /// Activité lissée et rotation des pièces mobiles, pour l'affichage.
     busy: f32, spin: f32,
+    /// Réglage libre du bâtiment : filtre d'un répartiteur, contenu d'un coffre…
+    opt: u32,
 }
+
+/// Repère posé sur la carte ; `used` à 0 : emplacement libre.
+@repr(C) @derive(Copy)
+pub struct Mark { used: u32, x: f32, z: f32, color: u32 }
+pub const NO_MARK: Mark = Mark { used: 0, x: 0.0, z: 0.0, color: 0 }
+pub const MARKS: u64 = 16
+pub const BONUSES: u64 = 8
 
 @repr(C) @derive(Copy)
 pub struct Tree { x: f32, z: f32, scale: f32, yaw: f32, kind: u32 }
@@ -80,7 +89,7 @@ pub struct World {
     height: u32,
     path_n: u32, path_state: u32,
     top: u32,
-    stock: [u32; 24],
+    stock: [u32; 48],
     body: Body,
     /// Où se tient le joueur pendant que le drone vole.
     ax: f32, az: f32,
@@ -91,6 +100,17 @@ pub struct World {
     /// Véhicule conduit : son numéro plus un, ou 0.
     riding: u32,
     cars: [Car; 8],
+    /// Commandes sans fin livrées, et améliorations achetées avec.
+    cycles: u32, bonus: [u32; 8],
+    /// Énergie en batterie.
+    charge: f32,
+    /// Heure du jour, de 0 à 1 : 0 à minuit, 0,5 à midi.
+    clock: f32,
+    marks: [Mark; 16],
+    /// Lieu où se trouve le joueur (0 : l'île), grottes découvertes et cristaux pris sous terre (un bit chacun).
+    cave: u32, cave_found: u32, cave_gems: u32,
+    /// Fusées lancées.
+    launches: u32,
     seen: [u32; 4096],
     blds: [Bld; 4000],
     /// Matérialisation de chaque bâtiment, de 0 (posé à l'instant) à 1. Négatif : pas commencée.
@@ -113,8 +133,8 @@ pub fn kept() -> u32 {
 }
 
 pub const NO_BLD: Bld = Bld {
-    kind: 0, x: 0, y: 0, dir: 0, z: 0, z2: 0, recipe: 0, t: 0.0, a: 0, b: 0, out: 0, item0: 0, item1: 0,
-    pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0,
+    kind: 0, x: 0, y: 0, dir: 0, z: 0, z2: 0, recipe: 0, t: 0.0, a: 0, b: 0, c: 0, d: 0, out: 0, item0: 0, item1: 0,
+    pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0, opt: 0,
 }
 
 pub fn clampf(x: f32, lo: f32, hi: f32) -> f32 { if x < lo { lo } else if x > hi { hi } else { x } }
@@ -209,6 +229,15 @@ pub fn reset(mut w: World, seed: u32) {
     w.rescues = 0
     w.riding = 0
     for i in 0..CARS { w.cars[i] = NO_CAR }
+    w.cycles = 0
+    for i in 0..BONUSES { w.bonus[i] = 0 }
+    w.charge = 0.0
+    w.clock = 0.5
+    for i in 0..MARKS { w.marks[i] = NO_MARK }
+    w.cave = 0
+    w.cave_found = 0
+    w.cave_gems = 0
+    w.launches = 0
     for i in 0..4096u64 { w.seen[i] = 0 }
     for i in 0..ITEMS { w.stock[i] = 0 }
     for i in 0..MAX_BLDS { w.blds[i] = NO_BLD }
@@ -319,12 +348,7 @@ pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool 
             // Une machine neuve adopte la première recette compatible avec ce qui arrive.
             if b.recipe == 0 { b.recipe = guess(b.kind, w.level, item) }
             if b.recipe == 0 { return false }
-            let r = recipe(b.recipe)
-            if item == r.a.item && b.a < r.a.n * 2 + 1 {
-                b.a += 1
-            } else if item == r.b.item && b.b < r.b.n * 2 + 1 {
-                b.b += 1
-            } else {
+            if !feed(mut b, recipe(b.recipe), item) {
                 w.blds[i].recipe = b.recipe
                 return false
             }
@@ -338,7 +362,7 @@ pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool 
 fn guess(kind: u32, level: u32, item: u32) -> u32 {
     for id in 1..RECIPES + 1 {
         let r = recipe(id)
-        if r.machine == kind && r.tier <= level && (r.a.item == item || r.b.item == item) { return id }
+        if r.machine == kind && r.tier <= level && uses(r, item) { return id }
     }
     0
 }
@@ -438,10 +462,9 @@ fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
     if b.recipe == 0 { return 0.0 }
     let mine = b.kind == MINER
-    let r = if mine { Recipe { machine: MINER, tier: 0, time: (if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }), a: lot(0, 0), b: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) } } else { recipe(b.recipe) }
-    if b.t <= 0.0 && b.a >= r.a.n && b.b >= r.b.n && b.out <= r.out.n {
-        b.a -= r.a.n
-        b.b -= r.b.n
+    let r = if mine { Recipe { machine: MINER, tier: 0, time: (if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }), a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) } } else { recipe(b.recipe) }
+    if b.t <= 0.0 && supplied(b, r) && b.out <= r.out.n {
+        consume(mut b, r)
         b.t = 0.0001
     }
     let on = b.t > 0.0

@@ -47,6 +47,10 @@ pub fn g_from_v1(old: WorldV1, mut w: World) -> u32 { if from_v1(old, mut w) { 1
 pub fn g_size_v2() -> u32 { std.mem.size_of<WorldV2>().to_u32() }
 @export("g_from_v2")
 pub fn g_from_v2(old: WorldV2, mut w: World) -> u32 { if from_v2(old, mut w) { 1 } else { 0 } }
+@export("g_size_v3")
+pub fn g_size_v3() -> u32 { std.mem.size_of<WorldV3>().to_u32() }
+@export("g_from_v3")
+pub fn g_from_v3(old: WorldV3, mut w: World) -> u32 { if from_v3(old, mut w) { 1 } else { 0 } }
 /// Calcule le relief et la végétation ; à appeler après `g_reset` ou une sauvegarde rechargée.
 @export("g_shape")
 pub fn g_shape(mut w: World) { shape(mut w) }
@@ -94,56 +98,80 @@ pub fn g_model(id: u32, mut out: [f32]) -> u32 { model(id.to_u64(), mut out).to_
 @export("g_base")
 pub fn g_base(id: u32) -> u32 { base_of(id.to_u64()).to_u32() }
 
-/// Tables pour l'interface, 9 flottants par ligne : 24 objets (couleur, modèle), 16 recettes,
-/// 14 coûts (avec niveau et puissance), 6 commandes, 14 couleurs de bâtiments, 28 gisements, 8 épaves.
+/// Places des blocs de l'image (voir `layout`).
+@export("g_layout")
+pub fn g_layout(mut out: [f32]) -> u32 { layout(mut out).to_u32() }
+
+/// Largeur d'une ligne des tables, et nombre de lignes avant la première table.
+const ROW: u64 = 16
+
+/// Tables pour l'interface, `ROW` flottants par ligne. La première ligne donne `ROW`, le nombre de
+/// cristaux, puis le nombre de lignes de chaque table ; les tables suivent dans cet ordre : objets
+/// (couleur, modèle), recettes (machine, niveau, durée, produit, quantité, quatre ingrédients), coûts
+/// (niveau, puissance, puis trois lots à partir de 3), commandes (lots à partir de 3), bâtiments
+/// (couleur, nombre de modèles de l'icône, modèles), gisements, épaves.
 @export("g_tables")
 pub fn g_tables(mut out: [f32]) -> u32 {
-    let o: u64 = 0
-    for i in 0..24u32 {
+    let sizes: [u64; 7] = [ITEMS, MAX_RECIPES.to_u64(), KINDS, ORDERS.to_u64(), KINDS, NODES, WRECKS]
+    let rows: u64 = 1
+    for i in 0..7u64 { rows += sizes[i] }
+    for i in 0..rows * ROW { out[i] = 0.0 }
+    out[0] = ROW.to_f32()
+    out[1] = GEMS.to_f32()
+    for i in 0..7u64 { out[2 + i] = sizes[i].to_f32() }
+    let o = ROW
+    for i in 0..ITEMS.to_u32() {
         let c = item_color(i)
         out[o] = c.x
         out[o + 1] = c.y
         out[o + 2] = c.z
         out[o + 3] = item_model(i).to_f32()
-        o += 9
+        o += ROW
     }
-    for i in 0..16u32 {
+    for i in 0..MAX_RECIPES {
         let r = recipe(i)
         out[o] = r.machine.to_f32()
         out[o + 1] = r.tier.to_f32()
         out[o + 2] = r.time
-        lots(mut out, o + 3, Three { a: r.a, b: r.b, c: r.out })
-        o += 9
+        let l = [r.out, r.a, r.b, r.c, r.d]
+        for k in 0..5u64 {
+            out[o + 3 + 2 * k] = l[k].item.to_f32()
+            out[o + 4 + 2 * k] = l[k].n.to_f32()
+        }
+        o += ROW
     }
-    for k in 0..14u32 {
+    for k in 0..KINDS.to_u32() {
         out[o] = tier_of(k).to_f32()
         out[o + 1] = watts(k)
-        out[o + 2] = 0.0
         lots(mut out, o + 3, cost(k))
-        o += 9
+        o += ROW
     }
     for k in 0..ORDERS {
         lots(mut out, o + 3, order(k))
-        o += 9
+        o += ROW
     }
-    for k in 0..14u32 {
+    for k in 0..KINDS.to_u32() {
         let c = paint(k)
         out[o] = c.x
         out[o + 1] = c.y
         out[o + 2] = c.z
-        o += 9
+        let (m, n) = icon_of(k)
+        out[o + 3] = if m == MODELS { 0.0 } else if n == MODELS { 1.0 } else { 2.0 }
+        out[o + 4] = m.to_f32()
+        out[o + 5] = n.to_f32()
+        o += ROW
     }
     for i in 0..NODES {
         out[o] = NODE[i].x.to_f32()
         out[o + 1] = NODE[i].y.to_f32()
         out[o + 2] = NODE[i].item.to_f32()
         out[o + 3] = if i >= POOR { 1.0 } else { 0.0 }
-        o += 9
+        o += ROW
     }
     for i in 0..WRECKS {
         out[o] = WRECK[i].x
         out[o + 1] = WRECK[i].z
-        o += 9
+        o += ROW
     }
     o.to_u32()
 }
@@ -159,7 +187,7 @@ fn lots(mut out: [f32], o: u64, t: Three) {
 
 /// Racine de la compilation : garde les exports ci-dessus dans le module. Jamais appelée.
 @export("g_root")
-pub fn root(old: WorldV1, older: WorldV2, mut w: World, mut out: [f32], mut pixels: [u8]) -> u32 {
+pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: [f32], mut pixels: [u8]) -> u32 {
     g_reset(mut w, 1)
     g_walk(mut w, 0.0, 0.0, 0, 0.0)
     g_simulate(mut w, 0.0)
@@ -175,6 +203,6 @@ pub fn root(old: WorldV1, older: WorldV2, mut w: World, mut out: [f32], mut pixe
     g_warp(mut w, 0.0, 0.0)
     g_texture(0, mut pixels)
     g_seen(w, mut out)
-    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) +
+    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size_v3() + g_from_v3(last, mut w) + g_layout(mut out) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) +
         g_draw(w, 1.0, mut out) + g_terrain(w, mut out) + g_model(0, mut out) + g_base(0) + g_tables(mut out)
 }

@@ -1,7 +1,14 @@
 // Rendu WebGL 2 : ciel, terrain, instances préparées par Blood, ombres portées et halo.
-const HEADER = 240, STRIDE = 12, MODELS = 53, LAND = 321, PUFF = 27, GUN = 32, GRASS = 45, BEACON = 46, CARD = 12, FIRST_COUNT = 84, STOCK = 148, POSE = 172, PLAYER = 188, FAR_SUN = 224, WATER = -0.7;
-
-const LEAFY = [23, 33, 36, 37, 45, 47, 48, 49, 50, 51, 52];
+const LAND = 321, CARD = 12, WATER = -0.7;
+// Places dans l'image et numéros de modèles : donnés par Blood (`g_layout`) au chargement.
+let HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON;
+// Familles de modèles : feuillage, petits et grands repères de carte, véhicules.
+let LEAFY, LINES, MACHINES, VEHICLES;
+function readLayout(v) {
+  [HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON] = v;
+  const flags = Array.from(v.subarray(v.length - MODELS));
+  [LEAFY, LINES, MACHINES, VEHICLES] = [1, 2, 4, 8].map((bit) => flags.flatMap((f, id) => (f & bit ? [id] : [])));
+}
 
 const COMMON = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
@@ -760,7 +767,6 @@ function makeRenderer(canvas, game) {
       resize();
       const f = game.draw(W / H), wet = f[17] < WATER ? 1 : 0, wide = f.subarray(FAR_SUN, FAR_SUN + 16);
       sortOut(f);
-      const each = (list, from, to, parts) => { for (let id = from; id < to; id++) drawOne(list, id, parts); };
 
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -846,8 +852,7 @@ function makeRenderer(canvas, game) {
       gl.useProgram(cardP.p);
       for (let id = 0; id < MODELS; id++) if (!models[id].leafy && models[id].cards) { drawOne(near, id, CARDS); drawOne(mixed, id, CARDS); }
       gl.useProgram(objP.p);
-      each(mixed, 0, PUFF, SOLID);
-      each(mixed, PUFF + 1, BEACON, SOLID);
+      for (let id = 0; id < MODELS; id++) if (id !== PUFF && id !== BEACON) drawOne(mixed, id, SOLID);
       gl.depthMask(false);
       gl.useProgram(waterP.p);
       drawTiles(waterVao, sea, (b, o) => boxSeen(eyePlanes, b, o, false));

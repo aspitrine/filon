@@ -1,0 +1,201 @@
+/// Capacités, ingrédients, places dans l'image et conversion des anciennes parties.
+namespace filon
+
+test "les tables tiennent dans les capacités" {
+    let w = blank_world()
+    assert w.stock.len() == ITEMS && CAP.len() == MODELS && RECIPES < MAX_RECIPES && NODES == NODE.len()
+    for id in 0..MAX_RECIPES {
+        let r = recipe(id)
+        for l in [r.a, r.b, r.c, r.d, r.out] { assert l.item.to_u64() < ITEMS }
+        // Les réserves a à d se remplissent dans l'ordre : la page s'y fie.
+        assert (r.b.n == 0 || r.a.n > 0) && (r.c.n == 0 || r.b.n > 0) && (r.d.n == 0 || r.c.n > 0)
+    }
+    assert BOAT.to_u64() < KINDS && RECIPES >= 1
+}
+
+test "seuls les outils se prennent en main" {
+    let w = blank_world()
+    w.level = ORDERS
+    for kind in 0..KINDS.to_u32() {
+        take(mut w, kind)
+        assert w.tool == if is_tool(kind) { kind } else { 0 }
+    }
+    assert !is_tool(CROSS) && !is_tool(HUB) && !is_tool(LIFT) && is_tool(REMOVE) && is_tool(BOAT)
+}
+
+test "une recette à quatre ingrédients remplit quatre réserves" {
+    let w = blank_world()
+    let r = Recipe { c: lot(WIRE, 3), d: lot(CABLE, 1), ..recipe(11) }
+    assert uses(r, PLATE) && uses(r, SCREW) && uses(r, WIRE) && uses(r, CABLE) && !uses(r, IRON)
+    let m = NO_BLD
+    for l in [r.a, r.b, r.c, r.d] {
+        assert !supplied(m, r)
+        // Deux fournées d'avance, plus un.
+        for _ in 0..(l.n * 2 + 1).to_u64() { assert feed(mut m, r, l.item) }
+        assert !feed(mut m, r, l.item)
+    }
+    assert !feed(mut m, r, IRON) && supplied(m, r)
+    assert m.a == 9 && m.b == 13 && m.c == 7 && m.d == 3
+    consume(mut m, r)
+    assert m.a == 5 && m.b == 7 && m.c == 4 && m.d == 2
+    // À la main : il faut les quatre.
+    for i in 0..ITEMS { w.stock[i] = 0 }
+    for l in [r.a, r.b, r.c] { w.stock[l.item.to_u64()] = l.n }
+    assert !stocked(w, r)
+    w.stock[r.d.item.to_u64()] = r.d.n
+    assert stocked(w, r)
+    use_stock(mut w, r)
+    for i in 0..ITEMS { assert w.stock[i] == 0 }
+}
+
+test "changer de recette vide les quatre réserves" {
+    let w = blank_world()
+    w.level = ORDERS
+    let _ = put_bld(mut w, ASSEMBLER, 20, 20, 0)
+    let id = at(w, 20, 20)
+    let i = (id - 1).to_u64()
+    assert set_recipe(mut w, id, 11)
+    w.blds[i].a = 1
+    w.blds[i].b = 2
+    w.blds[i].c = 3
+    w.blds[i].d = 4
+    assert set_recipe(mut w, id, 12)
+    let b = w.blds[i]
+    assert b.a == 0 && b.b == 0 && b.c == 0 && b.d == 0
+}
+
+test "la page trouve chaque bloc de l'image à sa place" {
+    let w = blank_world()
+    let places = Vec.filled<f32>(200, 0.0)
+    let n = layout(mut places)
+    assert n == 15 + MODELS && places[0] == HEADER.to_f32() && places[2] == MODELS.to_f32()
+    assert places[15 + M_TREE] == LEAFY.to_f32() && places[15 + M_LIFT + 1] == ON_LINE.to_f32()
+    // Les blocs se suivent sans se recouvrir.
+    assert FAR_SUN >= 72 && POSE >= FAR_SUN + 16 && PLAYER >= POSE + 16 && RESERVES >= PLAYER + 32 && EXTRA >= RESERVES + 4
+    assert TALLY == EXTRA + 64 && COUNTS == TALLY + KINDS && STOCK == COUNTS + MODELS && HEADER == STOCK + ITEMS
+    let _ = put_bld(mut w, ASSEMBLER, 20, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].a = 1
+    w.blds[i].b = 2
+    w.blds[i].c = 3
+    w.blds[i].d = 4
+    w.hover = at(w, 20, 20)
+    w.stock[ITEMS - 1] = 7
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    assert draw(w, 1.6, mut out) == frame_floats()
+    for k in 0..4u64 { assert out[RESERVES + k] == (k + 1).to_f32() }
+    assert out[TALLY + ASSEMBLER.to_u64()] == 1.0 && out[TALLY + HUB.to_u64()] == 1.0 && out[STOCK + ITEMS - 1] == 7.0
+}
+
+test "les tables donnent leurs tailles" {
+    let out = Vec.filled<f32>(4096, 9.0)
+    let n = g_tables(mut out).to_u64()
+    let row = out[0].to_u64()
+    assert row == ROW && out[1] == GEMS.to_f32()
+    let rows: u64 = 1
+    for i in 0..7u64 { rows += out[2 + i].to_u64() }
+    assert n == rows * row
+    // Recette 11 : quatre plaques et six vis donnent une plaque renforcée.
+    let o = row * (1 + ITEMS + 11)
+    assert out[o] == ASSEMBLER.to_f32() && out[o + 3] == REINFORCED.to_f32() && out[o + 6] == 4.0 && out[o + 8] == 6.0 && out[o + 10] == 0.0
+    // Icône de la foreuse : deux modèles.
+    let k = row * (1 + ITEMS + MAX_RECIPES.to_u64() + KINDS + ORDERS.to_u64() + MINER.to_u64())
+    assert out[k + 3] == 2.0 && out[k + 4] == M_MINER.to_f32() && out[k + 5] == M_DRILL.to_f32()
+}
+
+test "une partie neuve part de valeurs neutres" {
+    let w = blank_world()
+    w.cycles = 3
+    w.bonus[7] = 2
+    w.charge = 5.0
+    w.marks[15] = Mark { used: 1, x: 2.0, z: 3.0, color: 4 }
+    w.cave = 1
+    w.cave_found = 1
+    w.cave_gems = 1
+    w.launches = 2
+    w.stock[ITEMS - 1] = 5
+    reset(mut w, 5)
+    assert w.cycles == 0 && w.bonus[7] == 0 && w.charge == 0.0 && w.clock == 0.5 && w.marks[15].used == 0
+    assert w.cave == 0 && w.cave_found == 0 && w.cave_gems == 0 && w.launches == 0 && w.stock[ITEMS - 1] == 0
+    assert daylight(w) == 1.0
+}
+
+test "les structures des anciennes sauvegardes ne bougent pas" {
+    assert std.mem.size_of<WorldV1>() == 237600
+    assert std.mem.size_of<WorldV2>() == 325096
+    assert std.mem.size_of<WorldV3>() == 1925880
+}
+
+const OLD_BLD: BldV3 = BldV3 {
+    kind: 0, x: 0, y: 0, dir: 0, z: 0, z2: 0, recipe: 0, t: 0.0, a: 0, b: 0, out: 0, item0: 0, item1: 0,
+    pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0,
+}
+
+test "une partie de la version 3 garde tout" {
+    let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+    let body = BodyV3 {
+        vx: 0.0, vz: 0.0, air: 0.0, fuel: 0.25, thrust: 0, slide: 0, crouch: 0, jump: 0,
+        phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+        steps: 12, lands: 3, breath: 0.5, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+    }
+    let o = WorldV3 {
+        version: 3, seed: 77, t: 900.0, level: 4, launch: 0.0, supply: 80.0, demand: 40.0, ratio: 1.0,
+        px: 100.0, pz: 80.0, py: 1.5, vy: 0.0, yaw: 1.0, pitch: 0.1, zoom: 30.0, drone: 1,
+        tool: 0, dir: 2, hover: 0, hx: 3, hy: 4, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 1, path_n: 5, path_state: 1, top: 9, stock: [0; 24], body, ax: 98.0, az: 79.0,
+        found: 5, gems: 137, places: 31, bumps: 2, rescues: 1, riding: 1, cars: [car; 8], seen: [0; 4096],
+        blds: [OLD_BLD; 4000], age: [1.0; 4000], grid: [0; 786432],
+    }
+    o.stock[23] = 42
+    o.cars[0] = CarV3 { kind: BUGGY, x: 100.0, z: 80.0, yaw: 0.5, ..car }
+    o.seen[4095] = 1
+    // Le numéro 0 est libre : la base est ailleurs dans la liste, comme après un démontage.
+    o.blds[2] = BldV3 { kind: HUB, x: 48, y: 48, ..OLD_BLD }
+    o.blds[5] = BldV3 { kind: ASSEMBLER, x: 62, y: 52, recipe: 11, t: 0.5, a: 7, b: 11, out: 1, ..OLD_BLD }
+    o.blds[7] = BldV3 { kind: BELT, x: 40, y: 40, dir: 1, z: 2, z2: 2, item0: IRON, pos0: 0.75, from0: 1, ..OLD_BLD }
+    o.age[7] = -0.1
+    let w = blank_world()
+    w.cycles = 9
+    assert from_v3(o, mut w)
+    assert w.version == VERSION && w.seed == 77 && w.t == 900.0 && w.level == 4 && w.supply == 80.0 && w.demand == 40.0
+    assert w.px == 100.0 && w.pz == 80.0 && w.py == 1.5 && w.drone == 1 && w.dir == 2 && w.height == 1 && w.path_n == 0
+    assert w.stock[23] == 42 && w.stock[24] == 0 && w.body.fuel == 0.25 && w.body.steps == 12 && w.ax == 98.0
+    assert w.found == 5 && w.gems == 137 && w.places == 31 && w.bumps == 2 && w.rescues == 1 && w.riding == 1
+    assert w.cars[0].kind == BUGGY && w.cars[0].yaw == 0.5 && w.seen[4095] == 1 && w.cycles == 0 && w.clock == 0.5
+    assert w.top == 9 && w.blds[0].kind == 0 && at(w, 48, 48) == 3 && at(w, 62, 52) == 6 && at_level(w, 40, 40, 2) == 8
+    let m = w.blds[5]
+    assert m.recipe == 11 && m.t == 0.5 && m.a == 7 && m.b == 11 && m.c == 0 && m.d == 0 && m.out == 1 && m.opt == 0
+    assert w.blds[7].item0 == IRON && w.blds[7].pos0 == 0.75 && w.age[7] == -0.1
+    o.version = 2
+    assert !from_v3(o, mut w)
+}
+
+test "les parties des versions 1 et 2 se lisent toujours" {
+    let step = StepV1 { x: 0, y: 0, dir: 0, from: 0, kind: 0 }
+    let none = BldV1 {
+        kind: 0, x: 0, y: 0, dir: 0, recipe: 0, t: 0.0, a: 0, b: 0, out: 0,
+        item0: 0, item1: 0, pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0,
+    }
+    let one = WorldV1 {
+        version: 1, seed: 3, t: 5.0, level: 2, launch: 0.0, supply: 0.0, demand: 0.0, ratio: 1.0,
+        px: 0.0, pz: 0.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 0.0, drone: 0,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0,
+        path_n: 0, path_state: 0, top: 1, stock: [0; 24], blds: [none; 1600], grid: [0; 9216],
+        trees: [0; 2300], path: [step; 120], dist: [0; 9216], queue: [0; 9216],
+    }
+    one.stock[23] = 8
+    one.blds[4] = BldV1 { kind: SMELTER, x: 20, y: 20, recipe: 1, a: 2, ..none }
+    let w = blank_world()
+    assert from_v1(one, mut w) && w.level == 2 && w.stock[23] == 8 && at(w, 20, 20) == 5 && w.blds[4].a == 2 && w.top == 5
+
+    let two = WorldV2 {
+        version: 2, seed: 3, t: 5.0, level: 3, launch: 0.0, supply: 0.0, demand: 0.0, ratio: 1.0,
+        px: 0.0, pz: 0.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 0.0, drone: 0,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 0, path_n: 0, path_state: 0, top: 1, stock: [0; 24], blds: [OLD_BLD; 1600], grid: [0; 27648],
+        trees: [0; 2300], path: [0; 840], dist: [0; 9216], queue: [0; 9216],
+    }
+    two.stock[23] = 9
+    two.blds[0] = BldV3 { kind: LIFT, x: 20, y: 20, z2: 1, item0: IRON, ..OLD_BLD }
+    assert from_v2(two, mut w) && w.level == 3 && w.stock[23] == 9 && at_level(w, 20, 20, 1) == 1 && w.blds[0].item0 == IRON
+}

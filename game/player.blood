@@ -316,8 +316,7 @@ pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
     w.body.what = if target == 0 && what != DISMANTLE { 0 } else { what }
     w.body.target = target
     if target == 0 { return NOTHING }
-    let need = Three { a: r.a, b: r.b, c: Lot { item: 0, n: 0 } }
-    if what == CRAFT && !can_pay(w, need, 1) {
+    if what == CRAFT && !stocked(w, r) {
         w.body.hold = 0.0
         return LACKING
     }
@@ -342,7 +341,7 @@ pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
     if what == DIG {
         w.stock[NODE[(target - 1).to_u64()].item.to_u64()] += 1
     } else {
-        pay(mut w, need)
+        use_stock(mut w, r)
         w.stock[r.out.item.to_u64()] += r.out.n
     }
     GAINED

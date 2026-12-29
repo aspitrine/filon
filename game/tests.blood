@@ -8,11 +8,12 @@ fn blank_world() -> World {
         version: 0, seed: 1, t: 0.0, level: 0, launch: 0.0, supply: 0.0, demand: 0.0, ratio: 0.0,
         px: 0.0, pz: 0.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 0.0, drone: 0,
         tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0, height: 0,
-        path_n: 0, path_state: 0, top: 0, stock: [0; 24], blds: [NO_BLD; 4000], grid: [0; 786432],
+        path_n: 0, path_state: 0, top: 0, stock: [0; 48], blds: [NO_BLD; 4000], grid: [0; 786432],
         trees: [Tree { x: 0.0, z: 0.0, scale: 0.0, yaw: 0.0, kind: 0 }; 5400],
         path: [Step { x: 0, y: 0, dir: 0, from: 0, kind: 0, z: 0, z2: 0 }; 120], dist: [0; 36864], queue: [0; 36864],
         body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
         cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041], wide: 0.0,
+        cycles: 0, bonus: [0; 8], charge: 0.0, clock: 0.0, marks: [NO_MARK; 16], cave: 0, cave_found: 0, cave_gems: 0, launches: 0,
     }
     reset(mut w, 5)
     w
@@ -196,8 +197,8 @@ test "chaque objet demandé peut être fabriqué au niveau où on le demande" {
             if l.n == 0 { continue }
             assert reachable(l.item, level)
         }
-        for kind in 1..GENERATOR + 1 {
-            if tier_of(kind) != level { continue }
+        for kind in 1..KINDS.to_u32() {
+            if !is_tool(kind) || tier_of(kind) != level { continue }
             let c = cost(kind)
             for l in [c.a, c.b, c.c] { assert l.n == 0 || level == 0 || reachable(l.item, level) }
         }
@@ -209,7 +210,8 @@ fn reachable(item: u32, level: u32) -> bool {
     for id in 1..RECIPES + 1 {
         let r = recipe(id)
         if r.out.item == item && r.tier <= level && tier_of(r.machine) <= level {
-            return reachable(r.a.item, level) && (r.b.n == 0 || reachable(r.b.item, level))
+            for l in [r.a, r.b, r.c, r.d] { if l.n > 0 && !reachable(l.item, level) { return false } }
+            return true
         }
     }
     false

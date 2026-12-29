@@ -13,10 +13,12 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 |---|---|
 | `game/data.blood` | Objets, recettes, coûts, commandes, gisements : tout l'équilibrage |
 | `game/world.blood` | État de la partie, convoyeurs, machines, courant |
+| `game/inputs.blood` | Ingrédients des recettes, jusqu'à quatre : réserves des machines et établi |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
+| `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
 | `game/shapes.blood` | Formes de base : pavés biseautés, tuyaux, coques, rochers, feuillage |
 | `game/models.blood`, `game/nature.blood` | Machines, objets et véhicules ; plantes et animaux |
@@ -44,5 +46,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » des réglages permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.
 
 « Exporter », sur l'écran de pause, écrit la partie dans un fichier `.filon` ; « Importer », au menu principal, la reprend, sur ce navigateur ou un autre.
+
+La page lit dans Blood la place des blocs de l'image (`g_layout`) et la taille des tables (`g_tables`). Ajouter un modèle, un objet, une recette ou un bâtiment ne demande donc pas d'y recopier de nombres ; les noms et les textes restent dans `web/ui.js`. Les capacités (48 objets, 40 bâtiments ou outils, 48 recettes) sont dans `game/data.blood`.
 
 La sauvegarde est une copie de la mémoire de la partie. Si vous changez la structure `World`, augmentez `VERSION` dans `game/world.blood` et ajoutez une conversion dans `game/migrate.blood`, sinon les parties existantes seront ignorées.

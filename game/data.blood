@@ -1,7 +1,10 @@
 /// Tables du jeu : objets, recettes, coûts, commandes et gisements. À modifier pour l'équilibrage.
 namespace filon
 
-pub const ITEMS: u64 = 24
+/// Numéros possibles d'objets, et de bâtiments ou d'outils. Blood veut les longueurs de tableaux en
+/// chiffres : `World.stock` et le décompte de `status` doivent suivre.
+pub const ITEMS: u64 = 48
+pub const KINDS: u64 = 40
 pub const IRON_ORE: u32 = 1
 pub const COPPER_ORE: u32 = 2
 pub const LIMESTONE: u32 = 3
@@ -40,17 +43,29 @@ pub const REMOVE: u32 = 10
 pub const BUGGY: u32 = 12
 pub const BOAT: u32 = 13
 
+/// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
+pub fn is_tool(kind: u32) -> bool {
+    match kind {
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT => true,
+        _ => false,
+    }
+}
+
 /// Quantité d'un objet ; `item` à 0 = rien.
 @derive(Copy)
 pub struct Lot { item: u32, n: u32 }
 const NIL: Lot = Lot { item: 0, n: 0 }
 
+/// Jusqu'à quatre ingrédients, remplis dans l'ordre a, b, c, d.
 @derive(Copy)
-pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, out: Lot }
+pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, c: Lot, d: Lot, out: Lot }
 
 pub const RECIPES: u32 = 15
+/// Numéros de recettes exposés à la page ; `RECIPES` reste en dessous.
+pub const MAX_RECIPES: u32 = 48
 
-fn r(machine: u32, tier: u32, time: f32, a: Lot, b: Lot, out: Lot) -> Recipe { Recipe { machine, tier, time, a, b, out } }
+/// Recette à un ou deux ingrédients. Au-delà : `Recipe { c: lot(…), d: lot(…), ..r(…) }`.
+fn r(machine: u32, tier: u32, time: f32, a: Lot, b: Lot, out: Lot) -> Recipe { Recipe { machine, tier, time, a, b, c: NIL, d: NIL, out } }
 
 pub fn recipe(id: u32) -> Recipe {
     match id {

@@ -20,8 +20,7 @@ function labelKeys() {
 
 const icons = { item: [], kind: [] };
 function makeIcons() {
-  const parts = { 1: [5, 6], 2: [0], 3: [7], 4: [8, 9], 5: [3], 6: [10, 11], 7: [12, 13], 9: [14, 15], 12: [41], 13: [42] };
-  for (const k in parts) icons.kind[k] = renderer.icon(parts[k], game.paint(Number(k)));
+  game.kinds.forEach((_, k) => { const parts = game.parts(k); if (parts.length) icons.kind[k] = renderer.icon(parts, game.paint(k)); });
   ITEM.forEach((_, i) => { if (i) { const { model, color } = game.itemLook(i); icons.item[i] = renderer.icon([model], color); } });
 }
 const img = (src, cls = "ic") => { const e = el("img", cls); e.src = src; e.alt = ""; e.draggable = false; return e; };
@@ -80,7 +79,7 @@ function refreshOrder() {
   const level = f[48];
   set("level", level, () => {
     const lots = game.orders[level] ?? [];
-    $("orderT").textContent = level < 6 ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
+    $("orderT").textContent = level < game.orders.length ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
     $("needs").replaceChildren(...lots.map(([item]) => el("li", "", itemIcon(item), ITEM[item], el("span"), el("i", "", el("b")))));
     forget("need");
   });
@@ -97,7 +96,7 @@ function refreshOrder() {
   set("over", demand > supply, (v) => $("power").classList.toggle("over", v));
 }
 function hint() {
-  const n = (k) => f[72 + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
+  const n = (k) => f[TALLY + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
   if (f[47] > f[46]) return level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
@@ -132,7 +131,7 @@ function describe() {
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     return drone ? `${name} · ${act} pour poser` : "";
   }
-  if (P(22) < 8) return use("maintenir pour fouiller l'épave");
+  if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
   const name = `<strong>${KIND[kind]}</strong>`;
@@ -147,9 +146,7 @@ function status() {
   if (kind === GENERATOR) return f[44] > 0.1 ? ["75 MW", true] : ["attend du charbon", false];
   if (kind === MINER) return f[43] > 1 ? ["sortie bloquée", false] : ["en marche", true];
   if (!f[39]) return ["sans recette", false];
-  const r = game.recipes[f[39]], missing = [];
-  if (f[41] < r.na) missing.push(ITEM[r.a]);
-  if (f[42] < r.nb) missing.push(ITEM[r.b]);
+  const r = game.recipes[f[39]], missing = r.in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]);
   return f[40] > 0 ? ["en marche", true] : f[43] > r.n ? ["sortie bloquée", false] : missing.length ? [`attend : ${missing.join(", ").toLowerCase()}`, false] : ["prête", true];
 }
 
@@ -167,7 +164,7 @@ function drawCompass() {
   const half = Math.min(70, Math.max(40, W / 8)), deg = 180 / Math.PI;
   // Rien n'a bougé : le dessin précédent reste valable.
   let still = `${W}|${f[60]}|${f[62]}|${f[PLAYER + 24]}|${f[PLAYER + 25]}|${f[PLAYER + 12]}`;
-  for (const m of [41, 42]) spots(m, (x, z) => { still += `|${x},${z}`; });
+  for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -197,7 +194,7 @@ function drawCompass() {
     c.fillText(`${Math.round(d)} m`, p, 84);
   };
   mark(48.5, 48.5, "#f59331", true);
-  for (const m of [41, 42]) spots(m, (x, z) => mark(x, z, "#f1efea", true));
+  for (const m of VEHICLES) spots(m, (x, z) => mark(x, z, "#f1efea", true));
   // Signal de l'épave la plus proche encore pleine.
   let best = null;
   game.wrecks.forEach((w, i) => { const d = Math.hypot(w.x - px, w.z - pz); if (!((f[PLAYER + 12] >> i) & 1) && d < 210 && (!best || d < best.d)) best = { ...w, d }; });
@@ -235,15 +232,15 @@ function refreshMap() {
   const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
   for (const n of game.nodes) if (known(n.x, n.z)) dot(n.x, n.z, n.rich ? 11 : 8, game.color(n.item), "#f1efea");
   c.fillStyle = "#f1efea";
-  for (const m of [0, 1, 2, 3, 4, 30, 31]) spots(m, (x, z) => c.fillRect(X(x) - 1.5, X(z) - 1.5, 3, 3));
+  for (const m of LINES) spots(m, (x, z) => c.fillRect(X(x) - 1.5, X(z) - 1.5, 3, 3));
   c.fillStyle = "#f59331";
-  for (const m of [5, 7, 8, 10, 12]) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
+  for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
   g.putImageData(cloud, 0, 0);
   c.drawImage(fog, 0, 0, W, W);
   game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), X(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
   c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
   c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
-  for (const m of [41, 42]) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, X(z) - 8, 16, 16); c.strokeRect(X(x) - 8, X(z) - 8, 16, 16); });
+  for (const m of VEHICLES) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, X(z) - 8, 16, 16); c.strokeRect(X(x) - 8, X(z) - 8, 16, 16); });
   c.save();
   c.translate(X(f[PLAYER + 24]), X(f[PLAYER + 25]));
   c.rotate(Math.atan2(f[62], f[60]));
@@ -255,7 +252,7 @@ const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
   const line = (color, text, n) => { const i = el("i"); i.style.background = color; return el("li", "", i, text, el("span", "", n ?? "")); };
   const places = f[PLAYER + 14];
-  $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / 8`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / 30`));
+  $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])));
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
@@ -300,13 +297,13 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
-  if (![MINER, SMELTER, 4, 6, GENERATOR].includes(kind)) return;
+  if (kind !== MINER && kind !== GENERATOR && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
   $("recipesT").hidden = !list.length;
   $("recipes").replaceChildren(...list.map((r) => {
-    const from = [[r.a, r.na], [r.b, r.nb]].filter(([, n]) => n).map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
+    const from = r.in.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
     const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time)}`));
     b.dataset.recipe = r.id;
     b.onclick = () => { game.setRecipe(machine, r.id); sound.act(R.STARTED); };
@@ -320,11 +317,11 @@ function refreshMachine() {
   if (f[55] !== machine) { $("mach").close(); return; }
   const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
   const r = game.recipes[id] ?? {}, [text, good] = status(), drill = (f[PLAYER + 12] & 1) ? 1 : 1.5;
-  set("flow", [id, f[41], f[42], f[43], text, Math.round(f[44] * 20)].join(), () => {
+  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20)].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
     if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
-    else if (kind === GENERATOR) ins = [slot(4, f[41], "12 / min")];
-    else if (id) { ins = [slot(r.a, f[41], perMinute(r.na, r.time))]; if (r.nb) ins.push(slot(r.b, f[42], perMinute(r.nb, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
+    else if (kind === GENERATOR) ins = [slot(4, f[RESERVES], "12 / min")];
+    else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
     const bar = el("i", "", el("b", "p"));
     $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, el("div", "soft", kind === GENERATOR ? "Fournit 75 MW" : `Consomme ${watts} MW`), el("div", "soft", `Activité ${Math.round(Math.min(1, f[44]) * 100)} %`)), el("div", "side", ...outs));
     $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
@@ -342,15 +339,14 @@ function refreshHub() {
   const list = game.recipes.filter((r) => r.id && r.tier <= level && r.id !== 3);
   if (!list.some((r) => r.id === bench)) bench = 1;
   set("hub", [level, f[49], bench, ...ITEM.map((_, i) => f[STOCK + i])].join(), () => {
-    $("hubO").textContent = level < 6 ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
+    $("hubO").textContent = level < game.orders.length ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
     $("hubN").replaceChildren(...costList(lots));
-    $("hubS").hidden = level >= 6;
+    $("hubS").hidden = level >= game.orders.length;
     $("hubS").disabled = f[49] !== 1;
-    $("hubP").textContent = level < 5 ? `Débloque : ${NEWS[level + 1].replace(/ débloqué.*/, "").toLowerCase()}.` : level === 5 ? "Dernier palier : la fusée décolle." : "";
+    $("hubP").textContent = level < game.orders.length - 1 ? `Débloque : ${NEWS[level + 1].replace(/ débloqué.*/, "").toLowerCase()}.` : level === game.orders.length - 1 ? "Dernier palier : la fusée décolle." : "";
     const focus = document.activeElement?.dataset?.craft;
     $("bench").replaceChildren(...list.map((r) => {
-      const from = [[r.a, r.na], [r.b, r.nb]].filter(([, n]) => n);
-      const small = el("small", from.some(([i, n]) => f[STOCK + i] < n) ? "bad" : "", from.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + "));
+      const small = el("small", r.in.some(([i, n]) => f[STOCK + i] < n) ? "bad" : "", r.in.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + "));
       const b = el("button", "", itemIcon(r.out), el("strong", "", `${ITEM[r.out]}${r.n > 1 ? ` × ${r.n}` : ""}`), small);
       b.dataset.craft = r.id;
       b.setAttribute("aria-current", String(r.id === bench));
@@ -359,7 +355,7 @@ function refreshHub() {
     }));
     if (focus) $("bench").querySelector(`[data-craft="${focus}"]`)?.focus();
     const r = game.recipes[bench];
-    $("craft").disabled = f[STOCK + r.a] < r.na || f[STOCK + r.b] < r.nb;
+    $("craft").disabled = r.in.some(([i, n]) => f[STOCK + i] < n);
     $("craftT").textContent = `Maintenir pour fabriquer : ${ITEM[r.out].toLowerCase()} (${number.format(f[STOCK + r.out])} en stock)`;
   });
   $("craft").firstElementChild.style.transform = `scaleX(${f[PLAYER + 6] === CRAFT ? f[PLAYER + 5] : 0})`;
@@ -441,7 +437,7 @@ function resumeSave() {
   begin();
   game.tool(0);
   const g = game.draw(1);
-  won = g[48] >= 6;
+  won = g[48] >= game.orders.length;
   drone = g[52] === 1;
   if (coarse && !drone && !g[PLAYER + 18]) { drone = true; game.drone(true); }
   showDrone();
@@ -457,7 +453,7 @@ function choose(tool) {
 }
 function changeHeight(by = 1) {
   if (f[36] !== BELT && f[36] !== ROUTER) { choose(BELT); return; }
-  game.height((f[71] + by + 3) % 3);
+  game.height((f[71] + by + LEVEL.length) % LEVEL.length);
   sound.act(R.STARTED);
 }
 function act() {
@@ -471,7 +467,7 @@ function act() {
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
   if (f[36]) game.tool(0);
-  if (f[PLAYER + 22] < 8) { digging = true; return; }
+  if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
 }
@@ -484,7 +480,7 @@ function ship() {
   if (!game.ship()) return;
   const level = f[48] + 1;
   sound.ship();
-  if (level === 6) {
+  if (level === game.orders.length) {
     drone = true;
     showDrone();
     if (locked()) document.exitPointerLock();
@@ -716,7 +712,7 @@ function movePlayer(elapsed) {
 /** Geste maintenu, et ce qu'il rapporte. */
 function holdGesture(elapsed) {
   const wreck = f[PLAYER + 22], item = f[45];
-  const what = crafting ? CRAFT : digging ? (wreck < 8 ? SEARCH : DIG) : mouse.down && f[36] === REMOVE && !panel() ? DISMANTLE : 0;
+  const what = crafting ? CRAFT : digging ? (wreck < game.wrecks.length ? SEARCH : DIG) : mouse.down && f[36] === REMOVE && !panel() ? DISMANTLE : 0;
   const r = game.hold(what, bench, elapsed);
   if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
   if (r === R.REMOVED) sound.act(r);
@@ -730,10 +726,10 @@ function react() {
     if (now.lands !== was.lands) sound.land();
     if (now.swim && !was.swim) sound.step(true);
     if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
-    if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / 30)`); }
+    if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
     if (now.rescues !== was.rescues) toast("À bout de souffle. La base vous a récupéré.", 4000);
     const met = now.places & ~was.places;
-    if (met) { sound.discover(); PLACE.forEach(([name], i) => { if ((met >> i) & 1) banner(`Région découverte (${ones(now.places)} / 6)`, name); }); }
+    if (met) { sound.discover(); PLACE.forEach(([name], i) => { if ((met >> i) & 1) banner(`Région découverte (${ones(now.places)} / ${PLACE.length})`, name); }); }
   }
   was = now;
   const under = f[17] < WATER, speed = P(18) ? Math.abs(P(21)) : P(0);
@@ -782,7 +778,7 @@ function frame(now) {
     if (f[51] > 11 && !won) {
       won = true;
       const t = Math.max(1, Math.round(f[19] / 60));
-      $("winP").textContent = `Votre usine l'a construite en ${t} minute${t > 1 ? "s" : ""}. L'île reste à explorer : ${ones(f[PLAYER + 12])} épaves fouillées sur 8, ${f[PLAYER + 13]} cristaux sur 30.`;
+      $("winP").textContent = `Votre usine l'a construite en ${t} minute${t > 1 ? "s" : ""}. L'île reste à explorer : ${ones(f[PLAYER + 12])} épaves fouillées sur ${game.wrecks.length}, ${f[PLAYER + 13]} cristaux sur ${game.gems}.`;
       panel()?.close();
       show("win");
     }
