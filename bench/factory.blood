@@ -1,0 +1,103 @@
+/// Partie de mesure uniquement, compilée dans un dossier temporaire.
+namespace filon
+
+@export("g_factory")
+pub fn g_factory(mut w: World, big: u32) -> u32 {
+    w.level = 10
+    if big != 0 { pave(mut w, slab_piece(0, 0, 96, 96)) } else { pave(mut w, slab_piece(34, 20, 32, 16)) }
+    let rows = if big != 0 { 26i32 } else { 2i32 }
+    let left = if big != 0 { 3i32 } else { 34i32 }
+    for y in 27 - rows..27i32 {
+        let item = if big == 2 { IRON_ORE } else { 1 + y.to_u32() % 13 }
+        let fast = y % 2 == 0
+        for x in left..96 - left {
+            let z: u32 = if x > 39 && x <= 57 { 1 } else { 0 }
+            let z2: u32 = if x >= 39 && x < 57 { 1 } else { 0 }
+            let kind = if x == left || x == 95 - left { CHEST } else if z != z2 { LIFT } else if x == 43 { CROSS } else if x == 48 { ROUTER } else if x == 54 { SORTER } else if fast { FAST_BELT } else { BELT }
+            if !put_at(mut w, kind, x, y, 0, z, z2) { return 0 }
+            let i = (w.top - 1).to_u64()
+            let b = w.blds[i]
+            if kind == CHEST {
+                if x == left {
+                    b.opt = item
+                    b.a = 180
+                }
+            } else {
+                if fast && (kind == LIFT || kind == CROSS) { b.opt = 1 }
+                b.item0 = item
+                b.pos0 = 0.75
+                if is_belt(kind) || kind == LIFT {
+                    b.item1 = item
+                    b.pos1 = 0.25
+                }
+                if kind == CROSS {
+                    b.item1 = IRON
+                    b.from1 = 1
+                }
+            }
+            w.blds[i] = b
+        }
+    }
+    for j in 0..NODES {
+        let n = NODE[j]
+        let k = if j % 2 == 0 { MINER } else { MINER2 }
+        if fits(w, k, n.x, n.y, 0) { put_bld(mut w, k, n.x, n.y, 0) }
+        if big == 0 { break }
+    }
+    let count: u32 = 0
+    let ports: [u32; 64] = [0; 64]
+    let kinds = [SMELTER, MAKER, ASSEMBLER, MIXER, GENERATOR, FUEL_GEN, SOLAR, SOLAR, WIND, BATTERY, SMELTER, MAKER]
+    for j in 0..22i32 {
+        for h in 0..32i32 {
+            let x = 1 + ((h + 12) % 32) * 3
+            let y = 31 + j * 3
+            let k = if big != 0 && count % 9 == 0 && count < 576 { DRONE_PORT } else if count % 71 == 1 { TELEPORTER } else { kinds[((count % 9 + count / 9) % 12).to_u64()] }
+            if !fits(w, k, x, y, 0) || !put_bld(mut w, k, x, y, 0) { continue }
+            let i = (w.top - 1).to_u64()
+            if k == DRONE_PORT { ports[(count / 9).to_u64()] = w.top }
+            if k == GENERATOR || k == FUEL_GEN { w.blds[i].a = 10 }
+            for r in 1..RECIPES + 1 {
+                if set_recipe(mut w, w.top, r) {
+                    if count % 5 == 0 {
+                        w.blds[i].a = 20
+                        w.blds[i].b = 20
+                        w.blds[i].c = 20
+                        w.blds[i].d = 20
+                    }
+                    break
+                }
+            }
+            count += 1
+            if big == 0 && count == 14 {
+                for x in [39i32, 45i32, 51i32, 57i32] { put_bld(mut w, LAMPPOST, x, 29, 0) }
+                return w.top
+            }
+        }
+    }
+    for j in 0..32u64 {
+        let from = ports[j]
+        if link_ports(mut w, from, ports[j + 32]) != LINK_DONE { return 0 }
+        for t in 0..90u32 { feed_port(mut w, w.blds[(from - 1).to_u64()], IRON) }
+    }
+    for y in 0..30i32 {
+        for x in [0i32, 1i32, 94i32, 95i32] {
+            let k = if x == 0 || x == 95 { WALL } else { SIGN }
+            if fits(w, k, x, y, 0) && put_bld(mut w, k, x, y, 0) && k == SIGN { set_sign(mut w, w.top, 1 + y.to_u32() % 13) }
+        }
+    }
+    for y in [0i32, 27i32, 29i32] {
+        for x in 3..93i32 {
+            if x % 2 == 0 || !fits(w, LAMPPOST, x, y, 0) { continue }
+            put_bld(mut w, LAMPPOST, x, y, 0)
+        }
+    }
+    for y in 1..27i32 {
+        for x in 3..93i32 {
+            if w.top == 3900 { return w.top }
+            let k = if x < 6 { STAIRS } else { WALKWAY }
+            let z: u32 = if k == STAIRS { 1 } else { 2 }
+            if raised_fits(w, k, x, y, 0, z, 2) { put_at(mut w, k, x, y, 0, z, 2) }
+        }
+    }
+    w.top
+}

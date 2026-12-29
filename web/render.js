@@ -626,6 +626,9 @@ function makeRenderer(canvas, game) {
     planes(f.subarray(0, 16), eyePlanes);
     planes(f.subarray(20, 36), sunPlanes[0]);
     planes(f.subarray(FAR_SUN, FAR_SUN + 16), sunPlanes[1]);
+    // Dans le carré central de lit() (0,42 de chaque côté), seule l’ombre proche est lue.
+    // Les deux vues ont les mêmes axes. Garder une marge pour le décalage et les neuf lectures de tap.
+    const shadowScale = Math.hypot(f[20], f[24], f[28]);
     pack = 0;
     const ex = f[16], ey = f[17], ez = f[18];
     for (let id = 0; id < MODELS; id++) {
@@ -647,6 +650,9 @@ function makeRenderer(canvas, game) {
         } else if (!shady || ghost || !casts(x, y, z, r + 0.6)) continue;
         if (!shady || ghost) continue;
         if (seen(sunPlanes[0], x, y, z, r)) cast[0][n0++] = i;
+        const limit = 0.84 - (r + 0.7) * shadowScale;
+        if (Math.abs(f[20] * x + f[24] * y + f[28] * z + f[32]) < limit &&
+            Math.abs(f[21] * x + f[25] * y + f[29] * z + f[33]) < limit) continue;
         if (seen(sunPlanes[1], x, y, z, r)) cast[1][n1++] = i;
       }
       keep(near, id, inView, n, f, from, sorted);
