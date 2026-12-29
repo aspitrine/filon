@@ -245,3 +245,57 @@ test "la pipette, les zones et les plans gardent l'étage des passerelles et des
     assert out[COUNTS + M_DECK] == 14.0 && out[COUNTS + M_STAIR + 1] == 4.0
     assert undo(mut w) == REMOVED && count(w, STAIRS) == 2
 }
+
+// ── Murs ────────────────────────────────────────────────────────────────────
+
+fn wall_at(mut w: World, x: i32, y: i32) -> Bld {
+    assert lay_at(mut w, WALL, x, y, 0) == PLACED
+    w.blds[(at(w, x, y) - 1).to_u64()]
+}
+
+test "les murs se raccordent en ligne, en angle, en T et en croix, et ne sont pleins que là" {
+    let w = yard()
+    // Seul, il s'étend en travers de son orientation.
+    let lone = wall_at(mut w, 20, 20)
+    assert walled(w, lone, 20.5, 20.1) && walled(w, lone, 20.5, 20.9) && !walled(w, lone, 20.1, 20.5)
+    let east = wall_at(mut w, 21, 20)
+    // Face à un voisin, il file tout droit.
+    assert walled(w, lone, 20.1, 20.5) && walled(w, lone, 20.9, 20.5) && !walled(w, lone, 20.5, 20.1)
+    let _ = wall_at(mut w, 20, 21)
+    assert walled(w, lone, 20.9, 20.5) && walled(w, lone, 20.5, 20.9) && !walled(w, lone, 20.1, 20.5) && !walled(w, lone, 20.5, 20.1)
+    let _ = wall_at(mut w, 19, 20)
+    let _ = wall_at(mut w, 20, 19)
+    assert walled(w, lone, 20.1, 20.5) && walled(w, lone, 20.9, 20.5)
+    assert walled(w, lone, 20.5, 20.1) && walled(w, lone, 20.5, 20.9)
+    assert !walled(w, lone, 20.2, 20.2) && walled(w, east, 21.9, 20.5)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    take(mut w, 0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[COUNTS + M_WALL] == 5.0 && out[COUNTS + M_PANEL] == 12.0
+}
+
+test "un mur arrête le marcheur et le véhicule, et les plans gardent ses raccords" {
+    let w = yard()
+    for y in 18..23i32 { let _ = wall_at(mut w, 20, y) }
+    for x in 21..23i32 { let _ = wall_at(mut w, x, 22) }
+    stand(mut w, 17.0, 20.5)
+    go(mut w, 1.0, RUN, 90)
+    assert w.px < 20.36 && w.px > 19.8 && w.py == 0.0
+    // Au-delà de la matière, la case du mur reste ouverte.
+    assert blocked(w, 20.05, 20.5, 0.0) == 0 && blocked(w, 20.5, 20.5, 0.0) == WALL
+    // Lancé à fond, le buggy ne le traverse pas.
+    assert add_car(mut w, BUGGY, 0.5, 20.5)
+    w.cars[0].yaw = 0.0
+    w.riding = 1
+    for _ in 0..600u64 { walk(mut w, 1.0, 0.0, 0, DT) }
+    assert w.px < 19.0 && w.px > 16.0
+    w.riding = 0
+    for k in 0..12u32 { assert bars_car(w, 20.21 + 0.05 * k.to_f32(), 20.5, 1.0, 0.0) == (k >= 3) }
+    select(mut w, 19, 17, 23, 23)
+    assert zone_copy(mut w) == STARTED && w.memo.zone.n == 7
+    rotate(mut w, 1)
+    face(mut w, 60, 40)
+    assert click(mut w) == PLACED && count(w, WALL) == 14
+    let bad: [u32; 6] = [WALL, 128, 128, 20, 0, 0]
+    assert !plan_valid(bad)
+}

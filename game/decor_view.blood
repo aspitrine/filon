@@ -11,6 +11,9 @@ const M_RAIL: u64 = 65
 const M_PILLAR: u64 = 66
 /// Escalier d'une volée d'une case ; les deux suivants, de volées de deux et trois cases.
 const M_STAIR: u64 = 68
+/// Pilastre d'un mur, et le pan qui va de son centre au bord +x.
+const M_WALL: u64 = 71
+const M_PANEL: u64 = 72
 /// Au-delà, en mètres, les dalles se confondent avec la brume.
 const FLOOR_SIGHT: f32 = 270.0
 
@@ -31,6 +34,8 @@ pub fn decor_model(id: u64, mut out: [f32]) -> u64 {
         M_STAIR => stair_model(mut out, 1),
         69 => stair_model(mut out, 2),
         70 => stair_model(mut out, 3),
+        M_WALL => post_model(mut out),
+        M_PANEL => panel_model(mut out),
         _ => 0,
     }
 }
@@ -92,6 +97,29 @@ fn stair_model(mut out: [f32], cells: u64) -> u64 {
     n
 }
 
+fn post_model(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 1.02, 0.0, 0.15, 1.02, 0.15, 0.025, PAINT)
+    n = block(mut out, n, 0.0, 0.11, 0.0, 0.17, 0.11, 0.17, 0.015, DARK)
+    block(mut out, n, 0.0, WALL_HIGH - 0.05, 0.0, 0.175, 0.05, 0.175, 0.015, METAL)
+}
+
+/// Pan de béton banché : soubassement, joint de coulage et chaperon.
+fn panel_model(mut out: [f32]) -> u64 {
+    let n = rail(mut out, 0, 0.0, 0.5, 1.02, 0.0, 1.0, 0.11, 0.004, PAINT)
+    n = rail(mut out, n, 0.0, 0.5, 0.11, 0.0, 0.11, 0.13, 0.01, DARK)
+    n = rail(mut out, n, 0.0, 0.5, 1.12, 0.0, 0.012, 0.115, 0.002, DARK)
+    rail(mut out, n, 0.0, 0.5, WALL_HIGH - 0.06, 0.0, 0.045, 0.145, 0.012, METAL)
+}
+
+fn draw_wall(b: Bld, links: u32, mut out: [f32], base: Base, like: Inst) {
+    let p = center(b.x, b.y)
+    emit(mut out, base, M_WALL, Inst { p, c: 1.0, s: 0.0, ..like })
+    let arms = wall_arms(links, b.dir)
+    for d in 0..4u32 {
+        if (arms >> d) & 1 == 1 { emit(mut out, base, M_PANEL, Inst { p, c: dx(d).to_f32(), s: dy(d).to_f32(), ..like }) }
+    }
+}
+
 /// Une passerelle, ses garde-corps (`rails` : un bit par côté) et ses appuis.
 fn draw_walkway(w: World, b: Bld, rails: u32, mut out: [f32], base: Base, like: Inst) {
     let y = b.z.to_f32() * STOREY
@@ -125,6 +153,8 @@ fn draw_decor(w: World, b: Bld, mut out: [f32], base: Base, like: Inst) {
     } else if b.kind == STAIRS {
         let (k, n) = flight(w, b)
         draw_stair(b, k, n, mut out, base, like)
+    } else if b.kind == WALL {
+        draw_wall(b, wall_links(w, b), mut out, base, like)
     }
 }
 
@@ -140,6 +170,8 @@ fn ghost_decor(w: World, b: Bld, planned: bool, shape: u32, rot: u32, color: mat
         draw_walkway(w, b, ((shape << rot) | (shape >> (4 - rot))) & 15, mut out, base, like)
     } else if b.kind == STAIRS {
         draw_stair(b, shape & 15, shape >> 4, mut out, base, like)
+    } else if b.kind == WALL {
+        draw_wall(b, ((shape << rot) | (shape >> (4 - rot))) & 15, mut out, base, like)
     }
 }
 

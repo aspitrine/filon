@@ -15,12 +15,13 @@ Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centr
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
   21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve." });
 // Décoration et circulation ; `SLABS` est la place, dans l'image, des dalles du rectangle visé.
-const FLOOR = 24, WALKWAY = 25, STAIRS = 26, SLABS = 56, RAISED = [WALKWAY, STAIRS];
-Object.assign(KIND, { 24: "Fondation", 25: "Passerelle", 26: "Escalier" });
+const FLOOR = 24, WALKWAY = 25, STAIRS = 26, WALL = 27, SLABS = 56, RAISED = [WALKWAY, STAIRS];
+Object.assign(KIND, { 24: "Fondation", 25: "Passerelle", 26: "Escalier", 27: "Mur" });
 Object.assign(ABOUT, { 24: "Dalle de béton au sol : les bâtiments se posent dessus. Choisissez deux coins, ou glissez : tout le rectangle est dallé, jusqu'à 32 cases de côté.",
   25: "Plancher à un ou deux étages, par-dessus convoyeurs et machines. Les garde-corps se posent seuls sur les bords libres.",
-  26: "Monte d'un étage. Posez-en une à trois à la file, dans le même sens : plus la volée est longue, plus elle est douce." });
-GROUPS.push(["Décoration", [FLOOR, WALKWAY, STAIRS]]);
+  26: "Monte d'un étage. Posez-en une à trois à la file, dans le même sens : plus la volée est longue, plus elle est douce.",
+  27: "Un pan de béton qui se raccorde à ses voisins : droit, en angle, en T ou en croix. Il arrête les piétons et les véhicules." });
+GROUPS.push(["Décoration", [FLOOR, WALKWAY, STAIRS, WALL]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];

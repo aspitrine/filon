@@ -10,6 +10,9 @@ pub const FLOOR_SIDE: i32 = 32
 pub const STOREY: f32 = 2.25
 /// Une volée monte un étage sur une à trois cases.
 pub const MAX_FLIGHT: u32 = 3
+/// Hauteur d'un mur, sous le plancher d'une passerelle, et sa demi-épaisseur.
+pub const WALL_HIGH: f32 = 2.1
+const WALL_HALF: f32 = 0.15
 /// Écart au centre de la case au-delà duquel un garde-corps arrête.
 const RAILED: f32 = 0.3
 /// Places dans `out[EXTRA + k]` : dalles que poserait le rectangle visé.
@@ -219,7 +222,7 @@ pub fn decor_status(w: World, mut out: [f32]) {
 
 /// Ce qui se pose en hauteur, à l'étage choisi.
 pub fn raised(kind: u32) -> bool { kind == WALKWAY || kind == STAIRS }
-pub fn decor(kind: u32) -> bool { raised(kind) }
+pub fn decor(kind: u32) -> bool { raised(kind) || kind == WALL }
 /// Hauteur d'un étage pour ce bâtiment.
 pub fn storey(kind: u32) -> f32 { if decor(kind) { STOREY } else { RISE } }
 
@@ -320,12 +323,54 @@ pub fn fence(w: World, x: f32, z: f32, to: f32, h: f32, axis: u32) -> f32 {
     to
 }
 
-/// Un véhicule de cap (c, s) bute-t-il par l'avant sur un escalier ?
+/// Un véhicule de cap (c, s), dont l'avant est en (x, z), bute-t-il sur un escalier ou un mur ?
 pub fn bars_car(w: World, x: f32, z: f32, c: f32, s: f32) -> bool {
-    for k in 0..3u32 {
-        let side = 0.7 * (k.to_i32() - 1).to_f32()
-        let id = at(w, (x - s * side).floor().to_i32(), (z + c * side).floor().to_i32())
-        if id != 0 && w.blds[(id - 1).to_u64()].kind == STAIRS { return true }
+    for k in 0..5u32 {
+        let side = 0.4 * (k.to_i32() - 2).to_f32()
+        // Deux sondes en long : un mur est plus mince que le chemin d'une image à pleine vitesse.
+        for q in 0..2u32 {
+            let back_off = 0.3 * q.to_f32()
+            let px = x - s * side - c * back_off
+            let pz = z + c * side - s * back_off
+            let id = at(w, px.floor().to_i32(), pz.floor().to_i32())
+            if id == 0 { continue }
+            let b = w.blds[(id - 1).to_u64()]
+            if b.kind == STAIRS || b.kind == WALL && walled(w, b, px, pz) { return true }
+        }
+    }
+    false
+}
+
+// ── Murs ────────────────────────────────────────────────────────────────────
+
+/// Les côtés qui touchent un autre mur, un bit par direction.
+fn wall_links(w: World, b: Bld) -> u32 {
+    let mask: u32 = 0
+    for d in 0..4u32 {
+        let id = at(w, b.x + dx(d), b.y + dy(d))
+        if id != 0 && w.blds[(id - 1).to_u64()].kind == WALL { mask = mask | (1 << d) }
+    }
+    mask
+}
+
+/// Vers où un mur s'étend : ses voisins ; face à un seul, aussi à l'opposé ; seul, en travers de
+/// son orientation.
+pub fn wall_arms(links: u32, dir: u32) -> u32 {
+    if links == 0 { return (1 << (dir + 1) % 4) | (1 << (dir + 3) % 4) }
+    for d in 0..4u32 { if links == 1 << d { return links | (1 << back(d)) } }
+    links
+}
+
+/// Le point (x, z) est-il dans la matière du mur ?
+pub fn walled(w: World, b: Bld, x: f32, z: f32) -> bool {
+    let px = x - b.x.to_f32() - 0.5
+    let pz = z - b.y.to_f32() - 0.5
+    if px.abs() < WALL_HALF && pz.abs() < WALL_HALF { return true }
+    let arms = wall_arms(wall_links(w, b), b.dir)
+    for d in 0..4u32 {
+        let along = px * dx(d).to_f32() + pz * dy(d).to_f32()
+        let across = px * dy(d).to_f32() - pz * dx(d).to_f32()
+        if (arms >> d) & 1 == 1 && along >= 0.0 && along <= 0.5 && across.abs() < WALL_HALF { return true }
     }
     false
 }
@@ -357,7 +402,8 @@ fn beside(w: World, p: Bld, d: u32, z: u32) -> Bld {
 }
 
 /// Ce que l'aperçu d'un plan doit savoir de la forme d'une pièce, faute de la trouver dans la grille :
-/// le rang et la longueur de la volée d'un escalier, les côtés à garde-corps d'une passerelle.
+/// le rang et la longueur de la volée d'un escalier, les côtés à garde-corps d'une passerelle, les
+/// voisins d'un mur.
 pub fn plan_shape(w: World, p: Bld) -> u32 {
     if p.kind == STAIRS {
         let k: u32 = 0
@@ -372,6 +418,11 @@ pub fn plan_shape(w: World, p: Bld) -> u32 {
             }
         }
         return k | (n << 4)
+    }
+    if p.kind == WALL {
+        let links: u32 = 0
+        for d in 0..4u32 { if beside(w, p, d, 0).kind == WALL { links = links | (1 << d) } }
+        return links
     }
     if p.kind != WALKWAY { return 0 }
     let mask: u32 = 0
@@ -393,6 +444,8 @@ pub fn strikes(w: World, b: Bld, p: math.Vec3) -> bool {
         let h = tread(w, b, p.x, p.z)
         return p.y > h - 0.5 && p.y < h + 0.25
     }
+    // Un mur se désigne aussi par le sol de sa case.
+    if b.kind == WALL { return p.y < 0.15 || p.y <= WALL_HIGH && walled(w, b, p.x, p.z) }
     let top = b.z.to_f32() * STOREY
     p.y > top - 0.3 && p.y < top + 0.15
 }

@@ -45,6 +45,7 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
             let top = tread(w, b, x, z)
             (top - 0.35, top)
         }
+        WALL => (0.0, if walled(w, b, x, z) { WALL_HIGH } else { 0.0 }),
         LIFT => (under, hi.to_f32() * RISE + 1.2),
         MINER => (0.0, if px.abs() < 0.75 && pz.abs() < 0.65 { 3.27 } else { 2.65 }),
         SMELTER => (0.0, 1.89),

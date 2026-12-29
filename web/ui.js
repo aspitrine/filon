@@ -351,7 +351,7 @@ function describe() {
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
   const name = `<strong>${KIND[kind]}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
-  if (RAISED.includes(kind)) return name;
+  if (RAISED.includes(kind) || kind === WALL) return name;
   if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
