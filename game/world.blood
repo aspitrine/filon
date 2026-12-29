@@ -371,9 +371,10 @@ fn guess(kind: u32, level: u32, item: u32) -> u32 {
 pub fn simulate(mut w: World, dt: f32) {
     w.t += dt
     if w.launch > 0.0 { w.launch += dt }
-    w.ratio = if w.demand > w.supply { w.supply / w.demand } else { 1.0 }
+    w.ratio = balance(mut w, dt)
     let demand: f32 = 0.0
     let supply: f32 = hub_power(w)
+    let banks: u32 = 0
     for i in 0..w.top.to_u64() {
         if w.age[i] < 1.0 { w.age[i] = std.f32.min(w.age[i] + dt / 0.7, 1.0) }
         match w.blds[i].kind {
@@ -383,11 +384,13 @@ pub fn simulate(mut w: World, dt: f32) {
             CROSS => run_cross(mut w, i, dt)
             GENERATOR => supply += run_generator(mut w, i, dt)
             SOLAR | WIND => supply += run_source(mut w, i, dt)
+            BATTERY => banks += 1
             _ => demand += run_machine(mut w, i, dt)
         }
     }
     w.demand = demand
     w.supply = supply
+    trim(mut w, banks)
 }
 
 fn run_belt(mut w: World, i: u64, dt: f32) {

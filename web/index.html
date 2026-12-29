@@ -37,8 +37,10 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 #ship { width: 100%; margin-top: 10px; min-height: 40px; border: 0; border-radius: 3px; background: var(--gold); color: var(--dark); font-weight: 700; text-shadow: none; }
 #ship:disabled { display: none; }
 #hint { margin-top: 9px; color: #d6d5d0; font-size: .93rem; text-wrap: pretty; }
-#power { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; color: var(--soft); font-size: .93rem; }
+#power { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--soft); font-size: .93rem; }
+#power p { display: flex; justify-content: space-between; }
 #power.over { color: var(--bad); font-weight: 650; }
+#bank { margin-top: 5px; color: var(--soft); }
 
 #cross { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; }
 #cross circle { fill: none; } #cross .dot { fill: #fff; stroke: #0008; stroke-width: 1; }
@@ -157,7 +159,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <ul id="needs"></ul>
     <button id="ship">Expédier <kbd data-act="ship"></kbd></button>
     <p id="hint"></p>
-    <div id="power"><span>Courant</span><span id="mw"></span></div>
+    <div id="power"><p><span>Production</span><span id="mwOut"></span></p><p><span>Demande</span><span id="mwUse"></span></p></div>
+    <div class="meter" id="bank" hidden><span id="bankT"></span><i><b></b></i></div>
   </section>
   <div id="banner" role="status"><span id="bannerS"></span><strong id="bannerT"></strong></div>
   <div id="toast" role="status"></div>

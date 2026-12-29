@@ -20,15 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 56
+pub const MODELS: u64 = 57
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 56] = [
+pub const CAP: [u32; 57] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
-    500, 500, 500,
+    500, 500, 500, 500,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -86,6 +86,7 @@ const M_KELP: u64 = 52
 const M_SOLAR: u64 = 53
 const M_TURBINE: u64 = 54
 const M_BLADES: u64 = 55
+const M_BATTERY: u64 = 56
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -99,7 +100,7 @@ fn family(m: u64) -> u32 {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
         M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 => ON_LINE,
-        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR | M_TURBINE => ON_MACHINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR | M_TURBINE | M_BATTERY => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
     }
@@ -118,6 +119,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         HUB => (M_HUB, M_ROCKET),
         SOLAR => (M_SOLAR, MODELS),
         WIND => (M_TURBINE, M_BLADES),
+        BATTERY => (M_BATTERY, MODELS),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         _ => (MODELS, MODELS),
@@ -184,6 +186,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         BOAT => math.Vec3.new(0.80, 0.80, 0.76),
         SOLAR => math.Vec3.new(0.12, 0.24, 0.62),
         WIND => math.Vec3.new(0.90, 0.42, 0.06),
+        BATTERY => math.Vec3.new(0.08, 0.60, 0.45),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -198,6 +201,7 @@ fn tall(kind: u32) -> f32 {
         SMELTER => 2.4,
         SOLAR => 1.6,
         WIND => 6.0,
+        BATTERY => 2.0,
         _ => 2.3,
     }
 }
@@ -353,7 +357,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 56] }
+struct Base { at: [u64; 57] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -411,7 +415,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 56] }
+    let base = Base { at: [0; 57] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -491,9 +495,9 @@ fn status(w: World, mut out: [f32]) {
     out[RESERVES + 1] = b.b.to_f32()
     out[RESERVES + 2] = b.c.to_f32()
     out[RESERVES + 3] = b.d.to_f32()
-    power_status(w, b, mut out)
     let tally: [u32; 40] = [0; 40]
     for i in 0..w.top.to_u64() { tally[w.blds[i].kind.to_u64()] += 1 }
+    power_status(w, b, tally[BATTERY.to_u64()], mut out)
     for k in 0..KINDS { out[TALLY + k] = tally[k].to_f32() }
     for k in 0..ITEMS { out[STOCK + k] = w.stock[k].to_f32() }
     let h = w.body
@@ -651,6 +655,11 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             // chantier et au démontage, il reste immobile avec le mât.
             let blades = if body.extra == 0.0 { Inst { glow: b.spin, alpha: AXLE, extra: 6.0, ..body } } else { body }
             emit(mut out, base, M_BLADES, blades)
+        }
+        BATTERY => {
+            // Les voyants s'allument avec la charge de la réserve commune.
+            let full = w.charge / std.f32.max(out[EXTRA + X_CAPACITY], 1.0)
+            emit(mut out, base, M_BATTERY, Inst { glow: full, ..body })
         }
         HUB => {
             emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
@@ -892,6 +901,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             GENERATOR => M_GENERATOR,
             SOLAR => M_SOLAR,
             WIND => M_TURBINE,
+            BATTERY => M_BATTERY,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT },

@@ -18,7 +18,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
-| `game/power.blood` | Panneaux solaires et éoliennes : rendement du lieu, pose en altitude, courant produit |
+| `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
 | `game/shapes.blood` | Formes de base : pavés biseautés, tuyaux, coques, rochers, feuillage |

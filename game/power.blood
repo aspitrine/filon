@@ -5,6 +5,10 @@ namespace filon
 pub const X_OUTPUT: u64 = 8
 pub const X_YIELD: u64 = 9
 pub const X_EXPECTED: u64 = 10
+// Réseau : énergie en réserve et capacité (MJ), puis part de la demande servie.
+pub const X_CHARGE: u64 = 11
+pub const X_CAPACITY: u64 = 12
+pub const X_RATIO: u64 = 13
 
 pub fn is_source(kind: u32) -> bool { kind == SOLAR || kind == WIND }
 
@@ -92,7 +96,26 @@ pub fn run_source(mut w: World, i: u64, dt: f32) -> f32 {
     output(w, b)
 }
 
-pub fn power_status(w: World, b: Bld, mut out: [f32]) {
+/// Range le surplus dans les batteries ou comble le manque avec elles. Renvoie la part de la demande
+/// servie, d'après la production et la demande du pas précédent. La capacité se vérifie après
+/// (`trim`), une fois les batteries comptées.
+pub fn balance(mut w: World, dt: f32) -> f32 {
+    let spare = (w.supply - w.demand) * dt
+    if w.charge + spare >= 0.0 {
+        w.charge += spare
+        return 1.0
+    }
+    let ratio = (w.supply + w.charge / dt) / w.demand
+    w.charge = 0.0
+    ratio
+}
+/// Une batterie démontée emporte ce qui ne tient plus dans les autres.
+pub fn trim(mut w: World, banks: u32) { w.charge = std.f32.min(w.charge, banks.to_f32() * BATTERY_STORE) }
+
+pub fn power_status(w: World, b: Bld, banks: u32, mut out: [f32]) {
+    out[EXTRA + X_CHARGE] = w.charge
+    out[EXTRA + X_CAPACITY] = banks.to_f32() * BATTERY_STORE
+    out[EXTRA + X_RATIO] = w.ratio
     out[EXTRA + X_OUTPUT] = if is_source(b.kind) { output(w, b) } else { 0.0 }
     out[EXTRA + X_YIELD] = if is_source(b.kind) { yield_of(b) } else { 0.0 }
     let aimed = is_source(w.tool) && w.path_n > 0

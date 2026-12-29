@@ -46,11 +46,12 @@ pub const BOAT: u32 = 13
 /// Énergie (les règles sont dans `power.blood`).
 pub const SOLAR: u32 = 19
 pub const WIND: u32 = 20
+pub const BATTERY: u32 = 21
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY => true,
         _ => false,
     }
 }
@@ -114,6 +115,7 @@ pub fn cost(kind: u32) -> Three {
         LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL },
         SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4) },
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
+        BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -124,6 +126,7 @@ pub fn tier_of(kind: u32) -> u32 {
         MAKER | ROUTER | BOAT => 1,
         GENERATOR | BUGGY => 2,
         ASSEMBLER | SOLAR | WIND => 3,
+        BATTERY => 4,
         _ => 0,
     }
 }
@@ -143,6 +146,10 @@ pub const COAL_POWER: f32 = 75.0
 pub const SOLAR_POWER: f32 = 18.0
 /// En plaine et par vent moyen ; jusqu'à deux fois et demie plus sur un sommet.
 pub const WIND_POWER: f32 = 12.0
+
+/// Énergie que garde une batterie, en MJ (1 MW pendant 1 s).
+pub const BATTERY_STORE: f32 = 1800.0
+pub fn store(kind: u32) -> f32 { if kind == BATTERY { BATTERY_STORE } else { 0.0 } }
 
 /// Puissance nominale d'un bâtiment qui produit, en MW.
 pub fn rating(kind: u32) -> f32 {

@@ -1039,3 +1039,23 @@ fn blades(mut out: [f32]) -> u64 {
     }
     n
 }
+
+/// Deux armoires d'accumulateurs, leurs bornes et la barre qui les relie.
+fn battery(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    for k in 0..2u64 {
+        let z = sign(k) * 0.56
+        n = block(mut out, n, 0.0, 0.98, z, 0.98, 0.64, 0.42, 0.09, PAINT)
+        n = block(mut out, n, 0.0, 1.66, z, 0.86, 0.05, 0.34, 0.03, DARK)
+        for i in 0..4u64 {
+            let x = -0.60 + 0.40 * i.to_f32()
+            // Voyants sur le flanc extérieur, ailettes dessus.
+            n = slab(mut out, n, x, 1.05, sign(k) * 0.985, 0.11, 0.40, 0.014, DARK)
+            n = slab(mut out, n, x, 1.05, sign(k) * 1.0, 0.065, 0.34, 0.01, GLOW)
+            n = slab(mut out, n, x, 1.74, z, 0.04, 0.05, 0.30, METAL)
+        }
+        n = cone(mut out, n, 1, v(1.02, 1.20, z), 0.08, 0.06, 0.20, 12, METAL)
+        n = slab(mut out, n, 0.99, 0.95, z, 0.02, 0.30, 0.20, HAZARD)
+    }
+    bar(mut out, n, v(1.02, 1.42, -0.56), v(1.02, 1.42, 0.56), 0.05, METAL)
+}

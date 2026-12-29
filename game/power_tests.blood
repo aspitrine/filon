@@ -99,3 +99,63 @@ test "en altitude, la visée, les collisions et le démontage suivent le socle" 
     assert click(mut w) == REMOVED && have(w, CABLE) == 6 && have(w, PLATE) == plates
     for z in 0..LEVELS { assert at_level(w, 20, 20, z) == 0 }
 }
+
+test "les batteries gardent le surplus et comblent le manque sans à-coups" {
+    let w = blank_world()
+    let _ = put_bld(mut w, BATTERY, 20, 20, 0)
+    run(mut w, 10)
+    // La base seule : 50 MW de surplus.
+    assert (w.charge - 500.0).abs() < 1.0 && w.ratio == 1.0
+    run(mut w, 60)
+    assert w.charge == BATTERY_STORE
+    // 80 MW demandés pour 50 produits : la réserve tient 60 s, puis le ratio tombe et ne remonte pas.
+    w.demand = 80.0
+    let last: f32 = 1.0
+    for n in 0..2400u64 {
+        w.ratio = balance(mut w, DT)
+        assert w.ratio <= last + 0.0001 && (n > 1700 || w.ratio == 1.0)
+        last = w.ratio
+    }
+    assert w.charge == 0.0 && (w.ratio - 0.625).abs() < 0.0001
+}
+
+test "les machines tournent à plein sur batterie" {
+    let w = blank_world()
+    w.level = ORDERS
+    for k in 0..8i32 { let _ = put_bld(mut w, ASSEMBLER, 10 + 4 * k, 20, 0) }
+    for k in 0..8i32 {
+        let i = (at(w, 10 + 4 * k, 20) - 1).to_u64()
+        let _ = set_recipe(mut w, i.to_u32() + 1, 11)
+        w.blds[i].a = 40
+        w.blds[i].b = 60
+    }
+    let _ = put_bld(mut w, BATTERY, 20, 30, 0)
+    w.charge = BATTERY_STORE
+    run(mut w, 1)
+    assert w.demand == 96.0 && w.supply == 50.0 && w.ratio == 1.0 && w.charge < BATTERY_STORE - 40.0
+    w.charge = 0.0
+    run(mut w, 1)
+    assert (w.ratio - 50.0 / 96.0).abs() < 0.0001 && w.charge == 0.0
+}
+
+test "démonter une batterie réduit la charge à la capacité restante" {
+    let w = blank_world()
+    w.level = 4
+    w.stock[CABLE.to_u64()] = 20
+    w.stock[STEEL.to_u64()] = 12
+    take(mut w, BATTERY)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 24, 20) == PLACED && have(w, STEEL) == 0
+    w.charge = 3000.0
+    simulate(mut w, DT)
+    assert w.charge > 3000.0
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[EXTRA + X_CAPACITY] == 2.0 * BATTERY_STORE && out[EXTRA + X_CHARGE] == w.charge
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED && have(w, STEEL) == 6
+    simulate(mut w, DT)
+    assert w.charge == BATTERY_STORE
+    assert click_at(mut w, 24, 20) == REMOVED
+    simulate(mut w, DT)
+    assert w.charge == 0.0
+}
