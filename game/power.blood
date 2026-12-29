@@ -1,0 +1,43 @@
+/// Énergie renouvelable : panneaux solaires, éoliennes et batteries. Le courant reste global.
+namespace filon
+
+// Places dans `out[EXTRA + k]` : source visée (MW et rendement du site), puis MW attendus sous l'outil.
+pub const X_OUTPUT: u64 = 8
+pub const X_YIELD: u64 = 9
+pub const X_EXPECTED: u64 = 10
+
+pub fn is_source(kind: u32) -> bool { kind == SOLAR }
+
+/// Rendement d'un emplacement ; 1 = la plaine.
+pub fn site(w: World, kind: u32, x: i32, y: i32) -> f32 {
+    match biome(w, x.to_f32() + 0.5, y.to_f32() + 0.5) {
+        DESERT => 1.5,
+        FOREST => 0.6,
+        SWAMP => 0.7,
+        _ => 1.0,
+    }
+}
+
+/// Ce que `opt` garde d'une source : son rendement en millièmes. Le lieu ne change pas, inutile de le
+/// recalculer à chaque pas.
+pub fn survey(w: World, kind: u32, x: i32, y: i32) -> u32 { if is_source(kind) { (site(w, kind, x, y) * 1000.0 + 0.5).to_u32() } else { 0 } }
+pub fn yield_of(b: Bld) -> f32 { b.opt.to_f32() / 1000.0 }
+
+/// Part du soleil disponible en ce moment.
+fn sky_share(w: World, kind: u32) -> f32 { daylight(w) }
+pub fn output(w: World, b: Bld) -> f32 { rating(b.kind) * yield_of(b) * sky_share(w, b.kind) }
+
+/// Renvoie la puissance fournie ; `t` montre l'ensoleillement dans la fiche.
+pub fn run_source(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    b.t = clampf(sky_share(w, b.kind), 0.0, 1.0)
+    w.blds[i] = b
+    output(w, b)
+}
+
+pub fn power_status(w: World, b: Bld, mut out: [f32]) {
+    out[EXTRA + X_OUTPUT] = if is_source(b.kind) { output(w, b) } else { 0.0 }
+    out[EXTRA + X_YIELD] = if is_source(b.kind) { yield_of(b) } else { 0.0 }
+    let aimed = is_source(w.tool) && w.path_n > 0
+    out[EXTRA + X_EXPECTED] = if aimed { rating(w.tool) * site(w, w.tool, w.path[0].x, w.path[0].y) } else { 0.0 }
+}

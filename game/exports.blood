@@ -108,7 +108,7 @@ const ROW: u64 = 16
 /// Tables pour l'interface, `ROW` flottants par ligne. La première ligne donne `ROW`, le nombre de
 /// cristaux, puis le nombre de lignes de chaque table ; les tables suivent dans cet ordre : objets
 /// (couleur, modèle), recettes (machine, niveau, durée, produit, quantité, quatre ingrédients), coûts
-/// (niveau, puissance, puis trois lots à partir de 3), commandes (lots à partir de 3), bâtiments
+/// (niveau, puissance consommée et fournie, puis trois lots à partir de 3), commandes (lots à partir de 3), bâtiments
 /// (couleur, nombre de modèles de l'icône, modèles), gisements, épaves.
 @export("g_tables")
 pub fn g_tables(mut out: [f32]) -> u32 {
@@ -143,6 +143,7 @@ pub fn g_tables(mut out: [f32]) -> u32 {
     for k in 0..KINDS.to_u32() {
         out[o] = tier_of(k).to_f32()
         out[o + 1] = watts(k)
+        out[o + 2] = rating(k)
         lots(mut out, o + 3, cost(k))
         o += ROW
     }

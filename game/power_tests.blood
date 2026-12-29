@@ -1,0 +1,35 @@
+/// Sources d'énergie et batteries.
+namespace filon
+
+test "un panneau solaire rend selon le biome, sans combustible" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SOLAR, 20, 20, 0)
+    let _ = put_bld(mut w, SOLAR, 188, 48, 0)
+    let _ = put_bld(mut w, SOLAR, -90, 48, 0)
+    let _ = put_bld(mut w, SOLAR, 48, 190, 0)
+    let meadow = w.blds[(at(w, 20, 20) - 1).to_u64()]
+    let dunes = w.blds[(at(w, 188, 48) - 1).to_u64()]
+    let woods = w.blds[(at(w, -90, 48) - 1).to_u64()]
+    let marsh = w.blds[(at(w, 48, 190) - 1).to_u64()]
+    assert meadow.opt == 1000 && dunes.opt == 1500 && woods.opt == 600 && marsh.opt == 700
+    run(mut w, 1)
+    assert (w.supply - HUB_POWER - SOLAR_POWER * 3.8).abs() < 0.01 && w.demand == 0.0
+    assert output(w, dunes) > output(w, meadow) && SOLAR_POWER * 1.5 < COAL_POWER
+}
+
+test "un panneau solaire se pose au palier 3, sur sol plat" {
+    let w = blank_world()
+    take(mut w, SOLAR)
+    assert w.tool == 0
+    w.level = 3
+    w.stock[WIRE.to_u64()] = 20
+    w.stock[CONCRETE.to_u64()] = 10
+    take(mut w, SOLAR)
+    w.hx = 20
+    w.hy = 20
+    aim(mut w)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[EXTRA + X_EXPECTED] == SOLAR_POWER
+    assert click(mut w) == PLACED && count(w, SOLAR) == 1 && have(w, WIRE) == 8
+}

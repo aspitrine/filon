@@ -20,14 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 53
+pub const MODELS: u64 = 54
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 53] = [
+pub const CAP: [u32; 54] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
+    500,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -82,6 +83,7 @@ const M_GIANT_FAR: u64 = 49
 const M_PINE_FAR: u64 = 50
 const M_FERN: u64 = 51
 const M_KELP: u64 = 52
+const M_SOLAR: u64 = 53
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -95,7 +97,7 @@ fn family(m: u64) -> u32 {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
         M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 => ON_LINE,
-        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR => ON_MACHINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
     }
@@ -112,6 +114,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         ASSEMBLER => (M_ASSEMBLER, M_ARM),
         GENERATOR => (M_GENERATOR, M_FAN),
         HUB => (M_HUB, M_ROCKET),
+        SOLAR => (M_SOLAR, MODELS),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         _ => (MODELS, MODELS),
@@ -176,6 +179,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         ASSEMBLER => math.Vec3.new(0.16, 0.42, 0.26),
         GENERATOR => math.Vec3.new(0.80, 0.52, 0.06),
         BOAT => math.Vec3.new(0.80, 0.80, 0.76),
+        SOLAR => math.Vec3.new(0.12, 0.24, 0.62),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -188,6 +192,7 @@ fn tall(kind: u32) -> f32 {
         ROUTER => 0.9,
         MINER => 3.4,
         SMELTER => 2.4,
+        SOLAR => 1.6,
         _ => 2.3,
     }
 }
@@ -343,7 +348,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 53] }
+struct Base { at: [u64; 54] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -401,7 +406,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 53] }
+    let base = Base { at: [0; 54] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -481,6 +486,7 @@ fn status(w: World, mut out: [f32]) {
     out[RESERVES + 1] = b.b.to_f32()
     out[RESERVES + 2] = b.c.to_f32()
     out[RESERVES + 3] = b.d.to_f32()
+    power_status(w, b, mut out)
     let tally: [u32; 40] = [0; 40]
     for i in 0..w.top.to_u64() { tally[w.blds[i].kind.to_u64()] += 1 }
     for k in 0..KINDS { out[TALLY + k] = tally[k].to_f32() }
@@ -633,6 +639,7 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             smoke(w, i, mut out, base, local(p, c, s, -0.8, 3.7, 0.65), b.busy, 0.8)
             smoke(w, i + 7, mut out, base, local(p, c, s, -0.8, 3.7, -0.65), b.busy, 0.8)
         }
+        SOLAR => emit(mut out, base, M_SOLAR, body)
         HUB => {
             emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
             let up = 0.45 * w.launch * w.launch
@@ -871,6 +878,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             ROUTER => M_ROUTER,
             ASSEMBLER => M_ASSEMBLER,
             GENERATOR => M_GENERATOR,
+            SOLAR => M_SOLAR,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT },
