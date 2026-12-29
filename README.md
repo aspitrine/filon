@@ -40,4 +40,6 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » de l'écran de pause permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.
 
+« Exporter », sur l'écran de pause, écrit la partie dans un fichier `.filon` ; « Importer », au menu principal, la reprend, sur ce navigateur ou un autre.
+
 La sauvegarde est une copie de la mémoire de la partie. Si vous changez la structure `World`, augmentez `VERSION` dans `game/world.blood` et ajoutez une conversion dans `game/migrate.blood`, sinon les parties existantes seront ignorées.

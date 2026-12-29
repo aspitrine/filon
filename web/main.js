@@ -36,6 +36,8 @@ async function loadGame() {
   const lots = (r) => [[r[3], r[4]], [r[5], r[6]], [r[7], r[8]]].filter(([, k]) => k > 0);
   return {
     frameFloats, size,
+    /** Taille de la plus grande sauvegarde connue, toutes versions confondues. */
+    limit: Math.max(kept, w.g_size_v1(), w.g_size_v2()),
     color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = row(i); return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
     recipes: Array.from({ length: 16 }, (_, id) => { const r = row(24 + id); return { id, machine: r[0], tier: r[1], time: r[2], a: r[3], na: r[4], b: r[5], nb: r[6], out: r[7], n: r[8] }; }),
     kinds: Array.from({ length: 14 }, (_, k) => { const r = row(40 + k); return { tier: r[0], watts: r[1], cost: lots(r) }; }),
@@ -91,9 +93,9 @@ async function loadGame() {
 
 // ── Sauvegarde : la mémoire de la partie, compressée ────────────────────────
 async function squeeze(bytes, Stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Stream("gzip"))).arrayBuffer()); }
-async function save() {
+async function save(bytes = game.bytes().slice()) {
   try {
-    const z = await squeeze(game.bytes().slice(), CompressionStream);
+    const z = await squeeze(bytes, CompressionStream);
     let s = "";
     for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode(...z.subarray(i, i + 8192));
     localStorage.setItem(SAVE, btoa(s));
@@ -105,6 +107,33 @@ async function readSave() {
     const s = localStorage.getItem(SAVE);
     if (!s) return null;
     const b = await squeeze(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), DecompressionStream);
+    return game.readable(b) ? b : null;
+  } catch { return null; }
+}
+
+// ── Fichiers de partie : la même chose, sans le codage du navigateur ────────
+async function exportGame() {
+  const z = await squeeze(game.bytes().slice(), CompressionStream), a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([z], { type: "application/gzip" }));
+  a.download = `filon-${new Date().toLocaleDateString("sv")}.filon`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+/** Les octets d'une partie, ou null. La décompression s'arrête dès qu'elle dépasse la plus grande sauvegarde. */
+async function readFile(file) {
+  if (file.size > game.limit + 65536) return null;
+  try {
+    // Par petits morceaux : d'un seul coup, un fichier piégé se déploierait en mémoire avant qu'on le compte.
+    let at = 0, length = 0;
+    const drip = new ReadableStream({ async pull(c) { if (at >= file.size) c.close(); else c.enqueue(new Uint8Array(await file.slice(at, (at += 4096)).arrayBuffer())); } });
+    const reader = drip.pipeThrough(new DecompressionStream("gzip")).getReader(), parts = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if ((length += value.length) > game.limit) { reader.cancel().catch(() => {}); return null; }
+      parts.push(value);
+    }
+    const b = new Uint8Array(await new Blob(parts).arrayBuffer());
     return game.readable(b) ? b : null;
   } catch { return null; }
 }

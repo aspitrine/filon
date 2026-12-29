@@ -174,13 +174,15 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <h1>Filon</h1>
   <p>Votre capsule s'est posée au milieu d'une île inconnue. Bâtissez une usine, fouillez les épaves cachées dans le désert, la forêt, les montagnes et sous la mer, puis faites décoller la fusée.</p>
   <dl id="keys"></dl>
-  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button></div>
+  <p id="note" role="alert" hidden></p>
+  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button><button class="go alt" id="import">Importer</button></div>
+  <input type="file" id="file" accept=".filon" hidden>
 </main>
 <section class="screen" id="pause" hidden aria-labelledby="pauseT">
   <h2 id="pauseT">En pause</h2>
   <p>L'usine est à l'arrêt et la partie est sauvegardée dans ce navigateur.</p>
   <dl id="keys2"></dl>
-  <div class="row"><button class="go" id="resume">Reprendre</button><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button><button class="go alt" id="quit">Menu principal</button></div>
+  <div class="row"><button class="go" id="resume">Reprendre</button><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button><button class="go alt" id="export">Exporter</button><button class="go alt" id="quit">Menu principal</button></div>
 </section>
 <section class="screen" id="win" hidden aria-labelledby="winT">
   <h2 id="winT">La fusée est partie</h2>
@@ -200,8 +202,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 <dialog id="hubD" aria-labelledby="hubT"><header><h2 id="hubT">Terminal de la base</h2><button class="x">Fermer <kbd data-key="KeyE"></kbd></button></header>
   <div class="in"><section><h3 id="hubO"></h3><ul class="costs" id="hubN"></ul><button class="go" id="hubS" style="width:100%;margin-top:14px">Expédier</button><p class="soft" id="hubP" style="margin-top:12px"></p></section>
   <section><h3>Établi</h3><div id="bench"></div><button class="go" id="craft"><i></i><span id="craftT">Maintenir pour fabriquer</span></button></section></div></dialog>
-<dialog id="sure" aria-labelledby="sureT"><header><h2 id="sureT">Effacer la partie en cours ?</h2></header><div class="in"><p>Une nouvelle partie remplace votre sauvegarde.</p>
-  <div class="row"><button class="go" id="yes">Tout recommencer</button><button class="go alt" id="no">Garder ma partie</button></div></div></dialog>
+<dialog id="sure" aria-labelledby="sureT"><header><h2 id="sureT">Effacer la partie en cours ?</h2></header><div class="in"><p id="sureP"></p>
+  <div class="row"><button class="go" id="yes"></button><button class="go alt" id="no">Garder ma partie</button></div></div></dialog>
 <script>/*WASM*/</script>
 <script type="module">/*MAIN*/</script>
 </body>

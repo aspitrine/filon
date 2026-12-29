@@ -404,6 +404,7 @@ function show(next) {
   for (const id of ["menu", "pause", "win"]) $(id).hidden = next !== id;
   $("hud").hidden = next !== "play";
   keys.clear();
+  note("");
   mouse.down = mouse.turning = digging = false;
   if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); if (next === "pause") sound.rest(); if (locked()) document.exitPointerLock(); }
   const b = { menu: $("cont").hidden ? "fresh" : "cont", pause: "resume", win: "onward" }[next];
@@ -626,9 +627,46 @@ function bindTouch() {
   holdButton("tJump", () => { pad.jump = true; }, () => { pad.jump = false; });
   holdButton("tDive", () => { pad.dive = true; }, () => { pad.dive = false; });
 }
+/** Message du menu principal : les fiches de l'écran de jeu n'y sont pas visibles. */
+function note(text) { $("note").textContent = text; $("note").hidden = !text; }
+/** Demande avant de remplacer la partie enregistrée. */
+function ask(title, text, yes, go) {
+  $("sureT").textContent = title;
+  $("sureP").textContent = text;
+  $("yes").textContent = yes;
+  $("yes").onclick = () => { $("sure").close(); go(); };
+  $("sure").showModal();
+}
+async function importGame(file) {
+  note("");
+  const b = await readFile(file);
+  if (!b) note("Ce fichier n'est pas une partie de Filon lisible. Rien n'a changé.");
+  else if (saved) ask("Remplacer la partie en cours ?", "La partie importée remplace votre sauvegarde.", "Importer", () => adopt(b));
+  else adopt(b);
+}
+async function adopt(b) {
+  let bytes = null, kept = false;
+  try {
+    if (game.restore(b)) {
+      // Un tour d'essai : un fichier trafiqué peut avoir la bonne taille et des valeurs impossibles.
+      game.draw(1);
+      game.simulate(TICK);
+      game.restore(b);
+      bytes = game.bytes().slice();
+      kept = await save(bytes);
+    }
+  } catch (e) { console.warn("Import impossible", e); }
+  if (kept) saved = bytes; else if (saved) game.restore(saved); else game.reset(77);
+  begin();
+  $("cont").hidden = !saved;
+  note(kept ? "Partie importée et enregistrée." : bytes ? "Ce navigateur refuse d'enregistrer la partie. Rien n'a changé." : "Cette partie est abîmée. Rien n'a changé.");
+  if (kept) $("cont").focus();
+}
 function bindButtons() {
-  $("fresh").onclick = () => (saved ? $("sure").showModal() : fresh());
-  $("yes").onclick = () => { $("sure").close(); fresh(); };
+  $("fresh").onclick = () => (saved ? ask("Effacer la partie en cours ?", "Une nouvelle partie remplace votre sauvegarde.", "Tout recommencer", fresh) : fresh());
+  $("import").onclick = () => $("file").click();
+  $("file").onchange = () => { const [file] = $("file").files; $("file").value = ""; if (file) importGame(file); };
+  $("export").onclick = () => exportGame().catch((e) => console.warn("Export impossible", e));
   $("no").onclick = () => $("sure").close();
   $("cont").onclick = resumeSave;
   $("resume").onclick = play;
