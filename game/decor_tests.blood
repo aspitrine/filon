@@ -1,0 +1,129 @@
+/// Essais de la décoration et de la circulation.
+namespace filon
+
+fn yard() -> World {
+    let w = blank_world()
+    w.level = ORDERS
+    for i in 0..ITEMS { w.stock[i] = 5000 }
+    w
+}
+
+/// Deux clics : un coin, puis l'autre.
+fn floor_to(mut w: World, x1: i32, y1: i32, x2: i32, y2: i32) -> u32 {
+    take(mut w, FLOOR)
+    face(mut w, x1, y1)
+    assert click(mut w) == STARTED
+    face(mut w, x2, y2)
+    click(mut w)
+}
+
+fn slabs(w: World) -> u32 {
+    let n: u32 = 0
+    for i in 0..FLOOR_WORDS {
+        let v = w.floor[i]
+        for k in 0..32u32 { n += (v >> k) & 1 }
+    }
+    n
+}
+
+test "un rectangle de fondations coûte une dalle par case, sans bâtiment, et se pose sous les machines" {
+    let w = yard()
+    let start = w.stock
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    let top = w.top
+    assert floor_to(mut w, 24, 22, 18, 18) == PLACED
+    assert slabs(w) == 35 && w.stock[CONCRETE.to_u64()] == 4965 && w.top == top && at(w, 18, 18) == 0
+    assert floored(w, 20, 20) && floored(w, 24, 22) && !floored(w, 25, 22) && w.laying == 0
+    // Seules les cases nouvelles se paient, et on construit par-dessus.
+    assert floor_to(mut w, 24, 22, 26, 22) == PLACED && slabs(w) == 37 && w.stock[CONCRETE.to_u64()] == 4963
+    take(mut w, SMELTER)
+    assert click_at(mut w, 22, 19) == BLOCKED
+    assert click_at(mut w, 25, 19) == PLACED
+    assert undo(mut w) == REMOVED && undo(mut w) == REMOVED
+    assert slabs(w) == 35 && w.stock[CONCRETE.to_u64()] == 4965
+    assert undo(mut w) == REMOVED && slabs(w) == 0 && same_stock(start, w)
+}
+
+test "les fondations évitent l'eau et les gisements, abattent les arbres et respectent le stock" {
+    let w = yard()
+    w.trees[0] = Tree { x: 30.5, z: 46.5, scale: 1.0, yaw: 0.0, kind: TREE }
+    // Le gisement de fer couvre 32 à 34 en x, 45 à 47 en y : le rectangle le contourne.
+    assert floor_to(mut w, 30, 45, 34, 47) == PLACED
+    assert slabs(w) == 6 && !floored(w, 33, 46) && floored(w, 30, 46) && w.trees[0].scale == 0.0
+    w.stock[CONCRETE.to_u64()] = 3
+    assert floor_to(mut w, 10, 10, 12, 11) == LACKING && slabs(w) == 6
+    take(mut w, FLOOR)
+    face(mut w, 33, 46)
+    assert click(mut w) == STARTED && click(mut w) == BLOCKED
+    // Le côté d'un rectangle est borné.
+    w.stock[CONCRETE.to_u64()] = 5000
+    assert floor_to(mut w, 100, 100, 200, 100) == PLACED && slabs(w) == 38
+}
+
+test "le démontage maintenu enlève les dalles en chaîne, et une annulation les repose" {
+    let w = yard()
+    assert floor_to(mut w, 20, 20, 23, 20) == PLACED
+    let stock = w.stock
+    take(mut w, REMOVE)
+    for x in 20..24i32 {
+        face(mut w, x, 20)
+        for _ in 0..40 { let _ = hold(mut w, DISMANTLE, 0, 0.02) }
+    }
+    assert slabs(w) == 0 && w.stock[CONCRETE.to_u64()] == stock[CONCRETE.to_u64()] + 4
+    assert undo(mut w) == PLACED && slabs(w) == 4 && same_stock(stock, w)
+    // La pipette reprend la fondation sur une dalle nue.
+    take(mut w, 0)
+    face(mut w, 21, 20)
+    assert sample(mut w) && w.tool == FLOOR
+}
+
+test "zones et plans emportent les fondations, tournées avec le reste" {
+    let w = yard()
+    assert floor_to(mut w, 20, 20, 23, 21) == PLACED
+    put_bld(mut w, SMELTER, 21, 24, 0)
+    select(mut w, 19, 19, 24, 26)
+    assert w.memo.zone.count == 1 && w.memo.zone.slabs == 8
+    assert zone_copy(mut w) == STARTED && w.memo.zone.n == 2
+    let words = Vec.filled<u32>(2400, 0)
+    let n = plan_write(w, mut words).to_u64()
+    assert n == 12
+    let plan: [u32; 12] = [0; 12]
+    for i in 0..n { plan[i] = words[i] }
+    rotate(mut w, 1)
+    face(mut w, 60, 20)
+    let stock = w.stock
+    assert stamp_state(w) == STAMP_OK && click(mut w) == PLACED
+    // Quatre sur deux devient deux sur quatre.
+    assert slabs(w) == 16 && w.stock[CONCRETE.to_u64()] == stock[CONCRETE.to_u64()] - 8
+    assert undo(mut w) == REMOVED && slabs(w) == 8 && same_stock(stock, w)
+    assert plan_read(mut w, plan) && w.memo.zone.tier == 2
+    select(mut w, 19, 19, 24, 26)
+    let before = w.stock
+    assert zone_remove(mut w) == REMOVED && slabs(w) == 0 && count(w, SMELTER) == 0
+    assert w.stock[CONCRETE.to_u64()] == before[CONCRETE.to_u64()] + 8
+    assert undo(mut w) == PLACED && slabs(w) == 8 && same_stock(before, w)
+}
+
+test "un plan de dalles abîmé est refusé" {
+    let plan: [u32; 6] = [FLOOR, 128, 128, 0, 0, 1]
+    assert !plan_valid(plan)
+    plan[4] = 200
+    assert !plan_valid(plan)
+    plan[4] = 3
+    assert plan_valid(plan)
+    let two: [u32; 12] = [FLOOR, 128, 128, 0, 3, 3, FLOOR, 130, 130, 0, 3, 3]
+    assert !plan_valid(two)
+}
+
+test "les fondations sont sauvegardées et s'affichent par blocs" {
+    let w = yard()
+    assert floor_to(mut w, -16, 0, -9, 3) == PLACED
+    assert floor_to(mut w, -16, 4, -16, 4) == PLACED
+    take(mut w, 0)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[COUNTS + M_SLAB4] == 2.0 && out[COUNTS + M_SLAB] == 1.0
+    assert kept().to_u64() > std.mem.size_of<Bld>() * MAX_BLDS + FLOOR_WORDS * 4
+    reset(mut w, 3)
+    assert slabs(w) == 0
+}

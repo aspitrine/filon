@@ -14,6 +14,11 @@ Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie" });
 Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale. Meilleur au désert, moins bon en forêt et dans les marais.",
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
   21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve." });
+// Décoration et circulation ; `SLABS` est la place, dans l'image, des dalles du rectangle visé.
+const FLOOR = 24, SLABS = 56;
+Object.assign(KIND, { 24: "Fondation" });
+Object.assign(ABOUT, { 24: "Dalle de béton au sol : les bâtiments se posent dessus. Choisissez deux coins, ou glissez : tout le rectangle est dallé, jusqu'à 32 cases de côté." });
+GROUPS.push(["Décoration", [FLOOR]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
@@ -91,8 +96,8 @@ async function loadGame() {
     planRead: (d) => d.length <= PLAN_WORDS && w.g_plan_read(world, words(d), d.length) === 1,
     zoneInfo() {
       w.g_zone_info(world, scratch, scratchFloats);
-      const v = view(scratch, 7 + sizes[0]);
-      return { mode: v[0], count: v[1], skipped: v[2], blocked: v[3], unset: v[4], n: v[5], tier: v[6], cost: Array.from(v.subarray(7), (n, item) => [item, n]).filter(([, n]) => n > 0) };
+      const v = view(scratch, 8 + sizes[0]);
+      return { mode: v[0], count: v[1], skipped: v[2], blocked: v[3], unset: v[4], n: v[5], tier: v[6], slabs: v[7 + sizes[0]], cost: Array.from(v.subarray(7, 7 + sizes[0]), (n, item) => [item, n]).filter(([, n]) => n > 0) };
     },
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,

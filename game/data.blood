@@ -48,10 +48,13 @@ pub const SOLAR: u32 = 19
 pub const WIND: u32 = 20
 pub const BATTERY: u32 = 21
 
+/// Décoration et circulation (règles dans `decor.blood`).
+pub const FLOOR: u32 = 24
+
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | FLOOR => true,
         _ => false,
     }
 }
@@ -116,6 +119,7 @@ pub fn cost(kind: u32) -> Three {
         SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4) },
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
         BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
+        FLOOR => Three { a: lot(CONCRETE, 1), b: NIL, c: NIL },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -124,7 +128,7 @@ pub fn cost(kind: u32) -> Three {
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
         MAKER | ROUTER | BOAT => 1,
-        GENERATOR | BUGGY => 2,
+        GENERATOR | BUGGY | FLOOR => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,
         _ => 0,

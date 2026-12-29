@@ -20,10 +20,10 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 62
+pub const MODELS: u64 = 64
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 62] = [
+pub const CAP: [u32; 64] = [
     4000, 1300, 1300, 900, 900, 440, 40, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -31,6 +31,8 @@ pub const CAP: [u32; 62] = [
     900, 1800, 900, 900, 700, 700,
     600, 600, 600, 600, 600,
     900, 900, 900, 900,
+    // Décoration.
+    4000, 1600,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -126,6 +128,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         BATTERY => (M_BATTERY, MODELS),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
+        FLOOR => (M_SLAB4, MODELS),
         _ => (MODELS, MODELS),
     }
 }
@@ -191,6 +194,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         SOLAR => math.Vec3.new(0.12, 0.24, 0.62),
         WIND => math.Vec3.new(0.90, 0.42, 0.06),
         BATTERY => math.Vec3.new(0.08, 0.60, 0.45),
+        FLOOR => math.Vec3.new(0.36, 0.35, 0.32),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -361,7 +365,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 62] }
+struct Base { at: [u64; 64] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -419,7 +423,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 62] }
+    let base = Base { at: [0; 64] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -436,12 +440,14 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     put4(mut out, 68, c.u.scale(c.tan).extend(0.0))
     status(w, mut out)
     zone_status(w, mut out)
+    decor_status(w, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
         emit(mut out, base, M_PATCH, Inst { p: center(n.x, n.y), color: item_color(n.item) })
     }
     draw_nature(w, c, mut out, base)
+    draw_floor(w, c, mut out, base)
     for i in 0..w.top.to_u64() {
         // Les bâtiments très lointains ne se verraient pas.
         if w.blds[i].kind != 0 && far_from(w.blds[i].x.to_f32(), w.blds[i].y.to_f32(), c.eye.x, c.eye.z) < 260.0 { draw_bld(w, i, mut out, base) }
@@ -869,7 +875,7 @@ fn draw_grass(w: World, c: Cam, mut out: [f32], base: Base) {
             let (a, b) = climate(x, z)
             let rich = 0.80 - 0.86 * std.f32.max(a, 0.0) - 0.70 * std.f32.max(b, 0.0) + 0.15 * std.f32.max(-a, 0.0)
             let h = ground(w, x, z)
-            if k > rich || h < WATER + 0.45 || b > 0.30 || at(w, x.floor().to_i32(), z.floor().to_i32()) != 0 { continue }
+            if k > rich || h < WATER + 0.45 || b > 0.30 || at(w, x.floor().to_i32(), z.floor().to_i32()) != 0 || floored(w, x.floor().to_i32(), z.floor().to_i32()) { continue }
             if (ground(w, x + 0.7, z) - h).abs() + (ground(w, x, z + 0.7) - h).abs() > 0.75 { continue }
             let (s, co) = (k * 50.0).sin_cos()
             let fade = clampf((40.0 - ((i * i + j * j).to_f32()).sqrt()) / 13.0, 0.0, 1.0)
@@ -919,6 +925,10 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
     for i in 0..n {
         let st = if stamping { ghost_step(w, i) } else { w.path[i] }
         let color = if stamping { ghost_color(w, i, verdict) } else { color }
+        if st.kind == FLOOR {
+            ghost_floor(w, if stamping { placed(w, i) } else { floor_rect(w) }, color, mut out, base)
+            continue
+        }
         if is_car(st.kind) {
             let p = center(st.x, st.y)
             emit(mut out, base, if st.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(p.x, car_floor(w, st.kind, p.x, p.z) + 0.03, p.z), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 })
@@ -1013,6 +1023,8 @@ fn draw_blocked(w: World, mut out: [f32], base: Base) {
     for i in 0..w.memo.zone.n.to_u64() {
         if w.memo.zone.state[i] != TAKEN { continue }
         let b = placed(w, i)
+        // Les dalles impossibles rougissent déjà dans l'aperçu.
+        if b.kind == FLOOR { continue }
         let h = half(b.kind)
         let (lo, _) = span(b.kind, b.z, b.z2)
         let p = center(b.x, b.y)

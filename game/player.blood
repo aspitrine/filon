@@ -313,7 +313,7 @@ pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
     let r = recipe(arg)
     let target: u32 = match what {
         DIG => if can_dig(w) { node_at(w.hx, w.hy).to_u32() + 1 } else { 0 },
-        DISMANTLE => if w.tool == REMOVE && w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind != HUB { w.hover } else { 0 },
+        DISMANTLE => if w.tool != REMOVE { 0 } else if w.hover == 0 { floor_target(w) } else if w.blds[(w.hover - 1).to_u64()].kind != HUB { w.hover } else { 0 },
         CRAFT => if by_hand(w, arg) { arg } else { 0 },
         SEARCH => if near_wreck(w) < WRECKS { near_wreck(w).to_u32() + 1 } else { 0 },
         _ => 0,

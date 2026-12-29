@@ -23,6 +23,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
+| `game/decor.blood`, `game/decor_view.blood` | Décoration et circulation : fondations ; règles, puis affichage et modèles |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
@@ -57,6 +58,12 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Une zone prend les bâtiments dont la case centrale est dedans, à tous les étages, jamais la base (128 cases de côté et 400 bâtiments au plus). Sa copie garde les recettes et les réglages, pas le contenu. Elle se pose en entier ou pas du tout, contre son coût ; une foreuse qui ne tombe pas au centre d'un gisement est laissée de côté et signalée. En tactile, toucher place la copie et « Poser » la confirme.
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
+
+## Décoration et circulation
+
+Le menu de construction (A) les réunit sous « Décoration ».
+
+- **Fondation** (palier 2, 1 béton la dalle) : choisir deux coins, ou glisser, pour daller un rectangle de 32 cases de côté au plus. Les bâtiments se posent dessus. Les gisements, l'eau et les pentes restent nus. F sur une dalle nue l'enlève, et la pipette la reprend. Les fondations ne comptent pas dans la limite de 4 000 bâtiments, et les zones et les plans les emportent.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

@@ -78,6 +78,10 @@ pub fn aim(mut w: World) {
         return
     }
     if w.tool == 0 || w.tool == REMOVE || !inside(w.hx, w.hy) { return }
+    if w.tool == FLOOR {
+        aim_floor(mut w)
+        return
+    }
     if w.tool == BELT {
         aim_belt(mut w)
         return
@@ -296,6 +300,7 @@ pub fn click(mut w: World) -> u32 {
     if zoning(w) { return zone_click(mut w) }
     if w.tool == 0 { return if w.hover != 0 { OPENED } else { NOTHING } }
     if w.tool == REMOVE { return remove(mut w, false) }
+    if w.tool == FLOOR { return floor_click(mut w) }
     aim(mut w)
     if w.tool == BELT && w.laying == 0 {
         let s = w.path[0]
@@ -360,7 +365,7 @@ pub fn click(mut w: World) -> u32 {
 
 /// `more` : démontage maintenu en chaîne, qui ne compte que pour une action.
 fn remove(mut w: World, more: bool) -> u32 {
-    if w.hover == 0 { return NOTHING }
+    if w.hover == 0 { return unpave_aimed(mut w, more) }
     let i = (w.hover - 1).to_u64()
     let kind = w.blds[i].kind
     if kind == HUB || kind == 0 { return BLOCKED }

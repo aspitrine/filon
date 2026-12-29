@@ -85,9 +85,9 @@ function refreshHeld() {
     if (!k) return;
     $("heldT").textContent = KIND[k];
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
-    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
+    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : k === FLOOR ? (f[53] ? "daller jusqu'ici" : "premier coin, ou glisser") : "construire"]];
     if (k === BELT || k === ROUTER) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
+    if (k !== REMOVE && k !== MINER && k !== FLOOR) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
@@ -164,12 +164,15 @@ let zone = null;
 const readZone = () => { set("zoneRev", `${f[ZONE]}|${f[ZONE + 1]}`, () => { zone = game.zoneInfo(); }); return zone; };
 /** Ce qui empêche de poser la copie. */
 function zoneWhy(verdict, z) {
-  if (verdict === STAMP.BLOCKED) return `${many(z.blocked, "bâtiment")} sur une case occupée ou impraticable`;
+  if (verdict === STAMP.BLOCKED) return `${many(z.blocked, z.slabs ? "élément" : "bâtiment")} sur une case occupée ou impraticable`;
   if (verdict === STAMP.LACKING) return "Matériaux insuffisants";
   if (verdict === STAMP.LOCKED) return `Débloqué après le palier ${z.tier}`;
   if (verdict === STAMP.FULL) return "Limite de 4 000 bâtiments atteinte";
   return "";
 }
+const slabbed = (n) => (n ? many(n, "dalle") : "");
+/** « 3 bâtiments, 12 dalles » : ce que prend une zone ou pose une copie. */
+const holding = (n, slabs) => [n || !slabs ? many(n, "bâtiment") : "", slabbed(slabs)].filter(Boolean).join(", ");
 const drills = (n) => (n > 1 ? `${n} foreuses sans gisement ignorées` : "1 foreuse sans gisement ignorée");
 /** Panneau de la zone : ce qu'elle prend, ce que coûte la copie et ce qu'on peut en faire. */
 function refreshZone() {
@@ -177,29 +180,30 @@ function refreshZone() {
   set("bZone", mode > 0, (v) => $("bZone").setAttribute("aria-pressed", String(v)));
   if (!mode) { set("zone", "", () => { $("zone").hidden = true; }); return; }
   const z = readZone(), verdict = f[ZONE + 3], stamp = mode === Z.STAMP;
-  set("zone", [mode, z.count, z.skipped, z.blocked, z.unset, z.n, verdict, ...z.cost.flatMap(([i, n]) => [i, n, f[STOCK + i]])].join(), () => {
+  set("zone", [mode, z.count, z.slabs, z.skipped, z.blocked, z.unset, z.n, verdict, ...z.cost.flatMap(([i, n]) => [i, n, f[STOCK + i]])].join(), () => {
     const act = coarse ? "Touchez" : "Cliquez", many400 = !stamp && z.count > PLAN_MAX;
     $("zone").hidden = false;
-    $("zoneT").textContent = stamp ? `Copie : ${many(z.count, "bâtiment")}` : mode === Z.START ? "Zone" : `Zone : ${many(z.count, "bâtiment")}`;
+    const any = z.count + z.slabs;
+    $("zoneT").textContent = stamp ? `Copie : ${holding(z.count, z.slabs)}` : mode === Z.START ? "Zone" : `Zone : ${holding(z.count, z.slabs)}`;
     const lines = stamp
       ? [zoneWhy(verdict, z), z.skipped ? drills(z.skipped) : "", z.unset ? `${many(z.unset, "recette")} pas encore débloquée${z.unset > 1 ? "s" : ""}` : "", !verdict && coarse ? "Touchez l'emplacement." : ""]
-      : [mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.` : many400 ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : z.count ? "La base n'est jamais prise." : "Aucun bâtiment ici."];
+      : [mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.` : many400 ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : any ? "La base n'est jamais prise." : "Aucun bâtiment ici."];
     $("zoneS").textContent = lines.filter(Boolean).join(" · ");
     $("zoneC").replaceChildren(...(stamp ? costList(z.cost) : []));
     // Sur un écran étroit, seuls l'icône et les nombres restent : le nom passe en infobulle.
     [...$("zoneC").children].forEach((li, i) => { li.title = ITEM[z.cost[i][0]]; });
-    for (const id of ["zDel", "zCopy"]) { $(id).hidden = mode !== Z.SET; $(id).disabled = !z.count || many400; }
+    for (const id of ["zDel", "zCopy"]) { $(id).hidden = mode !== Z.SET; $(id).disabled = !any || many400; }
     $("zPaste").hidden = mode !== Z.START || !z.n;
-    $("zSave").hidden = !(stamp || mode === Z.SET && z.count && !many400);
+    $("zSave").hidden = !(stamp || mode === Z.SET && any && !many400);
     $("zPut").hidden = !stamp || !coarse;
     $("zPut").disabled = verdict !== STAMP.OK;
   });
 }
 /** Démonte la zone fixée. */
 function zoneRemove() {
-  const n = f[ZONE + 2], r = game.zone(Z.REMOVE);
+  const { count: n, slabs } = game.zoneInfo(), r = game.zone(Z.REMOVE);
   sound.act(r);
-  if (r === R.REMOVED) toast(`${many(n, "bâtiment")} démonté${n > 1 ? "s" : ""}`);
+  if (r === R.REMOVED) toast([n ? `${many(n, "bâtiment")} démonté${n > 1 ? "s" : ""}` : "", slabs ? `${many(slabs, "dalle")} enlevée${slabs > 1 ? "s" : ""}` : ""].filter(Boolean).join(", "));
   else toast(r === R.BLOCKED ? `Trop de bâtiments : ${PLAN_MAX} au plus` : "Aucun bâtiment dans la zone");
 }
 /** Copie la zone fixée et la prend en main. */
@@ -218,8 +222,9 @@ function toggleZone() {
 function zoneLine() {
   const mode = zoneMode(), n = f[ZONE + 2], name = "<strong>Zone</strong>", key = (a, t) => ` · <kbd>${kk(a)}</kbd> ${t}`;
   if (mode === Z.START) return `${name} · cliquez le premier coin`;
-  if (mode === Z.END) return `${name} · cliquez le coin opposé · ${many(n, "bâtiment")}`;
-  if (mode === Z.SET) return `${name} · ${many(n, "bâtiment")}${n ? key("remove", "démonter") + key("copy", "copier") : ""}`;
+  const slabs = mode === Z.END || mode === Z.SET ? readZone().slabs : 0;
+  if (mode === Z.END) return `${name} · cliquez le coin opposé · ${holding(n, slabs)}`;
+  if (mode === Z.SET) return `${name} · ${holding(n, slabs)}${n + slabs ? key("remove", "démonter") + key("copy", "copier") : ""}`;
   const why = zoneWhy(f[ZONE + 3], readZone());
   return `<strong>Copie</strong> · ${why ? `<span class="bad">${why.toLowerCase()}</span>` : "cliquez pour poser"}${key("rotate", "tourner")}`;
 }
@@ -241,20 +246,30 @@ function thumbnail(d) {
   const canvas = el("canvas"), g = canvas.getContext("2d"), side = 144;
   canvas.width = canvas.height = side;
   const pieces = [];
-  for (let i = 0; i < d.length; i += 6) pieces.push({ kind: d[i], x: d[i + 1], y: d[i + 2], z: (d[i + 3] >> 2) & 3, h: game.kinds[d[i]].half });
-  const low = (k) => Math.min(...pieces.map((p) => p[k] - p.h)), high = (k) => Math.max(...pieces.map((p) => p[k] + p.h + 1));
+  for (let i = 0; i < d.length; i += 6) {
+    // Un rectangle de dalles donne son coin et ses deux côtés ; un bâtiment, son centre.
+    const [kind, x, y, s, wide, deep] = d.slice(i, i + 6), h = game.kinds[kind].half, floor = kind === FLOOR;
+    pieces.push({ kind, x: floor ? x : x - h, y: floor ? y : y - h, wide: floor ? wide : 2 * h + 1, deep: floor ? deep : 2 * h + 1, z: floor ? -1 : (s >> 2) & 3 });
+  }
+  const low = (k) => Math.min(...pieces.map((p) => p[k])), high = (k) => Math.max(...pieces.map((p) => p[k] + p[k === "x" ? "wide" : "deep"]));
   const x = low("x"), y = low("y"), w = high("x") - x, h = high("y") - y, k = Math.min(16, (side - 8) / Math.max(w, h));
   const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2))).join()})`;
   for (const p of pieces.sort((a, b) => a.z - b.z)) {
     g.fillStyle = [BELT, LIFT, CROSS].includes(p.kind) ? (p.z ? "#dfe3e6" : "#8b9298") : css(game.paint(p.kind));
     const gap = k > 4 ? 1 : 0;
-    g.fillRect((side - w * k) / 2 + (p.x - p.h - x) * k, (side - h * k) / 2 + (p.y - p.h - y) * k, (2 * p.h + 1) * k - gap, (2 * p.h + 1) * k - gap);
+    g.fillRect((side - w * k) / 2 + (p.x - x) * k, (side - h * k) / 2 + (p.y - y) * k, p.wide * k - gap, p.deep * k - gap);
   }
   canvas.setAttribute("aria-hidden", "true");
   return canvas;
 }
 /** Le plan en cours d'écriture : la zone fixée, sinon la dernière copie. */
-const toKeep = () => (zoneMode() === Z.SET ? f[ZONE + 2] > 0 && f[ZONE + 2] <= PLAN_MAX : game.zoneInfo().n > 0);
+const toKeep = () => (zoneMode() === Z.SET ? f[ZONE + 2] <= PLAN_MAX && f[ZONE + 2] + game.zoneInfo().slabs > 0 : game.zoneInfo().n > 0);
+/** Ce que contient un plan enregistré. */
+function contents(d) {
+  let n = 0, slabs = 0;
+  for (let i = 0; i < d.length; i += 6) { if (d[i] === FLOOR) slabs += d[i + 4] * d[i + 5]; else n++; }
+  return holding(n, slabs);
+}
 function openPlans() {
   if (state !== "play") return;
   open("plans");
@@ -269,7 +284,7 @@ function listPlans(note = "") {
     if (!usable(p)) return;
     const change = (edit) => { const all = readPlans(); edit(all); if (writePlans(all)) listPlans(); };
     const button = (text, go, cls = "go alt") => { const b = el("button", cls, text); b.type = "button"; b.onclick = go; return b; };
-    const name = el("div", "", el("strong", "", p.n), el("small", "", many(p.d.length / 6, "bâtiment")));
+    const name = el("div", "", el("strong", "", p.n), el("small", "", contents(p.d)));
     const put = button("Poser", () => {
       if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
       if (!game.planRead(p.d)) return;
@@ -319,6 +334,11 @@ function describe() {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
     if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
+    if (tool === FLOOR) {
+      const n = f[EXTRA + SLABS], lack = step === 3 ? ` · ${bad("béton insuffisant")}` : "";
+      if (step === 2) return `${name} · ${bad("rien à daller ici")}`;
+      return f[53] ? `${name} · ${many(n, "dalle")}${lack}` : `${name} · ${act} le premier coin, puis l'opposé${lack}`;
+    }
     if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";

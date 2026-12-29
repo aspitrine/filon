@@ -1,0 +1,87 @@
+/// Affichage et modèles de la décoration.
+namespace filon
+
+/// Numéros de modèles, à la suite des autres.
+const M_SLAB: u64 = 62
+/// Quatre dalles sur quatre : une surface pleine coûte seize fois moins d'instances.
+const M_SLAB4: u64 = 63
+/// Au-delà, en mètres, les dalles se confondent avec la brume.
+const FLOOR_SIGHT: f32 = 270.0
+
+pub fn decor_model(id: u64, mut out: [f32]) -> u64 {
+    match id {
+        M_SLAB => tile(mut out, 0, 0.0, 0.0),
+        M_SLAB4 => {
+            let n: u64 = 0
+            for j in 0..4u64 {
+                for i in 0..4u64 { n = tile(mut out, n, i.to_f32() - 1.5, j.to_f32() - 1.5) }
+            }
+            n
+        }
+        _ => 0,
+    }
+}
+
+/// Une dalle de béton : joint sombre au bord, chanfrein, dessus.
+fn tile(mut out: [f32], n0: u64, x: f32, z: f32) -> u64 {
+    let lo: f32 = 0.018
+    let hi: f32 = 0.038
+    let e: f32 = 0.485
+    let i: f32 = 0.455
+    let n = quad(mut out, n0, v(x - 0.5, lo - 0.004, z - 0.5), v(x + 0.5, lo - 0.004, z - 0.5), v(x + 0.5, lo - 0.004, z + 0.5), v(x - 0.5, lo - 0.004, z + 0.5), math.Vec3.Y, DARK, 0.0, 0.0)
+    n = quad(mut out, n, v(x - i, hi, z - i), v(x + i, hi, z - i), v(x + i, hi, z + i), v(x - i, hi, z + i), math.Vec3.Y, PAINT, 0.0, 0.0)
+    for k in 0..2u64 {
+        let s: f32 = if k == 0 { -1.0 } else { 1.0 }
+        n = quad(mut out, n, v(x + s * e, lo, z - e), v(x + s * e, lo, z + e), v(x + s * i, hi, z + i), v(x + s * i, hi, z - i), v(s * 0.551, 0.8345, 0.0), PAINT, 1.0, 1.0)
+        n = quad(mut out, n, v(x - e, lo, z + s * e), v(x + e, lo, z + s * e), v(x + i, hi, z + s * i), v(x - i, hi, z + s * i), v(0.0, 0.8345, s * 0.551), PAINT, 1.0, 1.0)
+    }
+    n
+}
+
+/// Les dalles se lisent par blocs de quatre rangées : 2 048 tests par image quand il n'y en a pas.
+fn draw_floor(w: World, c: Cam, mut out: [f32], base: Base) {
+    let color = paint(FLOOR)
+    for r in 0..128u64 {
+        for col in 0..16u64 {
+            let k = r * 64 + col
+            let a = w.floor[k]
+            let b = w.floor[k + 16]
+            let d = w.floor[k + 32]
+            let e = w.floor[k + 48]
+            let any = a | b | d | e
+            if any == 0 { continue }
+            let x0 = LOW + col.to_i32() * 32
+            let y0 = LOW + r.to_i32() * 4
+            if far_from(x0.to_f32() + 16.0, y0.to_f32() + 2.0, c.eye.x, c.eye.z) > FLOOR_SIGHT { continue }
+            let all = a & b & d & e
+            for q in 0..8u32 {
+                if (any >> (q * 4)) & 15 == 0 { continue }
+                let x = x0 + q.to_i32() * 4
+                if (all >> (q * 4)) & 15 == 15 {
+                    emit(mut out, base, M_SLAB4, Inst { p: math.Vec3.new(x.to_f32() + 2.0, 0.0, y0.to_f32() + 2.0), color })
+                    continue
+                }
+                for j in 0..4i32 {
+                    for i in 0..4i32 { if floored(w, x + i, y0 + j) { emit(mut out, base, M_SLAB, Inst { p: center(x + i, y0 + j), color }) } }
+                }
+            }
+        }
+    }
+    // La dalle que le clic démonterait.
+    if w.tool == REMOVE && w.hover == 0 && floor_target(w) != 0 {
+        emit(mut out, base, M_SLAB, Inst { p: center(w.hx, w.hy).add(v(0.0, 0.012, 0.0)), color: math.Vec3.new(1.0, 0.05, 0.03), alpha: 0.7, extra: 2.0 })
+    }
+}
+
+/// Aperçu d'un rectangle de dalles : rouge là où rien ne se posera.
+fn ghost_floor(w: World, b: Bld, color: math.Vec3, mut out: [f32], base: Base) {
+    for j in 0..b.opt.to_i32() {
+        for i in 0..b.recipe.to_i32() {
+            let x = b.x + i
+            let y = b.y + j
+            if floored(w, x, y) { continue }
+            let tint = if paveable(w, x, y) { color } else { math.Vec3.new(1.0, 0.08, 0.05) }
+            emit(mut out, base, M_SLAB, Inst { p: center(x, y).add(v(0.0, 0.02, 0.0)), color: tint, alpha: 0.55, extra: 2.0 })
+        }
+    }
+}

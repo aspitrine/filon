@@ -10,8 +10,10 @@ pub struct Memo {
     clip: Bld,
     hist: History,
     zone: Zone,
+    /// Cases à découper en rectangles (voir `pull_rect`).
+    mark: [u32; 512],
 }
-pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY, zone: NO_ZONE }
+pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY, zone: NO_ZONE, mark: [0; 512] }
 
 pub fn wipe(mut w: World) {
     w.memo.held = NO_BLD
@@ -31,7 +33,13 @@ pub fn tune(mut w: World, id: u32, from: Bld) -> bool {
 
 /// Pipette : reprend en main le bâtiment visé, son orientation et ses réglages.
 pub fn sample(mut w: World) -> bool {
-    if w.hover == 0 || w.riding != 0 { return false }
+    if w.riding != 0 { return false }
+    if w.hover == 0 {
+        // Sur une dalle nue, la pipette reprend la fondation.
+        if floor_target(w) == 0 { return false }
+        if w.tool != FLOOR { take(mut w, FLOOR) }
+        return w.tool == FLOOR
+    }
     let b = w.blds[(w.hover - 1).to_u64()]
     let tool = if b.kind == CROSS || b.kind == LIFT { BELT } else { b.kind }
     if tool == HUB { return false }

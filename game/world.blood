@@ -116,6 +116,8 @@ pub struct World {
     /// Matérialisation de chaque bâtiment, de 0 (posé à l'instant) à 1. Négatif : pas commencée.
     age: [f32; 4000],
     grid: [u16; 786432],
+    /// Fondations : un bit par case (voir `decor.blood`).
+    floor: [u32; 8192],
     // À partir d'ici, tout se recalcule : la sauvegarde s'arrête avant (voir `kept`).
     path: [Step; 120],
     memo: Memo,
@@ -166,7 +168,7 @@ pub fn covers(w: World, id: u32, x: i32, y: i32) -> bool {
 /// Demi-côté d'un bâtiment, sans compter la case centrale.
 pub fn half(kind: u32) -> i32 {
     match kind {
-        BELT | ROUTER | CROSS | LIFT => 0,
+        BELT | ROUTER | CROSS | LIFT | FLOOR => 0,
         HUB => 2,
         _ => 1,
     }
@@ -243,6 +245,7 @@ pub fn reset(mut w: World, seed: u32) {
     for i in 0..4096u64 { w.seen[i] = 0 }
     for i in 0..ITEMS { w.stock[i] = 0 }
     for i in 0..MAX_BLDS { w.blds[i] = NO_BLD }
+    for i in 0..FLOOR_WORDS { w.floor[i] = 0 }
     for i in 0..CELLS * LEVELS.to_u64() { w.grid[i] = 0 }
     w.stock[PLATE.to_u64()] = 150
     w.stock[ROD.to_u64()] = 40
