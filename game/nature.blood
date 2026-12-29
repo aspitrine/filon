@@ -392,6 +392,7 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         59 => turbine(mut out),
         60 => blades(mut out),
         61 => battery(mut out),
+        62 => lamp_post(mut out),
         _ => if id >= M_SIGN && id < M_SIGN + HALTS - 1 { sign_model((id - M_SIGN).to_u32() + 1, mut out) } else { 0 },
     }
 }

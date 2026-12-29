@@ -73,3 +73,62 @@ test "la nuit, la lune éclaire et les étoiles paraissent ; « toujours le jour
     let _ = draw(w, 1.6, mut out)
     assert slot(out, A_KEY_COLOR, 0) == 3.75 && slot(out, A_HORIZON, 3) == 0.0 && daylight(w) == 0.0
 }
+
+fn lamp(w: World, x: i32, y: i32) -> Bld { w.blds[(at(w, x, y) - 1).to_u64()] }
+
+test "une lampe se pose dès le palier 1, hors des gisements, et ne consomme que la nuit" {
+    let w = blank_world()
+    take(mut w, LAMPPOST)
+    assert w.tool == 0
+    w.level = 1
+    let plates = have(w, PLATE)
+    take(mut w, LAMPPOST)
+    assert click_at(mut w, NODE[0].x + 1, NODE[0].y) == BLOCKED
+    assert click_at(mut w, 20, 20) == PLACED && have(w, PLATE) == plates - 2
+    assert at_level(w, 20, 20, 1) != 0 && at_level(w, 20, 20, 2) == 0 && blocked(w, 20.5, 20.5, 0.0) == LAMPPOST
+    run(mut w, 2)
+    assert w.demand == 0.0 && lamp(w, 20, 20).busy == 0.0
+    w.clock = 0.0
+    run(mut w, 2)
+    assert w.demand == watts(LAMPPOST) && lamp(w, 20, 20).busy > 0.9
+}
+
+test "l'image ne reçoit que les lampes les plus proches, sans saut quand on se déplace" {
+    let w = blank_world()
+    for k in 0..30i32 { let _ = put_bld(mut w, LAMPPOST, 2 + 3 * k, 20, 0) }
+    w.clock = 0.0
+    run(mut w, 2)
+    w.py = 0.0
+    w.pz = 20.5
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let last: f32 = -1.0
+    for step in 0..200u64 {
+        w.px = 10.0 + step.to_f32() * 0.25
+        let _ = draw(w, 1.6, mut out)
+        let n = out[LIGHTS].to_u64()
+        assert n > 0 && n <= LAMPS_MAX
+        let total: f32 = 0.0
+        for k in 0..n { total += out[LIGHTS + 4 + k * 8 + 4] }
+        // La somme des éclats varie continûment : aucune lampe n'apparaît d'un coup.
+        assert last < 0.0 || (total - last).abs() < 1.2
+        last = total
+    }
+    w.noon = 1
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS] == 0.0
+}
+
+test "les phares du véhicule conduit s'allument la nuit seulement" {
+    let w = blank_world()
+    let _ = add_car(mut w, BUGGY, 20.5, 20.5)
+    w.riding = 1
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS + 132 + 7] == 0.0
+    w.clock = 0.0
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS + 132 + 7] == 1.0 && out[LIGHTS + 132] > 21.0 && out[LIGHTS + 132 + 8] > 0.9
+    w.riding = 0
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS + 132 + 7] == 0.0
+}

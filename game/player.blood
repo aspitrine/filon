@@ -43,6 +43,7 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
         GENERATOR => (0.0, 1.60),
         SOLAR => (0.0, 1.25),
         BATTERY => (0.0, 1.72),
+        LAMPPOST => (0.0, if px.abs() < 0.16 && pz.abs() < 0.16 { 2.5 } else { 0.0 }),
         WIND => {
             // Le socle se gravit du côté haut ; seul le mât arrête au milieu.
             let g = footing(w, b.kind, b.x, b.y)

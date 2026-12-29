@@ -20,11 +20,13 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 /// Ciel et lumière (`atmosphere.blood`).
 pub const ATMO: u64 = STOCK + ITEMS
-pub const HEADER: u64 = ATMO + ATMO_FLOATS
+/// Lampes et phares qui éclairent (`lights.blood`) : à la suite du ciel, dont ils partagent l'envoi.
+pub const LIGHTS: u64 = ATMO + ATMO_FLOATS
+pub const HEADER: u64 = LIGHTS + LIGHTS_FLOATS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 62
+pub const MODELS: u64 = 63
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 62] = [
+pub const CAP: [u32; 63] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
@@ -32,6 +34,7 @@ pub const CAP: [u32; 62] = [
     900, 1800, 900, 900, 700, 700,
     600, 600, 600, 600, 600,
     500, 500, 500, 500,
+    1500,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -92,6 +95,7 @@ const M_SOLAR: u64 = 58
 const M_TURBINE: u64 = 59
 const M_BLADES: u64 = 60
 const M_BATTERY: u64 = 61
+const M_LAMPPOST: u64 = 62
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -123,6 +127,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         GENERATOR => (M_GENERATOR, M_FAN),
         HUB => (M_HUB, M_ROCKET),
         SOLAR => (M_SOLAR, MODELS),
+        LAMPPOST => (M_LAMPPOST, MODELS),
         WIND => (M_TURBINE, M_BLADES),
         BATTERY => (M_BATTERY, MODELS),
         BUGGY => (M_BUGGY, MODELS),
@@ -192,6 +197,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         SOLAR => math.Vec3.new(0.12, 0.24, 0.62),
         WIND => math.Vec3.new(0.90, 0.42, 0.06),
         BATTERY => math.Vec3.new(0.08, 0.60, 0.45),
+        LAMPPOST => math.Vec3.new(1.0, 0.68, 0.30),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -207,6 +213,7 @@ fn tall(kind: u32) -> f32 {
         SOLAR => 1.6,
         WIND => 6.0,
         BATTERY => 2.0,
+        LAMPPOST => 2.6,
         _ => 2.3,
     }
 }
@@ -362,7 +369,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 62] }
+struct Base { at: [u64; 63] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -420,7 +427,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 62] }
+    let base = Base { at: [0; 63] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -437,6 +444,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     put4(mut out, 68, c.u.scale(c.tan).extend(0.0))
     status(w, mut out)
     atmosphere(w, mut out)
+    lights(w, c.eye, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
@@ -679,6 +687,8 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             smoke(w, i + 7, mut out, base, local(p, c, s, -0.8, 3.7, -0.65), b.busy, 0.8)
         }
         SOLAR => emit(mut out, base, M_SOLAR, body)
+        // Le verre de la lampe luit avec elle.
+        LAMPPOST => emit(mut out, base, M_LAMPPOST, Inst { glow: b.busy * 4.0, ..body })
         WIND => {
             emit(mut out, base, M_TURBINE, body)
             // `extra` à 6 : `glow` porte l'angle du rotor et `alpha` la hauteur de son axe. Pendant le
@@ -932,6 +942,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             SOLAR => M_SOLAR,
             WIND => M_TURBINE,
             BATTERY => M_BATTERY,
+            LAMPPOST => M_LAMPPOST,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT },

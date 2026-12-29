@@ -14,7 +14,8 @@ const COMMON = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 const float WL=-.7;
 // Ciel et lumière de l'image, remplis par game/atmosphere.blood (même ordre, même sens).
-layout(std140) uniform Sky{ vec4 key,keyc,sunv,moonv,horizon,middle,zenith,halo,ambu,ambd,envu,envd,cloudd,cloudl,cloudg,fall; };
+// Puis les lumières de game/lights.blood : leur nombre, les lampes proches et le faisceau des phares.
+layout(std140) uniform Sky{ vec4 key,keyc,sunv,moonv,horizon,middle,zenith,halo,ambu,ambd,envu,envd,cloudd,cloudl,cloudg,fall,litv,lamps[32],beam,beamc,beamd; };
 #define SUN key.xyz
 #define SUNC keyc.rgb
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -59,6 +60,15 @@ vec3 shade(vec3 base,float rough,float metal,vec3 n,vec3 v,float sh,float ao){
   vec3 amb=mix(ambd.rgb,ambu.rgb,n.y*.5+.5);
   vec4 k=rough*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float w=min(k.x*k.x,exp2(-9.28*nv))*k.x+k.y; vec2 ab=vec2(-1.04,1.04)*w+k.zw;
   return c+dif*amb*ao+around(reflect(-v,n),rough)*(f0*ab.x+ab.y)*mix(ao,1.,.25); }
+// Lampes et phares : lumière ponctuelle sans ombre, fondue jusqu'au bout de sa portée.
+vec3 lamplight(vec3 p,vec3 n,vec3 base,float metal){
+  vec3 sum=vec3(0);
+  // Borne fixe : avec une borne venue de l'uniforme, le shader est moitié plus lent, même sans lampe.
+  for(int i=0;i<16;i++){ if(i>=int(litv.x)) break; vec3 l=lamps[2*i].xyz-p; float q=dot(l,l)/(lamps[2*i].w*lamps[2*i].w); if(q>=1.) continue;
+    sum+=lamps[2*i+1].rgb*max(dot(n,normalize(l))*.8+.2,0.)*(1.-q)*(1.-q)/(1.+q*9.); }
+  if(beamc.w>0.){ vec3 l=beam.xyz-p; float q=dot(l,l)/(beam.w*beam.w);
+    if(q<1.){ vec3 L=normalize(l); sum+=beamc.rgb*smoothstep(beamd.w,beamd.w+.16,dot(-L,beamd.xyz))*max(dot(n,L)*.7+.3,0.)*(1.-q)*(1.-q)/(1.+q*3.); } }
+  return sum*base*(1.-.6*metal); }
 vec3 weights(vec3 n){ vec3 w=pow(abs(n),vec3(5.)); return w/(w.x+w.y+w.z); }
 vec4 tri(sampler2D t,vec3 p,vec3 w){ return texture(t,p.zy)*w.x+texture(t,p.xz)*w.y+texture(t,p.xy)*w.z; }
 // Relief fin projeté sur trois plans : pentes de la roche (rg) ou de la terre (ba).
@@ -84,6 +94,7 @@ void main(){ if(D<-.12) discard;
   vec3 deep=mix(vec3(.11,.46,.44),vec3(.010,.085,.15),smoothstep(0.,6.5,D));
   vec3 r=reflect(-v,n); r.y=abs(r.y); float sh=lit(P,vec3(0,1,0));
   vec3 c=mix(deep*(.55+.75*sh)*keyc.w,air(r),fr)+SUNC*(pow(max(dot(r,SUN),0.),900.)*9.+pow(max(dot(r,SUN),0.),90.)*.25)*sh;
+  c+=lamplight(P,n,vec3(.10,.17,.19),0.);
   float lace=texture(surf,q*.35+vec2(time*.012,-time*.009)).a;
   float edge=smoothstep(.75,.0,D+.5*h-.2),foam=edge*smoothstep(.55*edge+.05,.0,lace-.35*edge)+smoothstep(.16,.02,D)*.6;
   c=mix(c,vec3(.92,.95,.93)*(.45+.95*sh)*keyc.w,clamp(foam,0.,1.)*.8);
@@ -159,7 +170,7 @@ void main(){ vec3 n=normalize(N); vec3 v=eye-P; float d=length(v); v/=d; float f
   float moist=smoothstep(WL+.45,WL+.02,P.y);
   if(P.y<WL){ float t1=texture(surf,P.xz*.10+time*.010).a,t2=texture(surf,P.xz*.10-time*.009+.4).a; g*=.60+1.6*pow(1.-min(abs(t1+t2)*.9,1.),4.)*exp(P.y*.12); }
   else { g*=mix(1.,.52,moist); rough=mix(rough,.35,moist*.8); }
-  vec3 col=shade(g,rough,0.,m,v,lit(P,n),.72+.28*smoothstep(.2,.6,c));
+  vec3 col=shade(g,rough,0.,m,v,lit(P,n),.72+.28*smoothstep(.2,.6,c))+lamplight(P,m,g,0.);
   if(cursor.z>0.){ vec2 q=abs(fract(P.xz)-.5); float w=fwidth(P.x)+fwidth(P.z);
     float line=smoothstep(.5-.012-w*.7,.5,max(q.x,q.y)); float near=smoothstep(11.,2.,length(P.xz-cursor.xy-.5));
     float edge=step(abs(P.y),.02); col+=vec3(.55,.75,.65)*line*near*.45*edge; }
@@ -244,7 +255,7 @@ void main(){ vec3 n=normalize(N),v=eye-P; float d=length(v); v/=d; int m=int(K.x
     ao=mix(.42,1.,smoothstep(-.4,.9,n.y))*(.55+.5*t.r); sh=lit(P,n*2.);
     float back=pow(max(dot(-v,SUN),0.),3.),wrap=clamp(dot(n,SUN)*.6+.4,0.,1.);
     vec3 c=b*SUNC*sh*wrap*.95+b*vec3(1.10,1.15,.50)*SUNC*sh*t.g*(.14+.34*back)+b*mix(ambd.rgb*vec3(.96,1.0233,.9375),ambu.rgb*vec3(1.,.9667,.925),n.y*.5+.5)*ao;
-    c+=around(reflect(-v,n),.6)*.025*ao;
+    c+=around(reflect(-v,n),.6)*.025*ao+lamplight(P,n,b,0.);
     if(K.w>1.5) c=C;
     o=vec4(haze(c,-v,d),alpha); }
 #else
@@ -326,7 +337,7 @@ void main(){ vec3 n=normalize(N),v=eye-P; float d=length(v); v/=d; int m=int(K.x
     e+=vec3(2.6,1.2,.3)*smoothstep(.16,0.,y-L.y);
   } else if(K.w>1.5){ float f=pow(1.-abs(dot(n,v)),2.); vec3 c=mix(shade(b,.6,0.,n,v,1.,1.),C*1.3,.75)+C*f*.9+C*step(.93,fract(P.y*9.-time*.6))*.35; o=vec4(c,K.z); return; }
   sh=lit(P,normalize(N));
-  o=vec4(haze(shade(b,clamp(rough,.04,1.),clamp(metal,0.,1.),n,v,sh,ao)+e,-v,d),K.z); }
+  o=vec4(haze(shade(b,clamp(rough,.04,1.),clamp(metal,0.,1.),n,v,sh,ao)+e+lamplight(P,n,b,clamp(metal,0.,1.))*ao,-v,d),K.z); }
 #endif
 `;
 const DEPTH_VS = COMMON + PLACE_VS + `

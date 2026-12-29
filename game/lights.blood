@@ -1,0 +1,93 @@
+/// Lampes à poser et phares. Les lampes s'allument seules quand le jour baisse ; l'image ne reçoit que
+/// les plus proches, en nombre borné (voir `lights`).
+namespace filon
+
+/// Lumières de lampes par image, et taille du bloc : le compte, deux quadruplets par lampe, puis trois
+/// pour le faisceau des phares. Le même ordre que dans `web/render.js`.
+pub const LAMPS_MAX: u64 = 16
+pub const LIGHTS_FLOATS: u64 = 144
+const BEAM: u64 = 132
+/// Au-delà, en mètres, une lampe n'éclaire plus rien qui se voie.
+const FAR: f32 = 110.0
+/// Portée d'une lampe, et hauteur de son verre.
+const REACH: f32 = 11.0
+const HEAD: f32 = 2.36
+
+pub fn lamps_on(w: World) -> bool { daylight(w) < 0.5 }
+
+/// Renvoie la puissance demandée ; `busy` porte l'éclat, qui monte et descend en douceur.
+pub fn run_lamp(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    let on = lamps_on(w)
+    animate(mut b, on, w.ratio, dt)
+    w.blds[i] = b
+    if on { watts(LAMPPOST) } else { 0.0 }
+}
+
+fn put_light(mut out: [f32], o: u64, p: math.Vec3, reach: f32, color: math.Vec3, last: f32) {
+    out[o] = p.x
+    out[o + 1] = p.y
+    out[o + 2] = p.z
+    out[o + 3] = reach
+    out[o + 4] = color.x
+    out[o + 5] = color.y
+    out[o + 6] = color.z
+    out[o + 7] = last
+}
+
+/// Choisit les lampes proches sans trier toute l'usine : on tient les dix-sept plus proches, et chacune
+/// s'éteint en approchant de la distance de la dix-septième. Une lampe entre ainsi dans la liste, ou en
+/// sort, sans que rien ne clignote.
+pub fn lights(w: World, eye: math.Vec3, mut out: [f32]) {
+    for k in 0..LIGHTS_FLOATS { out[LIGHTS + k] = 0.0 }
+    let dark = clampf(gloom(shown_hour(w)) * 1.5, 0.0, 1.0)
+    if dark <= 0.0 { return }
+    headlights(w, dark, mut out)
+    // En drone, l'œil est haut : on éclaire autour du point survolé.
+    let cx = if w.drone == 1 { w.px } else { eye.x }
+    let cz = if w.drone == 1 { w.pz } else { eye.z }
+    let dist: [f32; 17] = [FAR; 17]
+    let which: [u64; 17] = [0; 17]
+    let n: u64 = 0
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind != LAMPPOST || b.busy <= 0.02 { continue }
+        let d = far_from(b.x.to_f32() + 0.5, b.y.to_f32() + 0.5, cx, cz)
+        if d >= dist[16] { continue }
+        let at: u64 = if n < 17 { n } else { 16 }
+        while at > 0 && dist[at - 1] > d {
+            dist[at] = dist[at - 1]
+            which[at] = which[at - 1]
+            at -= 1
+        }
+        dist[at] = d
+        which[at] = i
+        if n < 17 { n += 1 }
+    }
+    let edge = dist[16]
+    let count: u64 = 0
+    for k in 0..std.num.min(n, LAMPS_MAX) {
+        let fade = smooth((edge - dist[k]) / std.f32.max(edge * 0.25, 3.0))
+        if fade <= 0.0 { continue }
+        let b = w.blds[which[k]]
+        let p = math.Vec3.new(b.x.to_f32() + 0.5, HEAD, b.y.to_f32() + 0.5)
+        put_light(mut out, LIGHTS + 4 + count * 8, p, REACH, math.Vec3.new(2.7, 1.75, 0.82).scale(clampf(b.busy, 0.0, 1.0) * fade * dark), 0.0)
+        count += 1
+    }
+    out[LIGHTS] = count.to_f32()
+}
+
+/// Phares du véhicule conduit : un faisceau devant lui. Les véhicules garés restent éteints.
+fn headlights(w: World, dark: f32, mut out: [f32]) {
+    if w.riding == 0 { return }
+    let c = w.cars[(w.riding - 1).to_u64()]
+    let (s, k) = c.yaw.sin_cos()
+    let p = math.Vec3.new(c.x + k * 1.5, c.y + 0.95, c.z + s * 1.5)
+    put_light(mut out, LIGHTS + BEAM, p, 36.0, math.Vec3.new(9.0, 8.1, 6.5).scale(dark), 1.0)
+    let d = math.Vec3.new(k, c.pitch - 0.08, s).normalize_or_zero()
+    // Direction et cosinus du bord du faisceau.
+    out[LIGHTS + BEAM + 8] = d.x
+    out[LIGHTS + BEAM + 9] = d.y
+    out[LIGHTS + BEAM + 10] = d.z
+    out[LIGHTS + BEAM + 11] = 0.80
+}

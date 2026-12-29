@@ -48,10 +48,13 @@ pub const SOLAR: u32 = 19
 pub const WIND: u32 = 20
 pub const BATTERY: u32 = 21
 
+/// Lampe à poser (règles et lumière dans `lights.blood`). `LAMP` seul désigne la matière des modèles.
+pub const LAMPPOST: u32 = 23
+
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | LAMPPOST => true,
         _ => false,
     }
 }
@@ -116,6 +119,7 @@ pub fn cost(kind: u32) -> Three {
         SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4) },
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
         BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
+        LAMPPOST => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -123,7 +127,7 @@ pub fn cost(kind: u32) -> Three {
 /// Niveau (nombre de commandes expédiées) qui débloque un bâtiment.
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
-        MAKER | ROUTER | BOAT => 1,
+        MAKER | ROUTER | BOAT | LAMPPOST => 1,
         GENERATOR | BUGGY => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,
@@ -137,6 +141,7 @@ pub fn watts(kind: u32) -> f32 {
         MINER => 5.0,
         SMELTER | MAKER => 4.0,
         ASSEMBLER => 12.0,
+        LAMPPOST => 1.0,
         _ => 0.0,
     }
 }

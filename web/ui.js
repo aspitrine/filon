@@ -182,6 +182,7 @@ function describe() {
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
   const name = `<strong>${KIND[kind]}</strong>`;
+  if (kind === LAMPPOST) return `${name} · ${ok(f[44] > 0.5 ? "allumée" : "s'allume à la tombée du jour")}`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
   if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
