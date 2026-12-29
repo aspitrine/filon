@@ -377,3 +377,29 @@ test "au hasard, ni les liaisons ni les démontages ne perdent ou créent d'obje
         assert total(w, IRON) == 500 + sent
     }
 }
+
+test "annuler un port démonté ne relie pas un port devenu départ, et l'annulation compte le contenu d'un port" {
+    let w = blank_world()
+    w.level = 5
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    let _ = built(mut w, DRONE_PORT, 0, 20)
+    let _ = built(mut w, DRONE_PORT, 40, 20)
+    let _ = built(mut w, DRONE_PORT, 80, 20)
+    assert connect(mut w, 0, 20, 40, 20) == LINK_DONE
+    take(mut w, REMOVE)
+    assert click_at(mut w, 0, 20) == REMOVED
+    // Entre-temps, l'ancienne arrivée devient un départ.
+    assert connect(mut w, 40, 20, 80, 20) == LINK_DONE
+    assert undo(mut w) == PLACED
+    // Le port reposé ne vise pas un port qui expédie déjà.
+    assert bld_at(w, 0, 20).turn == 0 && !targeted(w, bld_at(w, 40, 20))
+    // L'annulation compte aussi ce que contient un port (réserve et soute) dans son bilan de stock.
+    assert connect(mut w, 0, 20, 80, 20) == LINK_DONE
+    for _ in 0..10u64 { assert supply(mut w, 0, 20, PLATE) }
+    w.stock[PLATE.to_u64()] = 0
+    w.stock[ROD.to_u64()] = 4
+    let smelter = Bld { kind: SMELTER, x: 20, y: 40, ..NO_BLD }
+    note(mut w, bld_at(w, 0, 20), NO_BLD, false)
+    note(mut w, NO_BLD, smelter, true)
+    assert undo(mut w) == PLACED && at(w, 20, 40) != 0 && have(w, PLATE) == 2
+}
