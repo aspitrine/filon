@@ -8,6 +8,7 @@ const ACTIONS = [
   ["use", "Utiliser, extraire", "KeyE"], ["build", "Construire", "KeyQ"], ["rotate", "Tourner", "KeyR"], ["height", "Hauteur des convoyeurs", "KeyT"],
   ["remove", "Démonter", "KeyF"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyX"], ["ship", "Expédier la commande", "Enter"],
   ["inv", "Inventaire", "Tab"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
+  ["stats", "Production", "KeyP"],
 ];
 /** Secondes touches, valables tant qu'aucune action ne les a prises. */
 const ALIAS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", ShiftRight: "run", KeyB: "build" };

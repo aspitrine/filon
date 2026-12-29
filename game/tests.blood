@@ -14,6 +14,7 @@ fn blank_world() -> World {
         body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
         cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041], wide: 0.0,
         cycles: 0, bonus: [0; 8], charge: 0.0, clock: 0.0, marks: [NO_MARK; 16], cave: 0, cave_found: 0, cave_gems: 0, launches: 0,
+        stats: NO_STATS,
     }
     reset(mut w, 5)
     w
@@ -717,4 +718,40 @@ test "un champ de vision élargi garde la visée d'accord avec l'image, sans ent
     assert w.wide == 0.24 && kept_before == kept()
     reset(mut w, 2)
     assert w.wide == 0.24
+}
+
+test "les statistiques mesurent le débit dès les premières secondes, puis sur une minute" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    let id = at(w, 20, 20)
+    assert set_recipe(mut w, id, 1)
+    let i = (id - 1).to_u64()
+    // Une fournée toutes les deux secondes : 30 par minute, dès la deuxième.
+    w.blds[i].a = 3
+    run(mut w, 5)
+    assert (per_minute(w, IRON, true) - 24.0).abs() < 0.5 && (per_minute(w, IRON_ORE, false) - 24.0).abs() < 0.5
+    for _ in 0..120u64 {
+        w.blds[i].a = 3
+        w.blds[i].out = 0
+        run(mut w, 1)
+    }
+    assert (per_minute(w, IRON, true) - 30.0).abs() < 2.0 && (per_minute(w, IRON_ORE, false) - 30.0).abs() < 2.0
+    // L'usine arrêtée, la minute s'écoule et le débit retombe.
+    erase(mut w, i)
+    run(mut w, 70)
+    assert per_minute(w, IRON, true) == 0.0
+}
+
+test "la centrale compte son charbon, la main ne compte pas, et les statistiques ne se sauvegardent pas" {
+    let w = blank_world()
+    let _ = put_bld(mut w, GENERATOR, 20, 20, 0)
+    assert push(mut w, 20, 20, 0, COAL) && push(mut w, 20, 20, 0, COAL)
+    w.hx = 33
+    w.hy = 46
+    w.drone = 1
+    for _ in 0..90u64 { let _ = hold(mut w, DIG, 0, 0.0333) }
+    run(mut w, 11)
+    assert per_minute(w, COAL, false) > 0.0 && per_minute(w, IRON_ORE, true) == 0.0
+    reset(mut w, 2)
+    assert per_minute(w, COAL, false) == 0.0 && w.stats.filled == 0
 }

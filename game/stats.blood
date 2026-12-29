@@ -1,0 +1,98 @@
+/// Statistiques de l'usine : ce qui est produit et consommé par minute. Tenues en mémoire, jamais
+/// sauvegardées : elles repartent de zéro à chaque partie commencée ou rechargée.
+///
+/// Seuls les bâtiments comptent : l'établi et l'extraction à la main n'en font pas partie. Une fournée
+/// compte à son achèvement, pour ce qu'elle sort comme pour ce qu'elle a pris.
+namespace filon
+
+/// Durée d'une tranche de temps, en secondes, et nombre de tranches gardées : cinq minutes.
+pub const SLICE: f32 = 5.0
+pub const SLICES: u64 = 60
+/// Tranches achevées dans la moyenne, en plus de celle en cours : une minute environ.
+const RECENT: u64 = 11
+/// Tranches réunies pour un point de la courbe.
+const SMOOTH: u64 = 4
+
+/// Un anneau de tranches, `made` et `used` rangés tranche par tranche (60 × 48).
+@repr(C)
+pub struct Stats { head: u32, filled: u32, age: f32, made: [u32; 2880], used: [u32; 2880] }
+pub const NO_STATS: Stats = Stats { head: 0, filled: 0, age: 0.0, made: [0; 2880], used: [0; 2880] }
+
+/// Oublie tout ce qui a été observé.
+pub fn forget_stats(mut w: World) {
+    w.stats.head = 0
+    w.stats.filled = 0
+    w.stats.age = 0.0
+    for i in 0..SLICES * ITEMS {
+        w.stats.made[i] = 0
+        w.stats.used[i] = 0
+    }
+}
+
+pub fn tick_stats(mut w: World, dt: f32) {
+    w.stats.age += dt
+    if w.stats.age < SLICE { return }
+    w.stats.age -= SLICE
+    w.stats.head = (w.stats.head + 1) % SLICES.to_u32()
+    if w.stats.filled < SLICES.to_u32() - 1 { w.stats.filled += 1 }
+    let row = w.stats.head.to_u64() * ITEMS
+    for i in 0..ITEMS {
+        w.stats.made[row + i] = 0
+        w.stats.used[row + i] = 0
+    }
+}
+
+/// À appeler là où un bâtiment sort ou détruit réellement des objets.
+pub fn count_made(mut w: World, item: u32, n: u32) { if n > 0 { w.stats.made[w.stats.head.to_u64() * ITEMS + item.to_u64()] += n } }
+pub fn count_used(mut w: World, item: u32, n: u32) { if n > 0 { w.stats.used[w.stats.head.to_u64() * ITEMS + item.to_u64()] += n } }
+
+/// Place de la tranche d'il y a `ago` tranches.
+fn row_of(w: World, ago: u64) -> u64 { (w.stats.head.to_u64() + SLICES - ago) % SLICES * ITEMS }
+
+/// Temps couvert par la moyenne : le temps réellement observé, tant que la minute n'est pas écoulée.
+fn covered(w: World) -> f32 { std.f32.max(std.num.min(w.stats.filled.to_u64(), RECENT).to_f32() * SLICE + w.stats.age, 1.0) }
+
+/// Objets produits (`made` vrai) ou consommés par minute, sur la dernière minute.
+pub fn per_minute(w: World, item: u32, made: bool) -> f32 {
+    let sum: u32 = 0
+    for ago in 0..std.num.min(w.stats.filled.to_u64(), RECENT) + 1 {
+        let k = row_of(w, ago) + item.to_u64()
+        sum += if made { w.stats.made[k] } else { w.stats.used[k] }
+    }
+    sum.to_f32() * 60.0 / covered(w)
+}
+
+/// Point de la courbe d'il y a `ago` tranches achevées, par minute.
+fn point(w: World, item: u64, ago: u64, made: bool) -> f32 {
+    let filled = w.stats.filled.to_u64()
+    if ago > filled { return 0.0 }
+    let sum: u32 = 0
+    let n: u64 = 0
+    for k in ago..std.num.min(ago + SMOOTH, filled + 1) {
+        let at = row_of(w, k) + item
+        sum += if made { w.stats.made[at] } else { w.stats.used[at] }
+        n += 1
+    }
+    sum.to_f32() * 60.0 / (n.to_f32() * SLICE)
+}
+
+/// Pour la page : points par courbe, tranches achevées, largeur d'une ligne, puis une ligne par objet :
+/// produit et consommé par minute, la courbe du produit et celle du consommé, de la plus ancienne à la
+/// plus récente.
+pub fn flows(w: World, mut out: [f32]) -> u64 {
+    let points = SLICES - 1
+    let width = 2 + 2 * points
+    out[0] = points.to_f32()
+    out[1] = w.stats.filled.to_f32()
+    out[2] = width.to_f32()
+    for i in 0..ITEMS {
+        let o = 3 + i * width
+        out[o] = per_minute(w, i.to_u32(), true)
+        out[o + 1] = per_minute(w, i.to_u32(), false)
+        for p in 0..points {
+            out[o + 2 + p] = point(w, i, points - p, true)
+            out[o + 2 + points + p] = point(w, i, points - p, false)
+        }
+    }
+    3 + ITEMS * width
+}

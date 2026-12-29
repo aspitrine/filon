@@ -13,7 +13,7 @@ function labelKeys() {
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("stats"), "production"], [kk("drone"), "vue drone"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -292,6 +292,54 @@ function refreshInventory() {
   });
 }
 
+// ── Production ──────────────────────────────────────────────────────────────
+const tenth = (v) => Math.round(v * 10) / 10;
+/** Colonne triée et sens : au départ, les plus grands déficits en tête. */
+let order = { by: "balance", up: true }, counted = 0;
+const flowRows = [];
+function flowRow(i) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), lines = ["gives", "takes"].map((cls) => { const p = document.createElementNS(svg.namespaceURI, "polyline"); p.setAttribute("class", cls); svg.append(p); return p; });
+  svg.setAttribute("viewBox", "0 0 118 30");
+  svg.setAttribute("aria-hidden", "true");
+  return { tr: el("tr", "", el("td", "", itemIcon(i), ITEM[i]), el("td"), el("td"), el("td"), el("td", "", svg)), lines };
+}
+/** Une courbe sur la largeur fixe de cinq minutes : ce qui n'a pas été observé reste vide, à gauche. */
+const curve = (values, filled, top) => Array.from(values.subarray(values.length - filled), (v, k) => `${((118 * (values.length - filled + k)) / (values.length - 1)).toFixed(1)},${(29 - (28 * v) / top).toFixed(1)}`).join(" ");
+function refreshFlows() {
+  const { filled, rows } = game.flows();
+  const shown = rows.filter((r) => r.item && ITEM[r.item] && (r.made > 0 || r.used > 0 || r.gives.some((v) => v > 0) || r.takes.some((v) => v > 0)));
+  const value = { name: (r) => ITEM[r.item], made: (r) => tenth(r.made), used: (r) => tenth(r.used), balance: (r) => tenth(r.made - r.used) }[order.by];
+  shown.sort((a, b) => { const x = value(a), y = value(b); return (order.up ? 1 : -1) * (typeof x === "string" ? x.localeCompare(y, "fr") : x - y) || a.item - b.item; });
+  for (const r of shown) {
+    const row = (flowRows[r.item] ||= flowRow(r.item)), balance = tenth(r.made - r.used), k = "flows" + r.item;
+    set(k, [tenth(r.made), tenth(r.used), balance].join(), () => {
+      const cells = row.tr.children;
+      cells[1].textContent = number.format(tenth(r.made));
+      cells[2].textContent = number.format(tenth(r.used));
+      cells[3].textContent = `${balance < 0 ? "▼ " : balance > 0 ? "+" : ""}${number.format(balance)}`;
+      row.tr.classList.toggle("short", balance < 0);
+    });
+    set(k + "c", `${filled}|${r.gives}|${r.takes}`, () => {
+      const top = Math.max(1, ...r.gives, ...r.takes);
+      row.lines[0].setAttribute("points", curve(r.gives, filled, top));
+      row.lines[1].setAttribute("points", curve(r.takes, filled, top));
+    });
+  }
+  set("flowsO", shown.map((r) => r.item).join(), () => { $("flows").tBodies[0].replaceChildren(...shown.map((r) => flowRows[r.item].tr)); $("flows").hidden = !shown.length; $("flowsE").hidden = !!shown.length; });
+  for (const th of $("flows").querySelectorAll("th[data-sort]")) {
+    const sort = th.dataset.sort !== order.by ? null : order.up ? "ascending" : "descending";
+    if (th.getAttribute("aria-sort") !== sort) { if (sort) th.setAttribute("aria-sort", sort); else th.removeAttribute("aria-sort"); }
+  }
+}
+function openStats() { counted = 0; open("stats"); refreshFlows(); }
+function bindFlows() {
+  for (const th of $("flows").querySelectorAll("th[data-sort]")) th.onclick = () => {
+    // Au premier clic : les noms de A à Z, les débits du plus grand au plus petit, le solde du pire au meilleur.
+    order = { by: th.dataset.sort, up: order.by === th.dataset.sort ? !order.up : th.dataset.sort === "name" || th.dataset.sort === "balance" };
+    refreshFlows();
+  };
+}
+
 let machine = 0;
 const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 10)} / min`;
 function openMachine() {
@@ -510,7 +558,7 @@ function released() {
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", stats: "stats" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
@@ -536,6 +584,7 @@ function bindKeys() {
     else if (a === "cancel") cancel();
     else if (a === "ship") ship();
     else if (a === "map") openMap();
+    else if (a === "stats") openStats();
     else return;
     e.preventDefault();
   });
@@ -674,6 +723,8 @@ function bindButtons() {
   $("bBuild").onclick = openBuild;
   $("bInv").onclick = () => open("inv");
   $("bMap").onclick = openMap;
+  $("bStats").onclick = openStats;
+  bindFlows();
   $("menuB").onclick = pause;
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
@@ -773,6 +824,7 @@ function frame(now) {
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
+    if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }
     sound.hum(Math.min(0.12, f[47] * 0.0012));
     if ((sinceSave += elapsed) > 10) { sinceSave = 0; save(); }
     if (f[51] > 11 && !won) {
