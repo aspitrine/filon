@@ -125,11 +125,12 @@ pub struct World {
     trees: [Tree; 5400],
     /// Champ de vision choisi par le joueur : un réglage du navigateur, pas de la partie.
     wide: f32,
+    stats: Stats,
 }
 
 /// Nombre d'octets à sauvegarder, au début de `World`.
 pub fn kept() -> u32 {
-    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4
+    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4 + std.mem.size_of<Stats>()
     (std.mem.size_of<World>() - tail).to_u32()
 }
 
@@ -249,6 +250,7 @@ pub fn reset(mut w: World, seed: u32) {
     w.body = RESTED
     wipe(mut w)
     for i in 0..MAX_BLDS { w.age[i] = 1.0 }
+    forget_stats(mut w)
 }
 
 /// Inscrit un bâtiment au sol, sans rien vérifier.
@@ -285,6 +287,7 @@ fn occupy(mut w: World, b: Bld, id: u32) {
 }
 
 pub fn erase(mut w: World, i: u64) {
+    forget_halt(mut w, i)
     occupy(mut w, w.blds[i], 0)
     w.blds[i] = NO_BLD
 }
@@ -372,6 +375,7 @@ fn guess(kind: u32, level: u32, item: u32) -> u32 {
 /// Avance toute l'usine de `dt` secondes.
 pub fn simulate(mut w: World, dt: f32) {
     w.t += dt
+    tick_stats(mut w, dt)
     if w.launch > 0.0 { w.launch += dt }
     w.ratio = if w.demand > w.supply { w.supply / w.demand } else { 1.0 }
     let demand: f32 = 0.0
@@ -386,6 +390,7 @@ pub fn simulate(mut w: World, dt: f32) {
             GENERATOR => supply += run_generator(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
+        watch(mut w, i, dt)
     }
     w.demand = demand
     w.supply = supply
@@ -447,6 +452,7 @@ fn run_generator(mut w: World, i: u64, dt: f32) -> f32 {
     }
     let on = b.t > 0.0
     b.t = clampf(b.t - dt / 5.0, 0.0, 1.0)
+    if on && b.t <= 0.0 { count_used(mut w, COAL, 1) }
     animate(mut b, on, 1.0, dt)
     w.blds[i] = b
     if on { COAL_POWER } else { 0.0 }
@@ -459,12 +465,18 @@ fn animate(mut b: Bld, on: bool, speed: f32, dt: f32) {
     if b.spin > std.f32.TAU { b.spin -= std.f32.TAU }
 }
 
+/// Recette suivie par une machine ; celle de la foreuse dépend de son gisement et des mèches.
+pub fn work(w: World, b: Bld) -> Recipe {
+    if b.kind != MINER { return recipe(b.recipe) }
+    let time: f32 = if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }
+    Recipe { machine: MINER, tier: 0, time, a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) }
+}
+
 /// Foreuse, fonderie, constructeur ou assembleuse. Renvoie la puissance demandée.
 fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
     if b.recipe == 0 { return 0.0 }
-    let mine = b.kind == MINER
-    let r = if mine { Recipe { machine: MINER, tier: 0, time: (if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }), a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) } } else { recipe(b.recipe) }
+    let r = work(w, b)
     if b.t <= 0.0 && supplied(b, r) && b.out <= r.out.n {
         consume(mut b, r)
         b.t = 0.0001
@@ -475,6 +487,8 @@ fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
         if b.t >= 1.0 {
             b.t = 0.0
             b.out += r.out.n
+            count_made(mut w, r.out.item, r.out.n)
+            for l in [r.a, r.b, r.c, r.d] { count_used(mut w, l.item, l.n) }
         }
     }
     animate(mut b, on, w.ratio, dt)

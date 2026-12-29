@@ -388,6 +388,6 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         50 => pine(mut out, true),
         51 => fern(mut out),
         52 => kelp(mut out),
-        _ => 0,
+        _ => if id >= M_SIGN && id < M_SIGN + HALTS - 1 { sign_model((id - M_SIGN).to_u32() + 1, mut out) } else { 0 },
     }
 }

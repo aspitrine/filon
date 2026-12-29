@@ -13,7 +13,24 @@ function labelKeys() {
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], ["Clic molette", "pipette"], [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
+    : [
+      [move, "marcher, conduire"],
+      [kk("run"), "courir"],
+      [kk("jump"), "sauter, propulseur"],
+      [kk("crouch"), "glisser, plonger"],
+      [kk("use"), "utiliser, extraire"],
+      [kk("build"), "construire"],
+      [`Molette, ${kk("rotate")}`, "tourner"],
+      [kk("height"), "hauteur des convoyeurs"],
+      [kk("remove"), "démonter"],
+      ["Clic molette", "pipette"],
+      [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
+      [kk("inv"), "inventaire"],
+      [kk("map"), "carte"],
+      [kk("stats"), "production"],
+      [kk("drone"), "vue drone"],
+      [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"],
+      ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -142,12 +159,71 @@ function describe() {
 }
 /** État de la machine visée : texte, et vrai si tout va bien. */
 function status() {
-  const kind = f[38];
-  if (kind === GENERATOR) return f[44] > 0.1 ? ["75 MW", true] : ["attend du charbon", false];
-  if (kind === MINER) return f[43] > 1 ? ["sortie bloquée", false] : ["en marche", true];
-  if (!f[39]) return ["sans recette", false];
-  const r = game.recipes[f[39]], missing = r.in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]);
-  return f[40] > 0 ? ["en marche", true] : f[43] > r.n ? ["sortie bloquée", false] : missing.length ? [`attend : ${missing.join(", ").toLowerCase()}`, false] : ["prête", true];
+  const kind = f[38], why = f[EXTRA + 16];
+  if (why === 2) return [`attend : ${game.recipes[f[39]].in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]).join(", ").toLowerCase()}`, false];
+  if (why) return [HALT[why].state, false];
+  if (kind === GENERATOR) return ["75 MW", true];
+  return [f[40] > 0 || kind === MINER ? "en marche" : "prête", true];
+}
+
+// ── Machines arrêtées ───────────────────────────────────────────────────────
+// La raison vient de Blood ; ici, son nom et son signe, les mêmes qu'au-dessus des machines.
+const HALT = [null,
+  { name: "Sans recette", state: "sans recette", color: "#c57dff", shape: "M10 1a9 9 0 1 1-.01 0ZM10 6a4 4 0 1 0 .01 0Z" },
+  { name: "Entrée vide", state: "entrée vide", color: "#ffd21f", shape: "M1 3H19L10 19Z" },
+  { name: "Sortie pleine", state: "sortie bloquée", color: "#ff4a3d", shape: "M3 3H17V17H3Z" },
+  { name: "Manque de courant", state: "ralentie par le manque de courant", color: "#4fd2ff", shape: "M13 0L3 12H9L6 20L17 7H11Z" },
+  { name: "Sans combustible", state: "attend du charbon", color: "#ffffff", shape: "M2 5L5 2L10 7L15 2L18 5L13 10L18 15L15 18L10 13L5 18L2 15L7 10Z" }];
+function haltIcon(why) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+  svg.setAttribute("viewBox", "-1 -1 22 22");
+  svg.setAttribute("class", "sign");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", HALT[why].shape);
+  path.setAttribute("fill", HALT[why].color);
+  path.setAttribute("fill-rule", "evenodd");
+  svg.append(path);
+  return svg;
+}
+/** Le signe d'une raison sur une toile, centré en (x, y). */
+function drawHalt(c, why, x, y, size) {
+  const k = size / 20, shape = new Path2D(HALT[why].shape);
+  c.save();
+  c.translate(x - 10 * k, y - 10 * k);
+  c.scale(k, k);
+  c.strokeStyle = "#14171a"; c.lineWidth = 3; c.stroke(shape);
+  c.fillStyle = HALT[why].color; c.fill(shape, "evenodd");
+  c.restore();
+}
+/** Machine arrêtée que la boussole montre, ou null. */
+let sought = null, checked = 0;
+function seek(why) {
+  const d = (m) => Math.hypot(m.x - f[PLAYER + 24], m.z - f[PLAYER + 25]);
+  sought = game.halts().list.filter((m) => m.why === why).sort((a, b) => d(a) - d(b))[0] ?? null;
+  if (!sought) return;
+  $("stats").close();
+  toast(`${HALT[why].name} : repère sur la boussole, à ${Math.round(d(sought))} m`);
+}
+/** Le repère tombe quand la machine repart ; il suit un changement de raison. */
+function followSought() {
+  const m = game.halts().list.find((m) => m.id === sought.id);
+  sought = m && m.x === sought.x && m.z === sought.z ? m : null;
+}
+function refreshHalts() {
+  const { count } = game.halts();
+  set("halts", count.join(), () => {
+    const total = count.slice(1).reduce((a, b) => a + b, 0);
+    $("haltsP").textContent = total ? "Touchez une raison pour repérer la machine la plus proche." : "Aucune machine arrêtée.";
+    const focus = document.activeElement?.dataset?.halt;
+    $("halts").replaceChildren(...HALT.map((h, why) => {
+      if (!why || !count[why]) return "";
+      const b = el("button", "", haltIcon(why), h.name, el("b", "", String(count[why])));
+      b.dataset.halt = why;
+      b.onclick = () => seek(why);
+      return b;
+    }));
+    if (focus) $("halts").querySelector(`[data-halt="${focus}"]`)?.focus();
+  });
 }
 
 // ── Boussole ────────────────────────────────────────────────────────────────
@@ -165,6 +241,7 @@ function drawCompass() {
   // Rien n'a bougé : le dessin précédent reste valable.
   let still = `${W}|${f[60]}|${f[62]}|${f[PLAYER + 24]}|${f[PLAYER + 25]}|${f[PLAYER + 12]}`;
   for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
+  if (sought) still += `|${sought.id},${sought.why}`;
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -199,6 +276,15 @@ function drawCompass() {
   let best = null;
   game.wrecks.forEach((w, i) => { const d = Math.hypot(w.x - px, w.z - pz); if (!((f[PLAYER + 12] >> i) & 1) && d < 210 && (!best || d < best.d)) best = { ...w, d }; });
   if (best) mark(best.x, best.z, "#5ff0d6");
+  if (sought) {
+    // Hors du champ, le repère reste au bord, du côté où tourner.
+    const d = wrap(Math.atan2(sought.x - px, pz - sought.z) * deg - facing), x = Math.min(W - 24, Math.max(24, W / 2 + (d / half) * (W / 2)));
+    c.globalAlpha = 1;
+    drawHalt(c, sought.why, x, 52, 30);
+    c.fillStyle = HALT[sought.why].color;
+    c.font = '600 21px "Avenir Next", system-ui, sans-serif';
+    c.fillText(`${Math.round(Math.hypot(sought.x - px, sought.z - pz))} m`, x, 88);
+  }
   c.globalAlpha = 1;
 }
 
@@ -229,6 +315,7 @@ function refreshMap() {
   const fog = document.createElement("canvas"), g = fog.getContext("2d"), cloud = new ImageData(64, 64);
   fog.width = fog.height = 64;
   for (let i = 0; i < 4096; i++) cloud.data.set([24, 28, 32, seen[i] ? 0 : 244], i * 4);
+  const stopped = game.halts().list;
   const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
   for (const n of game.nodes) if (known(n.x, n.z)) dot(n.x, n.z, n.rich ? 11 : 8, game.color(n.item), "#f1efea");
   c.fillStyle = "#f1efea";
@@ -241,6 +328,7 @@ function refreshMap() {
   c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
   c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
   for (const m of VEHICLES) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, X(z) - 8, 16, 16); c.strokeRect(X(x) - 8, X(z) - 8, 16, 16); });
+  for (const m of stopped) drawHalt(c, m.why, X(m.x), X(m.z), 19);
   c.save();
   c.translate(X(f[PLAYER + 24]), X(f[PLAYER + 25]));
   c.rotate(Math.atan2(f[62], f[60]));
@@ -253,7 +341,8 @@ function fillMapSide() {
   const line = (color, text, n) => { const i = el("i"); i.style.background = color; return el("li", "", i, text, el("span", "", n ?? "")); };
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])));
+  const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }
@@ -290,6 +379,55 @@ function refreshInventory() {
     $("invP").textContent = seen.length ? "" : "Rien pour l'instant.";
     $("items").replaceChildren(...seen.map((i) => el("div", "slot", itemIcon(i), el("b", "", number.format(f[STOCK + i])), ITEM[i])));
   });
+}
+
+// ── Production ──────────────────────────────────────────────────────────────
+const tenth = (v) => Math.round(v * 10) / 10;
+/** Colonne triée et sens : au départ, les plus grands déficits en tête. */
+let order = { by: "balance", up: true }, counted = 0;
+const flowRows = [];
+function flowRow(i) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), lines = ["gives", "takes"].map((cls) => { const p = document.createElementNS(svg.namespaceURI, "polyline"); p.setAttribute("class", cls); svg.append(p); return p; });
+  svg.setAttribute("viewBox", "0 0 118 30");
+  svg.setAttribute("aria-hidden", "true");
+  return { tr: el("tr", "", el("td", "", itemIcon(i), ITEM[i]), el("td"), el("td"), el("td"), el("td", "", svg)), lines };
+}
+/** Une courbe sur la largeur fixe de cinq minutes : ce qui n'a pas été observé reste vide, à gauche. */
+const curve = (values, filled, top) => Array.from(values.subarray(values.length - filled), (v, k) => `${((118 * (values.length - filled + k)) / (values.length - 1)).toFixed(1)},${(29 - (28 * v) / top).toFixed(1)}`).join(" ");
+function refreshFlows() {
+  refreshHalts();
+  const { filled, rows } = game.flows();
+  const shown = rows.filter((r) => r.item && ITEM[r.item] && (r.made > 0 || r.used > 0 || r.gives.some((v) => v > 0) || r.takes.some((v) => v > 0)));
+  const value = { name: (r) => ITEM[r.item], made: (r) => tenth(r.made), used: (r) => tenth(r.used), balance: (r) => tenth(r.made - r.used) }[order.by];
+  shown.sort((a, b) => { const x = value(a), y = value(b); return (order.up ? 1 : -1) * (typeof x === "string" ? x.localeCompare(y, "fr") : x - y) || a.item - b.item; });
+  for (const r of shown) {
+    const row = (flowRows[r.item] ||= flowRow(r.item)), balance = tenth(r.made - r.used), k = "flows" + r.item;
+    set(k, [tenth(r.made), tenth(r.used), balance].join(), () => {
+      const cells = row.tr.children;
+      cells[1].textContent = number.format(tenth(r.made));
+      cells[2].textContent = number.format(tenth(r.used));
+      cells[3].textContent = `${balance < 0 ? "▼ " : balance > 0 ? "+" : ""}${number.format(balance)}`;
+      row.tr.classList.toggle("short", balance < 0);
+    });
+    set(k + "c", `${filled}|${r.gives}|${r.takes}`, () => {
+      const top = Math.max(1, ...r.gives, ...r.takes);
+      row.lines[0].setAttribute("points", curve(r.gives, filled, top));
+      row.lines[1].setAttribute("points", curve(r.takes, filled, top));
+    });
+  }
+  set("flowsO", shown.map((r) => r.item).join(), () => { $("flows").tBodies[0].replaceChildren(...shown.map((r) => flowRows[r.item].tr)); $("flows").hidden = !shown.length; $("flowsE").hidden = !!shown.length; });
+  for (const th of $("flows").querySelectorAll("th[data-sort]")) {
+    const sort = th.dataset.sort !== order.by ? null : order.up ? "ascending" : "descending";
+    if (th.getAttribute("aria-sort") !== sort) { if (sort) th.setAttribute("aria-sort", sort); else th.removeAttribute("aria-sort"); }
+  }
+}
+function openStats() { counted = 0; open("stats"); refreshFlows(); }
+function bindFlows() {
+  for (const th of $("flows").querySelectorAll("th[data-sort]")) th.onclick = () => {
+    // Au premier clic : les noms de A à Z, les débits du plus grand au plus petit, le solde du pire au meilleur.
+    order = { by: th.dataset.sort, up: order.by === th.dataset.sort ? !order.up : th.dataset.sort === "name" || th.dataset.sort === "balance" };
+    refreshFlows();
+  };
 }
 
 let machine = 0;
@@ -421,7 +559,7 @@ function showDrone() {
   $("hud").classList.toggle("walk", !drone);
   for (const id of ["tUse", "tJump", "tDive"]) $(id).hidden = drone;
 }
-function begin() { was = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); }
+function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); }
 function fresh() {
   won = false;
   game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -531,7 +669,7 @@ const undoKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", stats: "stats" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
@@ -563,6 +701,7 @@ function bindKeys() {
     else if (a === "cancel") cancel();
     else if (a === "ship") ship();
     else if (a === "map") openMap();
+    else if (a === "stats") openStats();
     else return;
     e.preventDefault();
   });
@@ -701,6 +840,8 @@ function bindButtons() {
   $("bBuild").onclick = openBuild;
   $("bInv").onclick = () => open("inv");
   $("bMap").onclick = openMap;
+  $("bStats").onclick = openStats;
+  bindFlows();
   $("menuB").onclick = pause;
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
@@ -797,11 +938,13 @@ function frame(now) {
     react();
     refreshBar(); refreshHeld(); refreshOrder(); refreshGauges();
     set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
+    if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
+    if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }
     sound.hum(Math.min(0.12, f[47] * 0.0012));
     if ((sinceSave += elapsed) > 10) { sinceSave = 0; save(); }
     if (f[51] > 11 && !won) {

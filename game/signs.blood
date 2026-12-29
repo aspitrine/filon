@@ -1,0 +1,57 @@
+/// Signaux flottants des machines arrêtées. Chaque raison a sa forme et sa couleur.
+namespace filon
+
+/// Au-delà, en mètres autour du joueur ou du point que survole le drone, les signaux sont tus.
+pub const SIGN_REACH: f32 = 70.0
+/// Inclinaison vers l'arrière : la forme se lit à pied comme depuis le drone.
+const SIGN_TILT: f32 = 0.62
+
+fn sign_color(why: u32) -> math.Vec3 {
+    match why {
+        NO_RECIPE => math.Vec3.new(0.70, 0.20, 1.0),
+        NO_INPUT => math.Vec3.new(1.0, 0.70, 0.03),
+        FULL => math.Vec3.new(1.0, 0.07, 0.04),
+        NO_POWER => math.Vec3.new(0.08, 0.70, 1.0),
+        _ => math.Vec3.new(1.0, 1.0, 1.0),
+    }
+}
+
+/// Forme de la raison `why`, de face vers +x, environ 1 m de haut.
+pub fn sign_model(why: u32, mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    match why {
+        // Anneau : rien à faire.
+        NO_RECIPE => n = ring(mut out, n, 0, math.Vec3.ZERO, 0.38, 0.11, 20, PAINT)
+        // Triangle pointe en bas : il manque ce qui entre.
+        NO_INPUT => {
+            n = bar(mut out, n, v(0.0, 0.34, -0.46), v(0.0, 0.34, 0.46), 0.11, PAINT)
+            n = bar(mut out, n, v(0.0, 0.34, -0.46), v(0.0, -0.46, 0.0), 0.11, PAINT)
+            n = bar(mut out, n, v(0.0, 0.34, 0.46), v(0.0, -0.46, 0.0), 0.11, PAINT)
+        }
+        // Carré plein : rien ne sort.
+        FULL => n = block(mut out, n, 0.0, 0.0, 0.0, 0.11, 0.39, 0.39, 0.04, PAINT)
+        // Éclair. Vu de face, +z est à gauche.
+        NO_POWER => {
+            n = hose(mut out, n, v(0.0, 0.62, -0.20), v(0.0, 0.27, 0.05), v(0.0, -0.08, 0.30), 0.11, 0.14, 1, 8, 0.0, PAINT)
+            n = bar(mut out, n, v(0.0, -0.08, 0.30), v(0.0, 0.10, -0.30), 0.09, PAINT)
+            n = hose(mut out, n, v(0.0, 0.10, -0.30), v(0.0, -0.27, -0.06), v(0.0, -0.64, 0.18), 0.16, 0.01, 1, 8, 0.0, PAINT)
+        }
+        // Croix : plus de combustible.
+        _ => {
+            n = bar(mut out, n, v(0.0, 0.42, -0.42), v(0.0, -0.42, 0.42), 0.12, PAINT)
+            n = bar(mut out, n, v(0.0, -0.42, -0.42), v(0.0, 0.42, 0.42), 0.12, PAINT)
+        }
+    }
+    let (s, c) = SIGN_TILT.sin_cos()
+    for i in 0..n {
+        // Position puis normale.
+        for k in 0..2u64 {
+            let o = i * 8 + 3 * k
+            let x = out[o]
+            let y = out[o + 1]
+            out[o] = c * x - s * y
+            out[o + 1] = s * x + c * y
+        }
+    }
+    n
+}

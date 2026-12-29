@@ -1,0 +1,163 @@
+/// Statistiques de l'usine : ce qui est produit et consommé par minute. Tenues en mémoire, jamais
+/// sauvegardées : elles repartent de zéro à chaque partie commencée ou rechargée.
+///
+/// Seuls les bâtiments comptent : l'établi et l'extraction à la main n'en font pas partie. Une fournée
+/// compte à son achèvement, pour ce qu'elle sort comme pour ce qu'elle a pris.
+namespace filon
+
+/// Durée d'une tranche de temps, en secondes, et nombre de tranches gardées : cinq minutes.
+pub const SLICE: f32 = 5.0
+pub const SLICES: u64 = 60
+/// Tranches achevées dans la moyenne, en plus de celle en cours : une minute environ.
+const RECENT: u64 = 11
+/// Tranches réunies pour un point de la courbe.
+const SMOOTH: u64 = 4
+
+/// Un anneau de tranches, `made` et `used` rangés tranche par tranche (60 × 48).
+@repr(C)
+pub struct Stats {
+    head: u32, filled: u32, age: f32, made: [u32; 2880], used: [u32; 2880],
+    /// Par bâtiment : raison d'arrêt signalée, et secondes passées à ne pas marcher.
+    halt: [u32; 4000], idle: [f32; 4000],
+}
+pub const NO_STATS: Stats = Stats { head: 0, filled: 0, age: 0.0, made: [0; 2880], used: [0; 2880], halt: [0; 4000], idle: [0.0; 4000] }
+
+/// Oublie tout ce qui a été observé.
+pub fn forget_stats(mut w: World) {
+    w.stats.head = 0
+    w.stats.filled = 0
+    w.stats.age = 0.0
+    for i in 0..SLICES * ITEMS {
+        w.stats.made[i] = 0
+        w.stats.used[i] = 0
+    }
+    for i in 0..MAX_BLDS { forget_halt(mut w, i) }
+}
+
+pub fn tick_stats(mut w: World, dt: f32) {
+    w.stats.age += dt
+    if w.stats.age < SLICE { return }
+    w.stats.age -= SLICE
+    w.stats.head = (w.stats.head + 1) % SLICES.to_u32()
+    if w.stats.filled < SLICES.to_u32() - 1 { w.stats.filled += 1 }
+    let row = w.stats.head.to_u64() * ITEMS
+    for i in 0..ITEMS {
+        w.stats.made[row + i] = 0
+        w.stats.used[row + i] = 0
+    }
+}
+
+/// À appeler là où un bâtiment sort ou détruit réellement des objets.
+pub fn count_made(mut w: World, item: u32, n: u32) { if n > 0 { w.stats.made[w.stats.head.to_u64() * ITEMS + item.to_u64()] += n } }
+pub fn count_used(mut w: World, item: u32, n: u32) { if n > 0 { w.stats.used[w.stats.head.to_u64() * ITEMS + item.to_u64()] += n } }
+
+/// Place de la tranche d'il y a `ago` tranches.
+fn row_of(w: World, ago: u64) -> u64 { (w.stats.head.to_u64() + SLICES - ago) % SLICES * ITEMS }
+
+/// Temps couvert par la moyenne : le temps réellement observé, tant que la minute n'est pas écoulée.
+fn covered(w: World) -> f32 { std.f32.max(std.num.min(w.stats.filled.to_u64(), RECENT).to_f32() * SLICE + w.stats.age, 1.0) }
+
+/// Objets produits (`made` vrai) ou consommés par minute, sur la dernière minute.
+pub fn per_minute(w: World, item: u32, made: bool) -> f32 {
+    let sum: u32 = 0
+    for ago in 0..std.num.min(w.stats.filled.to_u64(), RECENT) + 1 {
+        let k = row_of(w, ago) + item.to_u64()
+        sum += if made { w.stats.made[k] } else { w.stats.used[k] }
+    }
+    sum.to_f32() * 60.0 / covered(w)
+}
+
+/// Point de la courbe d'il y a `ago` tranches achevées, par minute.
+fn point(w: World, item: u64, ago: u64, made: bool) -> f32 {
+    let filled = w.stats.filled.to_u64()
+    if ago > filled { return 0.0 }
+    let sum: u32 = 0
+    let n: u64 = 0
+    for k in ago..std.num.min(ago + SMOOTH, filled + 1) {
+        let at = row_of(w, k) + item
+        sum += if made { w.stats.made[at] } else { w.stats.used[at] }
+        n += 1
+    }
+    sum.to_f32() * 60.0 / (n.to_f32() * SLICE)
+}
+
+/// Pour la page : points par courbe, tranches achevées, largeur d'une ligne, puis une ligne par objet :
+/// produit et consommé par minute, la courbe du produit et celle du consommé, de la plus ancienne à la
+/// plus récente.
+pub fn flows(w: World, mut out: [f32]) -> u64 {
+    let points = SLICES - 1
+    let width = 2 + 2 * points
+    out[0] = points.to_f32()
+    out[1] = w.stats.filled.to_f32()
+    out[2] = width.to_f32()
+    for i in 0..ITEMS {
+        let o = 3 + i * width
+        out[o] = per_minute(w, i.to_u32(), true)
+        out[o + 1] = per_minute(w, i.to_u32(), false)
+        for p in 0..points {
+            out[o + 2 + p] = point(w, i, points - p, true)
+            out[o + 2 + points + p] = point(w, i, points - p, false)
+        }
+    }
+    3 + ITEMS * width
+}
+
+// ── Machines arrêtées ───────────────────────────────────────────────────────
+
+pub const RUNNING: u32 = 0
+pub const NO_RECIPE: u32 = 1
+pub const NO_INPUT: u32 = 2
+pub const FULL: u32 = 3
+pub const NO_POWER: u32 = 4
+pub const NO_FUEL: u32 = 5
+pub const HALTS: u64 = 6
+/// Temps d'arrêt avant de le signaler, pour ne pas clignoter entre deux fournées.
+pub const PATIENCE: f32 = 3.0
+/// Part du courant demandé en dessous de laquelle une machine est dite manquer de courant.
+const STARVED: f32 = 0.9
+
+/// Pourquoi ce bâtiment ne marche-t-il pas ? Le seul endroit à compléter pour un nouveau bâtiment.
+pub fn halt_reason(w: World, b: Bld) -> u32 {
+    match b.kind {
+        MINER | SMELTER | MAKER | ASSEMBLER => {
+            if b.recipe == 0 { return NO_RECIPE }
+            let r = work(w, b)
+            if b.t <= 0.0 && b.out > r.out.n { FULL } else if b.t <= 0.0 && !supplied(b, r) { NO_INPUT } else if w.ratio < STARVED { NO_POWER } else { RUNNING }
+        }
+        GENERATOR => if b.t <= 0.0 && b.a == 0 { NO_FUEL } else { RUNNING },
+        _ => RUNNING,
+    }
+}
+
+/// Suit le bâtiment `i` d'un pas à l'autre : un arrêt n'est signalé que s'il dure.
+pub fn watch(mut w: World, i: u64, dt: f32) {
+    let why = halt_reason(w, w.blds[i])
+    if why == RUNNING {
+        forget_halt(mut w, i)
+        return
+    }
+    if w.stats.idle[i] < PATIENCE { w.stats.idle[i] += dt }
+    if w.stats.idle[i] >= PATIENCE { w.stats.halt[i] = why }
+}
+
+pub fn forget_halt(mut w: World, i: u64) {
+    w.stats.halt[i] = RUNNING
+    w.stats.idle[i] = 0.0
+}
+
+/// Pour la page : nombre de machines arrêtées par raison, puis numéro plus un, x, z et raison de chacune.
+pub fn halts(w: World, mut out: [f32]) -> u64 {
+    for k in 0..HALTS { out[k] = 0.0 }
+    let o = HALTS
+    for i in 0..w.top.to_u64() {
+        let why = w.stats.halt[i]
+        if why == RUNNING { continue }
+        out[why.to_u64()] += 1.0
+        out[o] = (i + 1).to_f32()
+        out[o + 1] = w.blds[i].x.to_f32() + 0.5
+        out[o + 2] = w.blds[i].y.to_f32() + 0.5
+        out[o + 3] = why.to_f32()
+        o += 4
+    }
+    o
+}

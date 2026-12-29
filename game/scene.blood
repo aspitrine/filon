@@ -20,14 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 53
+pub const MODELS: u64 = 58
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 53] = [
+pub const CAP: [u32; 58] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
+    600, 600, 600, 600, 600,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -82,6 +83,8 @@ const M_GIANT_FAR: u64 = 49
 const M_PINE_FAR: u64 = 50
 const M_FERN: u64 = 51
 const M_KELP: u64 = 52
+/// Signaux d'arrêt, un par raison, dans l'ordre : sans recette, entrée vide, sortie pleine, courant, combustible.
+const M_SIGN: u64 = 53
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -343,7 +346,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 53] }
+struct Base { at: [u64; 58] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -401,7 +404,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 53] }
+    let base = Base { at: [0; 58] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -427,6 +430,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
         // Les bâtiments très lointains ne se verraient pas.
         if w.blds[i].kind != 0 && far_from(w.blds[i].x.to_f32(), w.blds[i].y.to_f32(), c.eye.x, c.eye.z) < 260.0 { draw_bld(w, i, mut out, base) }
     }
+    draw_signs(w, c, mut out, base)
     draw_cars(w, mut out, base)
     draw_ghost(w, mut out, base)
     if w.drone == 0 && w.riding == 0 && w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
@@ -477,6 +481,8 @@ fn status(w: World, mut out: [f32]) {
     out[58] = w.hy.to_f32()
     out[59] = w.zoom
     out[71] = w.height.to_f32()
+    // Raison d'arrêt du bâtiment visé, sans le délai des signaux.
+    out[EXTRA + 16] = halt_reason(w, b).to_f32()
     out[RESERVES] = b.a.to_f32()
     out[RESERVES + 1] = b.b.to_f32()
     out[RESERVES + 2] = b.c.to_f32()
@@ -578,6 +584,25 @@ fn draw_item(mut out: [f32], base: Base, item: u32, x: i32, y: i32, z: u32, m: u
     let az = dy(m).to_f32() * (1.0 - bend) + dy(d).to_f32() * bend
     let q = (ax * ax + az * az).sqrt() + 0.0001
     emit(mut out, base, item_model(item), Inst { p, c: ax / q, s: az / q, color: item_color(item) })
+}
+
+/// Un signal au-dessus de chaque machine arrêtée, tourné vers l'œil et grossi au loin.
+fn draw_signs(w: World, c: Cam, mut out: [f32], base: Base) {
+    for i in 0..w.top.to_u64() {
+        let why = w.stats.halt[i]
+        if why == RUNNING { continue }
+        let b = w.blds[i]
+        let p = center(b.x, b.y)
+        if far_from(p.x, p.z, w.px, w.pz) > SIGN_REACH { continue }
+        let vx = c.eye.x - p.x
+        let vz = c.eye.z - p.z
+        let flat = (vx * vx + vz * vz).sqrt() + 0.001
+        let size = clampf(c.eye.sub(p).length() / 34.0, 0.75, 1.7)
+        let y = std.f32.max(tall(b.kind), 3.0) + 0.5 + 0.45 * size + 0.08 * (w.t * 2.5).sin()
+        // Vu d'aplomb, le signal garde le cap de la caméra.
+        let (cs, sn) = if flat > 1.0 { (vx / flat, vz / flat) } else { (-w.yaw.cos(), -w.yaw.sin()) }
+        emit(mut out, base, M_SIGN + why.to_u64() - 1, Inst { p: math.Vec3.new(p.x, y, p.z), scale: size, c: cs, s: sn, color: sign_color(why), alpha: 0.95, extra: 2.0 })
+    }
 }
 
 fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {

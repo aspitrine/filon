@@ -62,7 +62,16 @@ pub fn g_size_v3() -> u32 { std.mem.size_of<WorldV3>().to_u32() }
 pub fn g_from_v3(old: WorldV3, mut w: World) -> u32 { if from_v3(old, mut w) { 1 } else { 0 } }
 /// Calcule le relief et la végétation ; à appeler après `g_reset` ou une sauvegarde rechargée.
 @export("g_shape")
-pub fn g_shape(mut w: World) { shape(mut w) }
+pub fn g_shape(mut w: World) {
+    shape(mut w)
+    forget_stats(mut w)
+}
+/// Production et consommation par objet (voir `flows`).
+@export("g_flows")
+pub fn g_flows(w: World, mut out: [f32]) -> u32 { flows(w, mut out).to_u32() }
+/// Machines arrêtées, pour la carte et le panneau (voir `halts`).
+@export("g_halts")
+pub fn g_halts(w: World, mut out: [f32]) -> u32 { halts(w, mut out).to_u32() }
 /// Octets à sauvegarder, au début de la partie.
 @export("g_kept")
 pub fn g_kept() -> u32 { kept() }
@@ -212,6 +221,33 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     g_warp(mut w, 0.0, 0.0)
     g_texture(0, mut pixels)
     g_seen(w, mut out)
-    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size_v3() + g_from_v3(last, mut w) + g_layout(mut out) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) + g_sample(mut w) + g_setup(mut w, 0) + g_undo(mut w) +
-        g_draw(w, 1.0, mut out) + g_terrain(w, mut out) + g_model(0, mut out) + g_base(0) + g_tables(mut out)
+    let n: u32 = 0
+    n += g_hold(mut w, 0, 0, 0.0)
+    n += g_size_v2()
+    n += g_from_v2(older, mut w)
+    n += g_kept()
+    n += g_board(mut w)
+    n += g_pack(mut w)
+    n += g_size_v1()
+    n += g_from_v1(old, mut w)
+    n += g_size_v3()
+    n += g_from_v3(last, mut w)
+    n += g_layout(mut out)
+    n += g_size()
+    n += g_version()
+    n += g_frame()
+    n += g_click(mut w)
+    n += g_recipe(mut w, 0, 0)
+    n += g_ship(mut w)
+    n += g_sample(mut w)
+    n += g_setup(mut w, 0)
+    n += g_undo(mut w)
+    n += g_flows(w, mut out)
+    n += g_halts(w, mut out)
+    n += g_draw(w, 1.0, mut out)
+    n += g_terrain(w, mut out)
+    n += g_model(0, mut out)
+    n += g_base(0)
+    n += g_tables(mut out)
+    n
 }
