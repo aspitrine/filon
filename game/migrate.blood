@@ -1,6 +1,7 @@
-/// Lecture des anciennes sauvegardes : version 1, d'avant les convoyeurs en hauteur, et version 2,
-/// d'avant le corps du joueur.
-/// Ces structures décrivent des parties existantes : ne pas les modifier.
+/// Lecture des anciennes sauvegardes : version 1, d'avant les convoyeurs en hauteur, version 2,
+/// d'avant le corps du joueur, et version 3, d'avant les recettes à quatre ingrédients.
+/// Ces structures décrivent des parties existantes : ne pas les modifier. Toutes les tailles y sont
+/// en chiffres, et aucun type du jeu n'y entre.
 namespace filon
 
 @repr(C) @derive(Copy)
@@ -18,8 +19,37 @@ pub struct WorldV1 {
     px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
     tool: u32, dir: u32, hover: u32, hx: i32, hy: i32, laying: u32, sx: i32, sy: i32, sdir: u32,
     path_n: u32, path_state: u32, top: u32,
-    stock: [u32; 24], blds: [BldV1; 1600], grid: [u32; 9216], trees: [Tree; 460], path: [StepV1; 120],
+    stock: [u32; 24], blds: [BldV1; 1600], grid: [u32; 9216], trees: [u32; 2300], path: [StepV1; 120],
     dist: [u32; 9216], queue: [u32; 9216],
+}
+
+/// Bâtiment des versions 2 et 3.
+@repr(C) @derive(Copy)
+pub struct BldV3 {
+    kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32, recipe: u32, t: f32, a: u32, b: u32, out: u32,
+    item0: u32, item1: u32, pos0: f32, pos1: f32, from0: u32, from1: u32, turn: u32, busy: f32, spin: f32,
+}
+
+@repr(C) @derive(Copy)
+pub struct BodyV3 {
+    vx: f32, vz: f32, air: f32, fuel: f32, thrust: u32, slide: u32, crouch: u32, jump: u32,
+    phase: f32, gait: f32, dip: f32, low: f32, rush: f32, lag_x: f32, lag_y: f32, raise: f32,
+    steps: u32, lands: u32, breath: f32, swim: u32, what: u32, target: u32, chain: u32, hold: f32,
+}
+
+@repr(C) @derive(Copy)
+pub struct CarV3 { kind: u32, x: f32, y: f32, z: f32, yaw: f32, speed: f32, vy: f32, pitch: f32, roll: f32 }
+
+/// La version 3 ne sauvegardait que le début de la partie, jusqu'à la grille.
+@repr(C)
+pub struct WorldV3 {
+    version: u32, seed: u32, t: f32, level: u32, launch: f32, supply: f32, demand: f32, ratio: f32,
+    px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
+    tool: u32, dir: u32, hover: u32, hx: i32, hy: i32, laying: u32, sx: i32, sy: i32, sdir: u32, sz: u32,
+    height: u32, path_n: u32, path_state: u32, top: u32,
+    stock: [u32; 24], body: BodyV3, ax: f32, az: f32, found: u32, gems: u32, places: u32,
+    bumps: u32, rescues: u32, riding: u32, cars: [CarV3; 8], seen: [u32; 4096], blds: [BldV3; 4000],
+    age: [f32; 4000], grid: [u16; 786432],
 }
 
 @repr(C)
@@ -28,7 +58,7 @@ pub struct WorldV2 {
     px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
     tool: u32, dir: u32, hover: u32, hx: i32, hy: i32, laying: u32, sx: i32, sy: i32, sdir: u32, sz: u32,
     height: u32, path_n: u32, path_state: u32, top: u32,
-    stock: [u32; 24], blds: [Bld; 1600], grid: [u32; 27648], trees: [Tree; 460], path: [Step; 120],
+    stock: [u32; 24], blds: [BldV3; 1600], grid: [u32; 27648], trees: [u32; 2300], path: [u32; 840],
     dist: [u32; 9216], queue: [u32; 9216],
 }
 
@@ -36,14 +66,14 @@ pub struct WorldV2 {
 pub fn from_v1(o: WorldV1, mut w: World) -> bool {
     if o.version != 1 { return false }
     revive(mut w, o.seed, o.t, o.level, o.launch)
-    for i in 0..ITEMS { w.stock[i] = o.stock[i] }
+    for i in 0..24u64 { w.stock[i] = o.stock[i] }
     for i in 0..1600u64 {
         let b = o.blds[i]
         if b.kind == 0 { continue }
         settle_in(mut w, i, Bld {
-            kind: b.kind, x: b.x, y: b.y, dir: b.dir, z: 0, z2: 0, recipe: b.recipe, t: b.t, a: b.a, b: b.b, out: b.out,
+            kind: b.kind, x: b.x, y: b.y, dir: b.dir, recipe: b.recipe, t: b.t, a: b.a, b: b.b, out: b.out,
             item0: b.item0, item1: b.item1, pos0: b.pos0, pos1: b.pos1, from0: b.from0, from1: b.from1,
-            turn: b.turn, busy: b.busy, spin: b.spin,
+            turn: b.turn, busy: b.busy, spin: b.spin, ..NO_BLD
         })
     }
     true
@@ -52,12 +82,75 @@ pub fn from_v1(o: WorldV1, mut w: World) -> bool {
 pub fn from_v2(o: WorldV2, mut w: World) -> bool {
     if o.version != 2 { return false }
     revive(mut w, o.seed, o.t, o.level, o.launch)
-    for i in 0..ITEMS { w.stock[i] = o.stock[i] }
-    for i in 0..1600u64 { if o.blds[i].kind != 0 { settle_in(mut w, i, o.blds[i]) } }
+    for i in 0..24u64 { w.stock[i] = o.stock[i] }
+    for i in 0..1600u64 { if o.blds[i].kind != 0 { settle_in(mut w, i, bld_v3(o.blds[i])) } }
     true
 }
 
-/// Partie vide à compléter. Le joueur se réveille devant la base, sur son île agrandie.
+/// La version 3 avait la même île : tout est gardé. Les champs nouveaux restent à leur valeur de départ.
+pub fn from_v3(o: WorldV3, mut w: World) -> bool {
+    if o.version != 3 { return false }
+    revive(mut w, o.seed, o.t, o.level, o.launch)
+    w.seed = o.seed
+    w.supply = o.supply
+    w.demand = o.demand
+    w.ratio = o.ratio
+    w.px = o.px
+    w.pz = o.pz
+    w.py = o.py
+    w.vy = o.vy
+    w.yaw = o.yaw
+    w.pitch = o.pitch
+    w.zoom = o.zoom
+    w.drone = o.drone
+    w.tool = o.tool
+    w.dir = o.dir
+    w.hover = o.hover
+    w.hx = o.hx
+    w.hy = o.hy
+    w.laying = o.laying
+    w.sx = o.sx
+    w.sy = o.sy
+    w.sdir = o.sdir
+    w.sz = o.sz
+    w.height = o.height
+    for i in 0..24u64 { w.stock[i] = o.stock[i] }
+    let h = o.body
+    w.body = Body {
+        vx: h.vx, vz: h.vz, air: h.air, fuel: h.fuel, thrust: h.thrust, slide: h.slide, crouch: h.crouch, jump: h.jump,
+        phase: h.phase, gait: h.gait, dip: h.dip, low: h.low, rush: h.rush, lag_x: h.lag_x, lag_y: h.lag_y, raise: h.raise,
+        steps: h.steps, lands: h.lands, breath: h.breath, swim: h.swim, what: h.what, target: h.target, chain: h.chain, hold: h.hold,
+    }
+    w.ax = o.ax
+    w.az = o.az
+    w.found = o.found
+    w.gems = o.gems
+    w.places = o.places
+    w.bumps = o.bumps
+    w.rescues = o.rescues
+    w.riding = o.riding
+    for i in 0..8u64 {
+        let c = o.cars[i]
+        w.cars[i] = Car { kind: c.kind, x: c.x, y: c.y, z: c.z, yaw: c.yaw, speed: c.speed, vy: c.vy, pitch: c.pitch, roll: c.roll }
+    }
+    for i in 0..4096u64 { w.seen[i] = o.seen[i] }
+    for i in 0..4000u64 {
+        w.age[i] = o.age[i]
+        if o.blds[i].kind != 0 { settle_in(mut w, i, bld_v3(o.blds[i])) }
+    }
+    w.top = o.top
+    true
+}
+
+fn bld_v3(b: BldV3) -> Bld {
+    Bld {
+        kind: b.kind, x: b.x, y: b.y, dir: b.dir, z: b.z, z2: b.z2, recipe: b.recipe, t: b.t, a: b.a, b: b.b, out: b.out,
+        item0: b.item0, item1: b.item1, pos0: b.pos0, pos1: b.pos1, from0: b.from0, from1: b.from1,
+        turn: b.turn, busy: b.busy, spin: b.spin, ..NO_BLD
+    }
+}
+
+/// Partie vide à compléter, où le joueur se tient devant la base.
 fn revive(mut w: World, seed: u32, t: f32, level: u32, launch: f32) {
     reset(mut w, seed)
     // La base posée par `reset` cède la place à celle de la sauvegarde.

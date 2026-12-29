@@ -59,7 +59,7 @@ pub fn set_height(mut w: World, z: u32) {
 
 /// Prend un outil (0 = mains libres), au sol, et abandonne le tracé en cours.
 pub fn take(mut w: World, tool: u32) {
-    w.tool = if tool == REMOVE || (tool >= MINER && tool <= GENERATOR || is_car(tool)) && tier_of(tool) <= w.level { tool } else { 0 }
+    w.tool = if is_tool(tool) && tier_of(tool) <= w.level { tool } else { 0 }
     w.laying = 0
     w.height = 0
     aim(mut w)
@@ -394,6 +394,8 @@ pub fn set_recipe(mut w: World, id: u32, r: u32) -> bool {
     w.blds[i].recipe = r
     w.blds[i].a = 0
     w.blds[i].b = 0
+    w.blds[i].c = 0
+    w.blds[i].d = 0
     w.blds[i].out = 0
     w.blds[i].t = 0.0
     true

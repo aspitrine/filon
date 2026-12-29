@@ -31,19 +31,26 @@ async function loadGame() {
   const world = alloc(size), frame = alloc(frameFloats * 4), scratch = alloc(scratchFloats * 4);
   let pixels = 0;
   const view = (p, n) => new Float32Array(w.memory.buffer, p, n);
-  const n = w.g_tables(scratch, scratchFloats) >>> 0, table = view(scratch, n).slice();
-  const row = (i) => table.subarray(i * 9, i * 9 + 9);
-  const lots = (r) => [[r[3], r[4]], [r[5], r[6]], [r[7], r[8]]].filter(([, k]) => k > 0);
+  readLayout(view(scratch, w.g_layout(scratch, scratchFloats) >>> 0).slice());
+  // La première ligne des tables donne leur largeur, le nombre de cristaux, puis le nombre de lignes de chacune.
+  const table = view(scratch, w.g_tables(scratch, scratchFloats) >>> 0).slice(), [width, gems, ...sizes] = table;
+  let next = 1;
+  const [items, recipes, kinds, orders, looks, nodes, wrecks] = sizes.slice(0, 7).map((count) =>
+    Array.from({ length: count }, () => table.subarray(next * width, ++next * width)));
+  /** Les lots (objet, quantité) rangés à partir de la place `from`, sans les vides. */
+  const lots = (r, from, count) => Array.from({ length: count }, (_, k) => [r[from + 2 * k], r[from + 2 * k + 1]]).filter(([, q]) => q > 0);
   return {
-    frameFloats, size,
-    color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = row(i); return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
-    recipes: Array.from({ length: 16 }, (_, id) => { const r = row(24 + id); return { id, machine: r[0], tier: r[1], time: r[2], a: r[3], na: r[4], b: r[5], nb: r[6], out: r[7], n: r[8] }; }),
-    kinds: Array.from({ length: 14 }, (_, k) => { const r = row(40 + k); return { tier: r[0], watts: r[1], cost: lots(r) }; }),
-    orders: Array.from({ length: 6 }, (_, k) => lots(row(54 + k))),
-    paint: (k) => Array.from(row(60 + k).subarray(0, 3)),
-    itemLook: (i) => ({ model: row(i)[3], color: Array.from(row(i).subarray(0, 3)) }),
-    nodes: Array.from({ length: 28 }, (_, k) => { const r = row(74 + k); return { x: r[0] + 0.5, z: r[1] + 0.5, item: r[2], rich: r[3] === 1 }; }),
-    wrecks: Array.from({ length: 8 }, (_, k) => ({ x: row(102 + k)[0], z: row(102 + k)[1] })),
+    frameFloats, size, gems,
+    color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = items[i]; return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
+    recipes: recipes.map((r, id) => ({ id, machine: r[0], tier: r[1], time: r[2], out: r[3], n: r[4], in: lots(r, 5, 4) })),
+    kinds: kinds.map((r) => ({ tier: r[0], watts: r[1], cost: lots(r, 3, 3) })),
+    orders: orders.map((r) => lots(r, 3, 3)),
+    paint: (k) => Array.from(looks[k].subarray(0, 3)),
+    /** Modèles de l'icône d'un bâtiment. */
+    parts: (k) => Array.from(looks[k].subarray(4, 4 + looks[k][3])),
+    itemLook: (i) => ({ model: items[i][3], color: Array.from(items[i].subarray(0, 3)) }),
+    nodes: nodes.map((r) => ({ x: r[0] + 0.5, z: r[1] + 0.5, item: r[2], rich: r[3] === 1 })),
+    wrecks: wrecks.map((r) => ({ x: r[0], z: r[1] })),
     reset: (seed) => { w.g_reset(world, seed); w.g_shape(world); },
     hold: (what, arg, dt) => w.g_hold(world, what, arg, dt) >>> 0,
     warp: (x, z) => w.g_warp(world, x, z),
@@ -73,7 +80,7 @@ async function loadGame() {
       const version = this.readable(b);
       if (!version) return false;
       let ok = true;
-      if (version === 3) this.bytes().set(b);
+      if (version === w.g_version()) this.bytes().set(b);
       else {
         const old = alloc(b.length);
         new Uint8Array(w.memory.buffer, old, b.length).set(b);
@@ -85,7 +92,7 @@ async function loadGame() {
       return ok;
     },
     /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
-    readable(b) { const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: kept }[v] ? v : 0; },
+    readable(b) { const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), [w.g_version()]: kept }[v] ? v : 0; },
   };
 }
 

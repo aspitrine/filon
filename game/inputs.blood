@@ -1,0 +1,38 @@
+/// Ingrédients d'une recette, jusqu'à quatre : réserves d'une machine et fabrication à l'établi.
+namespace filon
+
+/// La recette demande-t-elle cet objet ?
+pub fn uses(r: Recipe, item: u32) -> bool { item == r.a.item || item == r.b.item || item == r.c.item || item == r.d.item }
+
+/// Range un objet dans la réserve qui l'attend. Chacune garde de quoi faire deux fournées, plus un.
+pub fn feed(mut b: Bld, r: Recipe, item: u32) -> bool {
+    if item == r.a.item && b.a < r.a.n * 2 + 1 {
+        b.a += 1
+    } else if item == r.b.item && b.b < r.b.n * 2 + 1 {
+        b.b += 1
+    } else if item == r.c.item && b.c < r.c.n * 2 + 1 {
+        b.c += 1
+    } else if item == r.d.item && b.d < r.d.n * 2 + 1 {
+        b.d += 1
+    } else {
+        return false
+    }
+    true
+}
+
+/// La machine a-t-elle de quoi lancer une fournée ?
+pub fn supplied(b: Bld, r: Recipe) -> bool { b.a >= r.a.n && b.b >= r.b.n && b.c >= r.c.n && b.d >= r.d.n }
+
+pub fn consume(mut b: Bld, r: Recipe) {
+    b.a -= r.a.n
+    b.b -= r.b.n
+    b.c -= r.c.n
+    b.d -= r.d.n
+}
+
+/// Le stock suffit-il à la fabriquer à la main ?
+pub fn stocked(w: World, r: Recipe) -> bool { has(w, r.a, 1) && has(w, r.b, 1) && has(w, r.c, 1) && has(w, r.d, 1) }
+
+pub fn use_stock(mut w: World, r: Recipe) {
+    for l in [r.a, r.b, r.c, r.d] { if l.n > 0 { w.stock[l.item.to_u64()] -= l.n } }
+}

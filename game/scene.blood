@@ -1,13 +1,24 @@
 /// Regard, visée, et remplissage des tampons d'affichage.
 namespace filon
 
-pub const HEADER: u64 = 240
-/// Dans l'en-tête : instances par modèle, stock, repère de l'outil en main, état du joueur.
-const COUNTS: u64 = 84
-const STOCK: u64 = 148
-const POSE: u64 = 172
-const PLAYER: u64 = 188
-const FAR_SUN: u64 = 224
+// En-tête de l'image. Places fixes, connues de la page : 0 vue et projection, 16 œil et temps,
+// 20 soleil proche, 36 à 59 et 71 l'état lu par l'interface (`status` ; 41 et 42 libres), 60 à 70 la
+// caméra. Ensuite, des blocs dont la page demande la place à `layout`.
+pub const FAR_SUN: u64 = 72
+/// Repère de l'outil en main.
+pub const POSE: u64 = 88
+/// État du joueur ; 32 places.
+pub const PLAYER: u64 = 104
+/// Réserves a, b, c et d de la machine visée.
+pub const RESERVES: u64 = 136
+/// Zone libre de 64 places : une valeur nouvelle s'écrit en `out[EXTRA + k]` et la page la lit en `f[EXTRA + k]`.
+pub const EXTRA: u64 = 140
+/// Nombre de bâtiments de chaque numéro.
+pub const TALLY: u64 = EXTRA + 64
+/// Instances à dessiner par modèle.
+pub const COUNTS: u64 = TALLY + KINDS
+pub const STOCK: u64 = COUNTS + MODELS
+pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
 pub const MODELS: u64 = 53
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
@@ -72,6 +83,49 @@ const M_PINE_FAR: u64 = 50
 const M_FERN: u64 = 51
 const M_KELP: u64 = 52
 const DETAIL: f32 = 42.0
+
+// Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
+const LEAFY: u32 = 1
+const ON_LINE: u32 = 2
+const ON_MACHINE: u32 = 4
+const VEHICLE: u32 = 8
+
+fn family(m: u64) -> u32 {
+    match m {
+        M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
+        // 31 : l'élévateur de deux étages.
+        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 => ON_LINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR => ON_MACHINE,
+        M_BUGGY | M_BOAT => VEHICLE,
+        _ => 0,
+    }
+}
+
+/// Modèles qui composent l'icône d'un bâtiment ; `MODELS` : aucun.
+pub fn icon_of(kind: u32) -> (u64, u64) {
+    match kind {
+        MINER => (M_MINER, M_DRILL),
+        BELT => (M_STRAIGHT, MODELS),
+        SMELTER => (M_SMELTER, MODELS),
+        MAKER => (M_MAKER, M_PRESS),
+        ROUTER => (M_ROUTER, MODELS),
+        ASSEMBLER => (M_ASSEMBLER, M_ARM),
+        GENERATOR => (M_GENERATOR, M_FAN),
+        HUB => (M_HUB, M_ROCKET),
+        BUGGY => (M_BUGGY, MODELS),
+        BOAT => (M_BOAT, MODELS),
+        _ => (MODELS, MODELS),
+    }
+}
+
+/// Places des blocs et numéros de modèles particuliers, dans l'ordre où `web/render.js` les lit,
+/// puis la famille de chaque modèle. Une entrée nouvelle s'ajoute à la fin de la première liste.
+pub fn layout(mut out: [f32]) -> u64 {
+    let places: [u64; 15] = [HEADER, STRIDE, MODELS, COUNTS, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, M_PUFF, M_GUN, M_GRASS, M_BEACON]
+    for i in 0..15u64 { out[i] = places[i].to_f32() }
+    for m in 0..MODELS { out[15 + m] = family(m).to_f32() }
+    15 + MODELS
+}
 
 pub const DECK: f32 = 0.42
 /// Hauteur entre deux étages.
@@ -286,10 +340,13 @@ fn base_of(m: u64) -> u64 {
 /// Taille du tampon d'image, en flottants.
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
-fn emit(mut out: [f32], base: [u64; 53], m: u64, i: Inst) {
+/// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
+struct Base { at: [u64; 53] }
+
+fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
     if n >= CAP[m].to_f32() { return }
-    let o = HEADER + (base[m] + n.to_u64()) * STRIDE
+    let o = HEADER + (base.at[m] + n.to_u64()) * STRIDE
     out[o] = i.p.x
     out[o + 1] = i.p.y
     out[o + 2] = i.p.z
@@ -342,9 +399,9 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base: [u64; 53] = [0; 53]
+    let base = Base { at: [0; 53] }
     for m in 0..MODELS {
-        base[m] = base_of(m)
+        base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
     }
     let c = camera(w, aspect)
@@ -375,7 +432,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
 }
 
 /// L'outil tenu en main, dans le repère de la caméra : x devant, y en haut, z à droite.
-fn draw_gun(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+fn draw_gun(w: World, c: Cam, mut out: [f32], base: Base) {
     let b = w.body
     let digging = b.what == DIG || b.what == SEARCH
     let jab = if digging { 0.10 * (b.hold * std.f32.TAU).sin() } else { 0.0 }
@@ -397,8 +454,6 @@ fn status(w: World, mut out: [f32]) {
     out[38] = b.kind.to_f32()
     out[39] = b.recipe.to_f32()
     out[40] = b.t
-    out[41] = b.a.to_f32()
-    out[42] = b.b.to_f32()
     out[43] = b.out.to_f32()
     out[44] = b.busy
     let n = if inside(w.hx, w.hy) { node_at(w.hx, w.hy) } else { NODES }
@@ -418,9 +473,13 @@ fn status(w: World, mut out: [f32]) {
     out[58] = w.hy.to_f32()
     out[59] = w.zoom
     out[71] = w.height.to_f32()
-    let tally: [u32; 12] = [0; 12]
+    out[RESERVES] = b.a.to_f32()
+    out[RESERVES + 1] = b.b.to_f32()
+    out[RESERVES + 2] = b.c.to_f32()
+    out[RESERVES + 3] = b.d.to_f32()
+    let tally: [u32; 40] = [0; 40]
     for i in 0..w.top.to_u64() { tally[w.blds[i].kind.to_u64()] += 1 }
-    for k in 0..12u64 { out[72 + k] = tally[k].to_f32() }
+    for k in 0..KINDS { out[TALLY + k] = tally[k].to_f32() }
     for k in 0..ITEMS { out[STOCK + k] = w.stock[k].to_f32() }
     let h = w.body
     out[PLAYER] = (h.vx * h.vx + h.vz * h.vz).sqrt()
@@ -487,7 +546,7 @@ fn ride(x: i32, y: i32, m: u32, d: u32, t: f32) -> (math.Vec3, f32) {
 }
 
 /// Objet dans un élévateur : entrée, montée ou descente, puis sortie.
-fn draw_lifted(mut out: [f32], base: [u64; 53], b: Bld, item: u32, m: u32, t: f32) {
+fn draw_lifted(mut out: [f32], base: Base, b: Bld, item: u32, m: u32, t: f32) {
     let k = clampf((t - 0.25) * 2.0, 0.0, 1.0)
     let back_off = clampf(0.5 - t * 2.0, 0.0, 0.5)
     let ahead = clampf(t * 2.0 - 1.5, 0.0, 0.5)
@@ -501,14 +560,14 @@ fn draw_lifted(mut out: [f32], base: [u64; 53], b: Bld, item: u32, m: u32, t: f3
 }
 
 /// Poteau sous un convoyeur en hauteur, si rien ne gêne dessous.
-fn draw_pole(w: World, mut out: [f32], base: [u64; 53], x: i32, y: i32, z: u32, like: Inst) {
+fn draw_pole(w: World, mut out: [f32], base: Base, x: i32, y: i32, z: u32, like: Inst) {
     if z == 0 { return }
     for k in 0..z { if at_level(w, x, y, k) != 0 { return } }
     let g = center(x, y)
     emit(mut out, base, M_POLE + z.to_u64() - 1, Inst { p: g, ..like })
 }
 
-fn draw_item(mut out: [f32], base: [u64; 53], item: u32, x: i32, y: i32, z: u32, m: u32, d: u32, t: f32) {
+fn draw_item(mut out: [f32], base: Base, item: u32, x: i32, y: i32, z: u32, m: u32, d: u32, t: f32) {
     let (q0, bend) = ride(x, y, m, d, t)
     let p = q0.add(math.Vec3.new(0.0, z.to_f32() * RISE, 0.0))
     let ax = dx(m).to_f32() * (1.0 - bend) + dx(d).to_f32() * bend
@@ -517,7 +576,7 @@ fn draw_item(mut out: [f32], base: [u64; 53], item: u32, x: i32, y: i32, z: u32,
     emit(mut out, base, item_model(item), Inst { p, c: ax / q, s: az / q, color: item_color(item) })
 }
 
-fn draw_bld(w: World, i: u64, mut out: [f32], base: [u64; 53]) {
+fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
     let b = w.blds[i]
     let (lo, hi) = span(b.kind, b.z, b.z2)
     let p = center(b.x, b.y).add(math.Vec3.new(0.0, lo.to_f32() * RISE, 0.0))
@@ -598,7 +657,7 @@ fn local(p: math.Vec3, c: f32, s: f32, x: f32, y: f32, z: f32) -> math.Vec3 {
     math.Vec3.new(p.x + c * x - s * z, p.y + y, p.z + s * x + c * z)
 }
 
-fn smoke(w: World, i: u64, mut out: [f32], base: [u64; 53], p: math.Vec3, busy: f32, dark: f32) {
+fn smoke(w: World, i: u64, mut out: [f32], base: Base, p: math.Vec3, busy: f32, dark: f32) {
     if busy < 0.05 { return }
     for k in 0..5u64 {
         let age = (w.t * 0.28 + k.to_f32() * 0.2 + i.to_f32() * 0.37) % 1.0
@@ -660,7 +719,7 @@ fn visible(c: Cam, x: f32, z: f32, far: f32) -> bool {
 }
 
 /// Végétation, épaves, cristaux, faune et herbe.
-fn draw_nature(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+fn draw_nature(w: World, c: Cam, mut out: [f32], base: Base) {
     for i in 0..TREES {
         let t = w.trees[i]
         if t.scale <= 0.0 || !visible(c, t.x, t.z, if t.kind == GIANT { 420.0 } else if t.kind == REED || t.kind == KELP || t.kind == CORAL { 110.0 } else { 260.0 }) { continue }
@@ -709,7 +768,7 @@ fn roomy(w: World, x: f32, z: f32, r: f32) -> bool {
     true
 }
 
-fn draw_fish(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+fn draw_fish(w: World, c: Cam, mut out: [f32], base: Base) {
     let cx = (c.eye.x / 12.0).floor().to_i32()
     let cz = (c.eye.z / 12.0).floor().to_i32()
     for j in -3..4i32 {
@@ -736,7 +795,7 @@ fn draw_fish(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
 }
 
 /// Touffes d'herbe autour du joueur, toujours aux mêmes endroits.
-fn draw_grass(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+fn draw_grass(w: World, c: Cam, mut out: [f32], base: Base) {
     let cx = (c.eye.x / 0.62).floor().to_i32()
     let cz = (c.eye.z / 0.62).floor().to_i32()
     for j in -40..41i32 {
@@ -764,7 +823,7 @@ fn draw_grass(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
 }
 
 /// `extra` à 5 : `glow` et `alpha` transportent le tangage et le roulis.
-fn draw_cars(w: World, mut out: [f32], base: [u64; 53]) {
+fn draw_cars(w: World, mut out: [f32], base: Base) {
     for i in 0..CARS {
         let c = w.cars[i]
         if c.kind == 0 { continue }
@@ -786,7 +845,7 @@ fn draw_cars(w: World, mut out: [f32], base: [u64; 53]) {
     }
 }
 
-fn draw_ghost(w: World, mut out: [f32], base: [u64; 53]) {
+fn draw_ghost(w: World, mut out: [f32], base: Base) {
     let color = match w.path_state {
         1 => math.Vec3.new(0.10, 0.85, 0.75),
         3 => math.Vec3.new(1.0, 0.60, 0.05),

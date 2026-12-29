@@ -1,0 +1,6 @@
+/// Ciel : heure du jour (`World.clock`) et lumière. Point d'accroche du cycle jour et nuit et des
+/// panneaux solaires.
+namespace filon
+
+/// Part de lumière du jour, de 0 (nuit) à 1 (plein jour). Le soleil est fixe pour l'instant.
+pub fn daylight(w: World) -> f32 { 1.0 }
