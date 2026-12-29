@@ -26,6 +26,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/sky.blood` | Heure du jour, course du soleil et de la lune, lumière du jour |
 | `game/atmosphere.blood` | Couleurs du ciel et de la lumière selon l'heure, pour les shaders |
 | `game/lights.blood` | Lampes à poser, phares, choix des lumières les plus proches |
+| `game/weather.blood` | Météo par biome : épisodes, voile du ciel, effet sur l'énergie |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
 | `game/shapes.blood` | Formes de base : pavés biseautés, tuyaux, coques, rochers, feuillage |
 | `game/models.blood`, `game/nature.blood` | Machines, objets et véhicules ; plantes et animaux |
@@ -57,6 +58,10 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Un jour dure vingt minutes de jeu, dont un peu plus de cinq de nuit. Les panneaux solaires ne produisent rien la nuit ; des batteries, des éoliennes ou une centrale prennent le relais. L'heure s'affiche sous la boussole. Le réglage « Jour et nuit : toujours le jour » ne change que l'image.
 
 Les lampes (palier 1, deux plaques et deux tiges) s'allument seules à la tombée du jour et ne consomment qu'alors. Le buggy et le bateau allument leurs phares quand on les conduit de nuit. L'image ne reçoit que la lumière des seize lampes les plus proches ; les autres gardent leur verre allumé.
+
+## Météo
+
+Il pleut parfois sur le marais, il neige sur les montagnes et le sable se lève dans le désert. Chaque biome a ses épisodes, réglés sur l'heure de jeu : un par tranche de cinq minutes, d'une à deux minutes et demie, qui s'installe en douceur. Sous le mauvais temps, un panneau solaire donne jusqu'à moitié moins et une éolienne jusqu'à un tiers de plus. Le réglage « mouvements réduits » du système montre moins de particules, et plus lentes.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision, le cycle du jour et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

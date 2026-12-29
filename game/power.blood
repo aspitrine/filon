@@ -81,14 +81,18 @@ pub fn yield_of(b: Bld) -> f32 { b.opt.to_f32() / 1000.0 }
 
 /// Force du vent par rapport à sa moyenne : deux longues vagues, sans hasard.
 pub fn wind_speed(w: World) -> f32 { 1.0 + 0.2 * (w.t * 0.07).sin() + 0.08 * (w.t * 0.023 + 2.0).sin() }
-/// Part du soleil ou du vent disponible en ce moment.
-fn sky_share(w: World, kind: u32) -> f32 { if kind == WIND { wind_speed(w) } else { daylight(w) } }
-pub fn output(w: World, b: Bld) -> f32 { rating(b.kind) * yield_of(b) * sky_share(w, b.kind) }
+/// Part du soleil ou du vent disponible en ce moment. Sur place, le mauvais temps voile jusqu'à la
+/// moitié du soleil et renforce le vent d'un tiers.
+fn sky_share(w: World, b: Bld) -> f32 {
+    let (_, bad) = weather_at(w, b.x.to_f32() + 0.5, b.y.to_f32() + 0.5)
+    if b.kind == WIND { wind_speed(w) * (1.0 + 0.35 * bad) } else { daylight(w) * (1.0 - 0.5 * bad) }
+}
+pub fn output(w: World, b: Bld) -> f32 { rating(b.kind) * yield_of(b) * sky_share(w, b) }
 
 /// Renvoie la puissance fournie ; `t` vaut la moitié de la part de soleil ou de vent, pour la fiche.
 pub fn run_source(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
-    let share = sky_share(w, b.kind)
+    let share = sky_share(w, b)
     b.t = clampf(share * 0.5, 0.0, 1.0)
     // Le rotor tourne d'autant plus vite que le vent y est fort.
     if b.kind == WIND { animate(mut b, true, share * (0.2 + 0.12 * yield_of(b)), dt) }

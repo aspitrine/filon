@@ -94,8 +94,8 @@ function refreshHeld() {
 // ── Heure ───────────────────────────────────────────────────────────────────
 /** Heure à dix minutes près, précédée du soleil ou de la lune. */
 function refreshClock() {
-  const tens = Math.floor(f[EXTRA + 44] * 6), dim = f[EXTRA + 45] < 0.5;
-  set("clock", `${tens}|${dim}`, () => { $("clock").textContent = `${dim ? "☾" : "☀"} ${Math.floor(tens / 6)} h ${tens % 6}0`; });
+  const tens = Math.floor(f[EXTRA + 44] * 6), dim = f[EXTRA + 45] < 0.5, sky = f[EXTRA + 47] > 0.2 ? f[EXTRA + 46] : 0;
+  set("clock", `${tens}|${dim}|${sky}`, () => { $("clock").textContent = `${dim ? "☾" : "☀"} ${Math.floor(tens / 6)} h ${tens % 6}0${["", " · Pluie", " · Neige", " · Tempête de sable"][sky]}`; });
 }
 
 // ── Objectif en cours ───────────────────────────────────────────────────────

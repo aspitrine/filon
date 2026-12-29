@@ -444,6 +444,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     put4(mut out, 68, c.u.scale(c.tan).extend(0.0))
     status(w, mut out)
     atmosphere(w, mut out)
+    weather(w, c.eye, mut out)
     lights(w, c.eye, mut out)
 
     for i in 0..NODES {

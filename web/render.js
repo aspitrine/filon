@@ -88,6 +88,10 @@ void main(){ if(D<-.12) discard;
   vec2 g=(texture(bump,q*.031+time*.006).ba-.5)*.9+(texture(bump,q*.047-time*.008).ba-.5)*.8;
   g+=fine*((texture(bump,q*.13+vec2(time*.022,0)).ba-.5)*.8+(texture(bump,q*.19-vec2(0,time*.027)).ba-.5)*.7);
   float h=texture(surf,q*.06+time*.008).r;
+  // Pluie : un rond par case d'eau, qui s'élargit et s'efface.
+  if(envu.w>0.){ vec2 a=q*1.4,id=floor(a); float t=fract(time*1.3+hash(id));
+    vec2 o2=fract(a)-.5-(vec2(hash(id+3.),hash(id+9.))-.5)*.4; float l=length(o2),x=l-t*.45;
+    g+=o2/max(l,.01)*sin(x*42.)*smoothstep(.09,0.,abs(x))*(1.-t)*envu.w*fine*1.7; }
   vec3 n=normalize(vec3(g.x*(.35+.5*fine),1.,g.y*(.35+.5*fine)));
   if(wet>.5){ float s=pow(max(dot(-v,SUN),0.),6.); o=vec4(mix(vec3(.10,.45,.55),vec3(.75,1.,.95),.35*h+s*.6)*keyc.w,.55); return; }
   float fr=.02+.98*pow(1.-max(dot(n,v),0.),5.);
@@ -123,12 +127,12 @@ void main(){ vec2 q=uv*2.-1.; vec3 d=normalize(f+r*q.x+u*q.y); vec3 c=sky(d);
   vec2 k=vec2(dot(d,X),dot(d,Y)); float front=step(0.,dot(d,P)); float l=length(k);
   vec2 e=vec2(k.x,k.y*4.2)*1.36; float ring=length(e);
   float band=smoothstep(.235,.245,ring)*smoothstep(.37,.355,ring)*(.45+.55*texture(surf,vec2(ring*2.3,.31)).b)*front;
-  float disc=smoothstep(R,R-.002,l)*front; vec3 n=vec3(k/R,sqrt(max(0.,1.-l*l/(R*R))));
+  float disc=smoothstep(R,R-.002,l)*front*(1.-fall.y); vec3 n=vec3(k/R,sqrt(max(0.,1.-l*l/(R*R))));
   float sh=clamp(dot(n,normalize(vec3(.75,.35,.45))),0.,1.);
   float swirl=texture(surf,vec2(k.x*1.1+.2*texture(surf,k*3.).r,k.y*5.)).r;
   vec3 pc=mix(vec3(.72,.55,.44),vec3(.97,.90,.80),smoothstep(.3,.7,swirl));
   c=mix(c,c*.72+pc*(.02+.75*sh)*.62*ambu.w,disc);
-  float hid=disc*step(0.,k.y); c+=vec3(.95,.88,.78)*band*.26*ambu.w*(1.-hid);
+  float hid=disc*step(0.,k.y); c+=vec3(.95,.88,.78)*band*.26*ambu.w*(1.-hid)*(1.-fall.y);
   // Nuages : épaisseur, face éclairée côté soleil, base grise.
   if(d.y>.015){ vec2 s=d.xz/(d.y+.09); float a=cloud(s*1.5),b=cloud(s*1.5+SUN.xz*.22);
     float m=smoothstep(.50-zenith.w,.66-zenith.w,a),t=clamp((a-b)*7.+.55,0.,1.);
@@ -167,7 +171,7 @@ void main(){ vec3 n=normalize(N); vec3 v=eye-P; float d=length(v); v/=d; float f
     rock=mix(rock,rock*vec3(1.75,1.05,.62),sand); rock=mix(rock,rock*vec3(.80,.86,.98),snow);
     rock=mix(rock,lawn*1.1,smoothstep(.45,.75,n.y+.5*(r2.r-.5))*.5*(1.-sand)*(1.-snow)); rock=mix(rock,vec3(.62,.67,.74),snow*smoothstep(.42,.60,m.y+.4*(c-.5)));
     g=mix(g,rock,cliff); m=normalize(mix(m,normalize(rocky(P*.10,n,w,1.5)+rocky(P*.43,n,w,1.1*fine)),cliff)); rough=mix(rough,.85,cliff); }
-  float moist=smoothstep(WL+.45,WL+.02,P.y);
+  float moist=max(smoothstep(WL+.45,WL+.02,P.y),ambd.w*.65*(1.-snow));
   if(P.y<WL){ float t1=texture(surf,P.xz*.10+time*.010).a,t2=texture(surf,P.xz*.10-time*.009+.4).a; g*=.60+1.6*pow(1.-min(abs(t1+t2)*.9,1.),4.)*exp(P.y*.12); }
   else { g*=mix(1.,.52,moist); rough=mix(rough,.35,moist*.8); }
   vec3 col=shade(g,rough,0.,m,v,lit(P,n),.72+.28*smoothstep(.2,.6,c))+lamplight(P,m,g,0.);
@@ -336,10 +340,35 @@ void main(){ vec3 n=normalize(N),v=eye-P; float d=length(v); v/=d; int m=int(K.x
     float t=K.w-3.,y=t*t*4.9; if(L.y>y){ float g=step(.93,fract(L.y*7.))+step(.94,fract((L.x+L.z)*4.)); o=vec4(vec3(1.5,.75,.2),.10+.28*g+.4*pow(1.-max(dot(n,v),0.),2.)); return; }
     e+=vec3(2.6,1.2,.3)*smoothstep(.16,0.,y-L.y);
   } else if(K.w>1.5){ float f=pow(1.-abs(dot(n,v)),2.); vec3 c=mix(shade(b,.6,0.,n,v,1.,1.),C*1.3,.75)+C*f*.9+C*step(.93,fract(P.y*9.-time*.6))*.35; o=vec4(c,K.z); return; }
-  sh=lit(P,normalize(N));
+  sh=lit(P,normalize(N)); rough*=1.-.4*ambd.w;
   o=vec4(haze(shade(b,clamp(rough,.04,1.),clamp(metal,0.,1.),n,v,sh,ao)+e+lamplight(P,n,b,clamp(metal,0.,1.))*ao,-v,d),K.z); }
 #endif
 `;
+// Pluie, neige et sable : des éclats sans sommets, calculés à partir de leur numéro, dans une boîte qui
+// suit la caméra. Ils restent en place dans le monde et reviennent par la face opposée.
+const FALL_VS = COMMON + `
+uniform mat4 vp; uniform vec3 eye,mid,box; uniform float time,calm; out vec2 Q; out vec4 C;
+void main(){
+  int i=gl_VertexID/6,k=gl_VertexID%6; float sort=fall.x,n=float(i);
+  Q=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k==5?1.:-1.);
+  vec3 s=vec3(hash(vec2(n,1.7)),hash(vec2(n,9.2)),hash(vec2(n,4.4)));
+  bool rain=sort<1.5,snow=!rain&&sort<2.5;
+  vec3 vel=(rain?vec3(1.6,-17.,.8):snow?vec3(.8,-1.5,.4):vec3(12.,-.6,4.5))*(1.-.55*calm)*(.8+.4*hash(vec2(n,6.)));
+  vec3 p=mid+(fract(s+(vel*time-mid)/box)-.5)*box;
+  if(!rain) p+=(1.-calm)*(snow?.5:.2)*vec3(sin(time*1.1+s.x*40.),sin(time*2.+s.y*30.)*(snow?0.:1.),cos(time*.9+s.z*40.));
+  vec3 d=p-eye; float l=length(d);
+  // En drone la boîte est grande : les éclats grossissent avec elle pour rester lisibles.
+  float big=max(1.,box.x/45.),len=(rain?.34:snow?.028:.32)*big,wide=(rain?.006:snow?.028:.015)*big,thin=max(wide,l*.0011);
+  vec3 along=snow?vec3(0,1,0):normalize(vel),across=normalize(cross(along,d));
+  if(snow){ along=normalize(cross(d,across)); len=thin; }
+  vec3 tint=rain?horizon.rgb*.9+ambu.rgb*.7+.08*keyc.w:snow?ambu.rgb*.9+horizon.rgb*.6+.30*keyc.w:horizon.rgb*vec3(1.45,1.25,.95)+.05*keyc.w;
+  // Ni contre l'œil, ni sous l'eau, ni au bord de la boîte.
+  vec2 rim=abs(p.xz-mid.xz)/box.xz;
+  float a=(rain?.55:snow?.9:.7)*sqrt(wide/thin)*smoothstep(.5,2.2,l)*(1.-smoothstep(.38,.5,max(rim.x,rim.y)))*step(WL,p.y)*min(1.,fall.y*2.);
+  C=vec4(tint,a); gl_Position=vp*vec4(p+across*Q.x*thin+along*Q.y*len,1); }`;
+const FALL_FS = COMMON + `
+in vec2 Q; in vec4 C; out vec4 o;
+void main(){ float a=fall.x>1.5&&fall.x<2.5?smoothstep(1.,.35,length(Q)):(1.-abs(Q.x))*(1.-Q.y*Q.y); o=vec4(C.rgb,C.a*a); }`;
 const DEPTH_VS = COMMON + PLACE_VS + `
 out vec2 T;
 void main(){ T=mu.x>11.5&&mu.x<12.5?vec2(floor(mu.y)*.001,fract(mu.y)):vec2(-1); gl_Position=ce.w>1.5&&ce.w<4.5?vec4(0,0,9,1):vp*vec4(ps.xyz+place(p),1); }`;
@@ -416,7 +445,7 @@ function makeRenderer(canvas, game) {
     return { p, u };
   }
   const skyP = program(QUAD_VS, SKY_FS), landP = program(LAND_VS, LAND_FS), objP = program(OBJ_VS, OBJ_FS), cardP = program(OBJ_VS, OBJ_FS.replace("#version 300 es\n", "#version 300 es\n#define CARDS\n")), waterP = program(WATER_VS, WATER_FS);
-  const depthP = program(DEPTH_VS, DEPTH_FS), leafDepthP = program(DEPTH_VS, LEAF_DEPTH_FS), aoP = program(QUAD_VS, AO_FS), blurP = program(QUAD_VS, BLUR_FS), meanP = program(QUAD_VS, MEAN_FS), finalP = program(QUAD_VS, FINAL_FS);
+  const fallP = program(FALL_VS, FALL_FS), depthP = program(DEPTH_VS, DEPTH_FS), leafDepthP = program(DEPTH_VS, LEAF_DEPTH_FS), aoP = program(QUAD_VS, AO_FS), blurP = program(QUAD_VS, BLUR_FS), meanP = program(QUAD_VS, MEAN_FS), finalP = program(QUAD_VS, FINAL_FS);
   // Le ciel et les lumières de l'image : un seul envoi par image, partagé par tous les programmes.
   const skyBuffer = gl.createBuffer(), skyFloats = HEADER - ATMO;
   gl.bindBuffer(gl.UNIFORM_BUFFER, skyBuffer);
@@ -798,6 +827,24 @@ function makeRenderer(canvas, game) {
     return small.toDataURL();
   }
 
+  // Un seul appel pour tout ce qui tombe ; « mouvements réduits » en montre moins, et plus lent.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const FALLS = [0, 7000, 4500, 6000];
+  function drop(f) {
+    const at = ATMO + 15 * 4, sort = f[at], count = Math.round(FALLS[sort] * f[at + 1] * (lite ? 0.4 : 1) * (calm.matches ? 0.35 : 1));
+    if (!count) return;
+    const u = fallP.u, side = f[at + 2], reach = f[at + 3];
+    gl.useProgram(fallP.p);
+    gl.uniformMatrix4fv(u.vp, false, f.subarray(0, 16));
+    gl.uniform3f(u.eye, f[16], f[17], f[18]);
+    gl.uniform3f(u.mid, f[16] + f[60] * reach, f[17] + f[61] * reach, f[18] + f[62] * reach);
+    gl.uniform3f(u.box, side, side * 0.55, side);
+    gl.uniform1f(u.time, f[19]);
+    gl.uniform1f(u.calm, calm.matches ? 1 : 0);
+    gl.bindVertexArray(quad);
+    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
+  }
+
   return {
     icon,
     /** Le terrain a changé : nouvelle partie ou sauvegarde rechargée. */
@@ -907,6 +954,7 @@ function makeRenderer(canvas, game) {
       drawOne(near, PUFF, SOLID);
       drawOne(mixed, PUFF, SOLID);
       gl.uniform1f(objP.u.soft, 0);
+      if (!wet) drop(f);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
 
