@@ -74,3 +74,146 @@ pub fn mark_list(w: World, mut out: [f32]) -> u64 {
     }
     o
 }
+
+// ── Bâtiments de transport ──────────────────────────────────────────────────
+
+pub fn is_transport(kind: u32) -> bool { kind == TELEPORTER }
+
+/// Un bâtiment de transport est nommé d'après sa région et un numéro, gardé dans `opt`.
+pub fn region_of(w: World, b: Bld) -> u32 { biome(w, b.x.to_f32() + 0.5, b.y.to_f32() + 0.5) }
+/// Région et numéro en un nombre, pour la page.
+pub fn name_code(w: World, b: Bld) -> u32 { if is_transport(b.kind) { b.opt * 8 + region_of(w, b) } else { 0 } }
+
+/// Le numéro `n` est-il porté par un autre bâtiment de même sorte dans la région de `skip` ?
+fn number_taken(w: World, skip: u64, n: u32) -> bool {
+    let me = w.blds[skip]
+    let area = region_of(w, me)
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if i != skip && b.kind == me.kind && b.opt == n && region_of(w, b) == area { return true }
+    }
+    false
+}
+
+/// À la pose : le plus petit numéro libre de la région.
+pub fn commission(mut w: World, i: u64) {
+    if !is_transport(w.blds[i].kind) { return }
+    let n: u32 = 1
+    while number_taken(w, i, n) { n += 1 }
+    w.blds[i].opt = n
+}
+
+/// Une copie (pipette, zone, plan) ne reprend ni le numéro ni les liaisons : ils tiennent au lieu.
+pub fn carried_opt(b: Bld) -> u32 { if is_transport(b.kind) { 0 } else { b.opt } }
+
+/// Annuler un démontage rend au bâtiment son numéro, s'il est resté libre.
+pub fn restore_transport(mut w: World, i: u64, from: Bld) {
+    if from.opt != 0 && !number_taken(w, i, from.opt) { w.blds[i].opt = from.opt }
+}
+
+// ── Téléporteurs ────────────────────────────────────────────────────────────
+
+/// Hauteur de la plate-forme : on y monte sans sauter.
+pub const PAD_TOP: f32 = 0.3
+
+pub const TP_DONE: u32 = 1
+pub const TP_OFF_PAD: u32 = 2
+pub const TP_NO_POWER: u32 = 3
+pub const TP_GONE: u32 = 4
+pub const TP_OCCUPIED: u32 = 5
+pub const TP_VEHICLE: u32 = 6
+
+pub fn run_teleporter(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    animate(mut b, w.ratio >= STARVED, 1.0, dt)
+    w.blds[i] = b
+    watts(TELEPORTER)
+}
+
+/// Téléporteur sur lequel le joueur se tient à pied : son numéro plus un, ou 0.
+pub fn on_pad(w: World) -> u32 {
+    if w.riding != 0 || w.drone == 1 || (w.py - PAD_TOP).abs() > 0.25 { return 0 }
+    let id = at(w, w.px.floor().to_i32(), w.pz.floor().to_i32())
+    if id != 0 && w.blds[(id - 1).to_u64()].kind == TELEPORTER { id } else { 0 }
+}
+
+/// Une place libre sur la plate-forme : au centre, sinon autour. Faux s'il n'y en a aucune.
+fn landing(w: World, b: Bld) -> (bool, f32, f32) {
+    for k in 0..9i32 {
+        // Le centre d'abord.
+        let j = (k + 4) % 9
+        let x = b.x.to_f32() + 0.5 + 0.6 * (j % 3 - 1).to_f32()
+        let z = b.y.to_f32() + 0.5 + 0.6 * (j / 3 - 1).to_f32()
+        if blocked(w, x, z, PAD_TOP) != 0 { continue }
+        let parked: bool = false
+        for c in 0..CARS { if w.cars[c].kind != 0 && far_from(x, z, w.cars[c].x, w.cars[c].z) < 2.2 && (w.cars[c].y - PAD_TOP).abs() < 2.0 { parked = true } }
+        if !parked { return (true, x, z) }
+    }
+    (false, 0.0, 0.0)
+}
+
+fn teleporter_at(w: World, id: u32) -> bool { id != 0 && id <= w.top && w.blds[(id - 1).to_u64()].kind == TELEPORTER }
+
+/// Passe du téléporteur sous les pieds à celui numéro `id` (numéro plus un).
+pub fn teleport(mut w: World, id: u32) -> u32 {
+    if w.riding != 0 { return TP_VEHICLE }
+    let from = on_pad(w)
+    if from == 0 { return TP_OFF_PAD }
+    if id == from || !teleporter_at(w, id) { return TP_GONE }
+    if w.ratio < STARVED { return TP_NO_POWER }
+    let b = w.blds[(id - 1).to_u64()]
+    let (free, x, z) = landing(w, b)
+    if !free { return TP_OCCUPIED }
+    w.px = x
+    w.pz = z
+    w.py = PAD_TOP
+    w.vy = 0.0
+    w.body.vx = 0.0
+    w.body.vz = 0.0
+    w.body.slide = 0
+    w.body.air = 0.0
+    w.body.what = 0
+    w.body.hold = 0.0
+    // Face à la sortie de la plate-forme.
+    let yaw = b.dir.to_f32() * std.f32.HALF_PI
+    w.yaw = if yaw > std.f32.PI { yaw - std.f32.TAU } else { yaw }
+    w.pitch = -0.05
+    w.hover = 0
+    w.hx = -1
+    w.hy = -1
+    w.laying = 0
+    aim(mut w)
+    explore(mut w)
+    TP_DONE
+}
+
+/// Pour la page : courant suffisant ou non, puis pour chaque téléporteur son numéro plus un, son nom,
+/// x, z, sa distance et s'il y reste de la place.
+pub fn teleport_list(w: World, mut out: [f32]) -> u64 {
+    out[0] = if w.ratio >= STARVED { 1.0 } else { 0.0 }
+    let o: u64 = 1
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind != TELEPORTER { continue }
+        let (free, _, _) = landing(w, b)
+        out[o] = (i + 1).to_f32()
+        out[o + 1] = name_code(w, b).to_f32()
+        out[o + 2] = b.x.to_f32() + 0.5
+        out[o + 3] = b.y.to_f32() + 0.5
+        out[o + 4] = far_from(w.px, w.pz, b.x.to_f32() + 0.5, b.y.to_f32() + 0.5)
+        out[o + 5] = if free { 1.0 } else { 0.0 }
+        o += 6
+    }
+    o
+}
+
+/// Places réservées de l'image : téléporteur sous les pieds (numéro plus un), son nom, et le nom du
+/// bâtiment de transport visé.
+pub fn transport_status(w: World, mut out: [f32]) {
+    let pad = on_pad(w)
+    let under = if pad != 0 { w.blds[(pad - 1).to_u64()] } else { NO_BLD }
+    let seen = if w.hover != 0 { w.blds[(w.hover - 1).to_u64()] } else { NO_BLD }
+    out[EXTRA + 52] = pad.to_f32()
+    out[EXTRA + 53] = name_code(w, under).to_f32()
+    out[EXTRA + 54] = name_code(w, seen).to_f32()
+}

@@ -126,6 +126,11 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
 #ups li { grid-template-columns: 1fr; } 
+#tele { width: min(460px, 94vw); } #teleNote:empty { display: none; } #teleNote { margin-bottom: 8px; }
+#teleList { display: grid; gap: 6px; } #teleList button { display: grid; grid-template-columns: 2em 1fr auto; gap: 10px; align-items: center; min-height: 46px; padding: 0 12px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); }
+#teleList button:hover, #teleList button:focus-visible { border-color: var(--gold); outline: 0; } #teleList button:disabled { opacity: .45; cursor: default; border-color: transparent; }
+#flash { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff, #b7a2ff 45%, #3a2a8a); transition: opacity .6s; }
+#flash.on { opacity: 1; transition: none; }
 #big { cursor: crosshair; touch-action: manipulation; }
 #markList { list-style: none; padding: 0; display: grid; gap: 4px; max-height: 190px; overflow-y: auto; } #markList:not(:empty) { margin: 6px 0; }
 #markList button { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 38px; padding: 0 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #markList button[aria-pressed="true"] { border-color: var(--gold); }
@@ -179,6 +184,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 <body>
 <canvas id="view" aria-label="Vue de l'île"></canvas>
 
+<div id="flash" aria-hidden="true"></div>
 <div id="hud" hidden>
   <canvas id="compass" width="1120" height="92" role="img" aria-label="Boussole"></canvas>
   <svg id="cross" viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="18" stroke-dashoffset="113.1"/><circle class="dot" cx="24" cy="24" r="2.6"/></svg>
@@ -260,6 +266,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 <dialog id="hubD" aria-labelledby="hubT"><header><h2 id="hubT">Terminal de la base</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><section><h3 id="hubO"></h3><ul class="costs" id="hubN"></ul><button class="go" id="hubS" style="width:100%;margin-top:14px">Expédier</button><p class="soft" id="hubP" style="margin-top:12px"></p></section>
   <section><h3>Établi</h3><div id="bench"></div><button class="go" id="craft"><i></i><span id="craftT">Maintenir pour fabriquer</span></button></section></div></dialog>
+<dialog id="tele" aria-labelledby="teleT"><header><h2 id="teleT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
+  <div class="in"><p class="soft" id="teleNote"></p><div id="teleList"></div></div></dialog>
 <dialog id="plans" aria-labelledby="plansT"><header><h2 id="plansT">Plans</h2><button class="x">Fermer <kbd data-act="plans"></kbd></button></header>
   <div class="in"><form id="planSave"><input type="text" id="planName" maxlength="40" autocomplete="off" aria-label="Nom du plan" placeholder="Nom du plan"><button class="go" id="planKeep">Enregistrer</button></form>
     <p class="soft" id="planNote" role="status"></p><ul id="planList"></ul></div></dialog>

@@ -269,6 +269,7 @@ pub fn put_at(mut w: World, kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32
     let node = node_at(x, y)
     w.blds[slot] = Bld { kind, x, y, dir, z, z2, opt: survey(w, kind, x, y), recipe: if kind == MINER && node < NODES { NODE[node].item } else { 0 }, ..NO_BLD }
     w.age[slot] = 0.0
+    commission(mut w, slot)
     if slot.to_u32() + 1 > w.top { w.top = slot.to_u32() + 1 }
     occupy(mut w, w.blds[slot], slot.to_u32() + 1)
     fell(mut w, x, y, half(kind).to_f32() + 0.9)
@@ -391,6 +392,7 @@ pub fn simulate(mut w: World, dt: f32) {
             GENERATOR => supply += run_generator(mut w, i, dt)
             SOLAR | WIND => supply += run_source(mut w, i, dt)
             BATTERY => banks += 1
+            TELEPORTER => demand += run_teleporter(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
         watch(mut w, i, dt)

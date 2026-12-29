@@ -23,7 +23,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
-| `game/transport.blood` | Repères de la carte |
+| `game/transport.blood` | Repères de la carte, téléporteurs |
+| `game/transport_view.blood` | Modèles et affichage du transport |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
@@ -34,7 +35,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `web/render.js` | WebGL 2 : tri de ce qui est visible, matières, ombres, ciel, eau |
 | `web/ui.js` | Interface, clavier, souris, tactile |
 | `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
-| `web/transport.js` | Repères sur la carte et la boussole |
+| `web/transport.js` | Repères sur la carte et la boussole, liste des téléporteurs |
 | `web/main.js` | Lien avec le module Blood, son, sauvegarde |
 
 ## Commandes
@@ -42,7 +43,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | Touche | Action |
 |---|---|
 | ZQSD, Maj, Espace, C | Marcher, courir, sauter (maintenir : propulseur, après le palier 3), glisser ou plonger |
-| E | Utiliser ; maintenir pour extraire ou fouiller |
+| E | Utiliser ; maintenir pour extraire ou fouiller ; sur un téléporteur, choisir la destination (chiffres 1 à 9) |
 | A | Menu de construction ; 1 à 9 : barre rapide |
 | Molette ou R | Tourner ; pendant un tracé de convoyeur, orienter la dernière case |
 | T | Hauteur d'un convoyeur : sol, 1er étage, 2e étage |
@@ -60,6 +61,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Une zone prend les bâtiments dont la case centrale est dedans, à tous les étages, jamais la base (128 cases de côté et 400 bâtiments au plus). Sa copie garde les recettes et les réglages, pas le contenu. Elle se pose en entier ou pas du tout, contre son coût ; une foreuse qui ne tombe pas au centre d'un gisement est laissée de côté et signalée. En tactile, toucher place la copie et « Poser » la confirme.
 
 16 repères au plus, sauvegardés avec la partie. La boussole montre celui que vous suivez, même hors champ, et les trois plus proches des autres.
+
+Le téléporteur (palier 4, 10 MW en permanence) ne mène qu'à un autre téléporteur, à pied, depuis la plate-forme. Il ne répond pas quand moins de 90 % de la demande de courant est servie, ni si la plate-forme d'arrivée est encombrée. Chacun porte le nom de sa région et un numéro, qu'une copie ne reprend pas.
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
 

@@ -214,7 +214,7 @@ pub fn zone_copy(mut w: World) -> u32 {
         // Une foreuse tire son minerai du gisement où on la pose.
         w.memo.zone.piece[k] = Bld {
             kind: b.kind, x: b.x - (lx + hx) / 2, y: b.y - (ly + hy) / 2, dir: b.dir, z: b.z, z2: b.z2,
-            recipe: if mines(b.kind) { 0 } else { b.recipe }, opt: b.opt, ..NO_BLD
+            recipe: if mines(b.kind) { 0 } else { b.recipe }, opt: carried_opt(b), ..NO_BLD
         }
         k += 1
     }
@@ -374,7 +374,8 @@ fn read_piece(data: [u32], i: u64) -> Bld {
     let z2 = (s >> 4) & 3
     // Seul l'élévateur relie deux étages ; une machine reste au sol.
     if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT) || half(kind) > 0 && z != 0 { return NO_BLD }
-    Bld { kind, x: data[o + 1].to_i32() - ZONE_SIDE, y: data[o + 2].to_i32() - ZONE_SIDE, dir: s & 3, z, z2, recipe: data[o + 4], opt: data[o + 5], ..NO_BLD }
+    let b = Bld { kind, x: data[o + 1].to_i32() - ZONE_SIDE, y: data[o + 2].to_i32() - ZONE_SIDE, dir: s & 3, z, z2, recipe: data[o + 4], opt: data[o + 5], ..NO_BLD }
+    Bld { opt: carried_opt(b), ..b }
 }
 
 /// Deux pièces occupent-elles une même case ?

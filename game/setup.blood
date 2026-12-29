@@ -24,6 +24,10 @@ pub fn wipe(mut w: World) {
 /// Un nouveau réglage de `Bld` se reprend ici.
 pub fn tune(mut w: World, id: u32, from: Bld) -> bool {
     if id == 0 || w.blds[(id - 1).to_u64()].kind != from.kind { return false }
+    if is_transport(from.kind) {
+        restore_transport(mut w, (id - 1).to_u64(), from)
+        return true
+    }
     // Le rendement d'une source tient au lieu, pas au réglage.
     if !is_source(from.kind) { w.blds[(id - 1).to_u64()].opt = from.opt }
     set_recipe(mut w, id, from.recipe)
@@ -39,7 +43,7 @@ pub fn sample(mut w: World) -> bool {
     if w.tool != tool { take(mut w, tool) }
     if w.tool != tool { return false }
     if w.laying == 0 { w.dir = b.dir }
-    w.memo.held = b
+    w.memo.held = Bld { opt: carried_opt(b), turn: 0, ..b }
     aim(mut w)
     true
 }

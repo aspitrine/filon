@@ -324,6 +324,8 @@ function describe() {
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
   }
+  const transport = transportLine(use);
+  if (transport) return transport;
   if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
@@ -522,6 +524,7 @@ function refreshMap() {
   c.beginPath(); c.moveTo(19, 0); c.lineTo(-12, 13); c.lineTo(-6, 0); c.lineTo(-12, -13); c.closePath();
   c.fillStyle = "#fff"; c.lineWidth = 4; c.stroke(); c.fill();
   c.restore();
+  drawTransport(c, X);
   drawMarks(c, X);
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
@@ -530,7 +533,7 @@ function fillMapSide() {
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])), ...halted);
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])), ...transportLegend(line), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }
@@ -625,6 +628,7 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
+  if (openTransport(kind)) return;
   if (kind !== MINER && kind !== GENERATOR && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
@@ -799,6 +803,7 @@ function act() {
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
   if (busy()) game.tool(0);
+  if (standing()) { openTele(); return; }
   if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
@@ -867,7 +872,7 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", tele: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
@@ -1151,6 +1156,7 @@ function frame(now) {
     drawCompass();
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
+    if (d?.id === "tele") refreshTele();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
     if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }

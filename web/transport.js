@@ -156,3 +156,86 @@ function bindMarks() {
     }
   });
 }
+
+// ── Téléporteurs ────────────────────────────────────────────────────────────
+// Places de l'image et réponses de `g_teleport`.
+const PAD = 52, PAD_NAME = 53, SEEN_NAME = 54;
+const TP = { DONE: 1, OFF_PAD: 2, NO_POWER: 3, GONE: 4, OCCUPIED: 5, VEHICLE: 6 };
+const TP_WHY = { [TP.OFF_PAD]: "Remontez sur la plate-forme", [TP.NO_POWER]: "Le courant manque : le téléporteur ne répond pas", [TP.GONE]: "Ce téléporteur n'existe plus", [TP.OCCUPIED]: "La plate-forme d'arrivée est encombrée", [TP.VEHICLE]: "Descendez du véhicule" };
+const REGION = ["Plaine", "Dunes", "Forêt", "Monts", "Marais", "Océan"];
+/** « Marais 2 » : la région et le numéro, réunis par Blood en un nombre. */
+const placeName = (code) => `${REGION[code % 8]} ${Math.floor(code / 8)}`;
+/** Sur une plate-forme, Utiliser ouvre la liste, sauf si l'on vise une autre machine. */
+const standing = () => f[EXTRA + PAD] && (!f[55] || f[55] === f[EXTRA + PAD]);
+
+function openTele() {
+  $("teleT").textContent = `Téléporteur ${placeName(f[EXTRA + PAD_NAME])}`;
+  forget("tele");
+  refreshTele();
+  open("tele");
+  $("teleList").querySelector("button:not(:disabled)")?.focus();
+}
+function refreshTele() {
+  if (!f[EXTRA + PAD]) { $("tele").close(); return; }
+  const { powered, list: all } = game.teleports();
+  const list = all.filter((t) => t.id !== f[EXTRA + PAD]).sort((a, b) => a.d - b.d);
+  set("tele", [powered, ...list.flatMap((t) => [t.id, t.code, t.free, Math.round(t.d)])].join(), () => {
+    $("teleNote").textContent = !list.length ? "Aucun autre téléporteur. Construisez-en un là où vous voulez aller." : !powered ? TP_WHY[TP.NO_POWER] + "." : "";
+    const focus = document.activeElement?.dataset?.tele;
+    $("teleList").replaceChildren(...list.map((t, i) => {
+      const b = el("button", "", el("kbd", "", i < 9 ? String(i + 1) : "·"), el("strong", "", placeName(t.code)), el("span", "soft", t.free ? `${number.format(Math.round(t.d))} m` : "encombré"));
+      b.dataset.tele = t.id;
+      b.disabled = !powered || !t.free;
+      b.onclick = () => travel(t);
+      return b;
+    }));
+    if (focus) $("teleList").querySelector(`[data-tele="${focus}"]`)?.focus();
+  });
+}
+function travel(t) {
+  const r = game.teleport(t.id);
+  if (r !== TP.DONE) { sound.act(R.BLOCKED); toast(TP_WHY[r]); return; }
+  $("flash").classList.add("on");
+  setTimeout(() => $("flash").classList.remove("on"), 90);
+  sound.act(R.PLACED);
+  $("tele").close();
+  toast(`Arrivée : ${placeName(t.code)}`);
+  save();
+}
+/** La ligne sous le viseur pour un bâtiment de transport, ou rien. */
+function transportLine(use) {
+  if (standing()) return `<strong>Téléporteur ${placeName(f[EXTRA + PAD_NAME])}</strong> · ${use("se téléporter")}`;
+  if (f[38] === TELEPORTER) return `<strong>Téléporteur ${placeName(f[EXTRA + SEEN_NAME])}</strong> · ${f[EXTRA + 16] ? '<span class="bad">courant insuffisant</span>' : "montez sur la plate-forme"}`;
+  return "";
+}
+/** Utiliser ou toucher un bâtiment de transport. Vrai s'il n'y a plus rien à faire. */
+function openTransport(kind) {
+  if (kind !== TELEPORTER) return false;
+  if (f[EXTRA + PAD] === f[55]) openTele();
+  else toast("Montez sur la plate-forme pour vous téléporter");
+  return true;
+}
+const transportLegend = (line) => (f[TALLY + TELEPORTER] ? [line("#8a6bff", "Téléporteurs", f[TALLY + TELEPORTER])] : []);
+/** Les téléporteurs sur la carte, avec leur nom. */
+function drawTransport(c, X) {
+  for (const t of game.teleports().list) {
+    c.save();
+    c.translate(X(t.x), X(t.z));
+    c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fillStyle = "#8a6bff"; c.fill(); c.lineWidth = 2.5; c.strokeStyle = "#f1efea"; c.stroke();
+    c.beginPath(); c.arc(0, 0, 3.5, 0, 7); c.fillStyle = "#f1efea"; c.fill();
+    c.font = '600 17px "Avenir Next", system-ui, sans-serif'; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "#14171a"; c.fillStyle = "#e6e0ff";
+    c.strokeText(placeName(t.code), 0, 28); c.fillText(placeName(t.code), 0, 28);
+    c.restore();
+  }
+}
+function bindTransport() {
+  bindMarks();
+  $("tele").addEventListener("keydown", (e) => {
+    const d = digitOf(e.code);
+    if (d < 0 || d > 8 || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Sans quoi le même chiffre, une fois le panneau refermé, prendrait un outil.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) $("teleList").children[d]?.click();
+  });
+}

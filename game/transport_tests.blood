@@ -27,3 +27,98 @@ test "seize repères au plus, toujours sur la carte, et une partie neuve les oub
     reset(mut w, 5)
     assert mark_list(w, mut out) == 0
 }
+
+/// Pose un bâtiment de transport et le rend.
+fn built(mut w: World, kind: u32, x: i32, y: i32) -> Bld {
+    assert put_bld(mut w, kind, x, y, 0)
+    w.blds[(at(w, x, y) - 1).to_u64()]
+}
+
+/// Debout au milieu de la plate-forme.
+fn step_on(mut w: World, x: i32, y: i32) {
+    w.px = x.to_f32() + 0.5
+    w.pz = y.to_f32() + 0.5
+    w.py = PAD_TOP
+}
+
+test "le téléporteur se débloque au palier 4 et ses voisins sont numérotés par région" {
+    let w = blank_world()
+    take(mut w, TELEPORTER)
+    assert w.tool == 0
+    w.level = 4
+    take(mut w, TELEPORTER)
+    assert w.tool == TELEPORTER
+    let a = built(mut w, TELEPORTER, 20, 20)
+    let b = built(mut w, TELEPORTER, 30, 20)
+    let far = built(mut w, TELEPORTER, 188, 48)
+    assert a.opt == 1 && b.opt == 2 && far.opt == 1
+    assert region_of(w, a) == PRAIRIE && region_of(w, far) == DESERT
+    // Le numéro libéré ressert.
+    erase(mut w, (at(w, 20, 20) - 1).to_u64())
+    assert built(mut w, TELEPORTER, 40, 20).opt == 1
+}
+
+test "on passe d'un téléporteur à l'autre, à pied, sur la plate-forme et avec du courant" {
+    let w = blank_world()
+    let _ = built(mut w, TELEPORTER, 20, 20)
+    let _ = built(mut w, TELEPORTER, 188, 48)
+    let there = at(w, 188, 48)
+    run(mut w, 1)
+    assert w.demand == 20.0
+    step_on(mut w, 10, 10)
+    assert on_pad(w) == 0 && teleport(mut w, there) == TP_OFF_PAD
+    step_on(mut w, 20, 20)
+    assert teleport(mut w, on_pad(w)) == TP_GONE && teleport(mut w, at(w, 48, 48)) == TP_GONE && teleport(mut w, 999) == TP_GONE
+    w.riding = 1
+    assert teleport(mut w, there) == TP_VEHICLE
+    w.riding = 0
+    w.ratio = 0.5
+    assert teleport(mut w, there) == TP_NO_POWER && w.px == 20.5
+    w.ratio = 1.0
+    assert teleport(mut w, there) == TP_DONE
+    assert w.px == 188.5 && w.pz == 48.5 && w.py == PAD_TOP && on_pad(w) == there
+    assert blocked(w, w.px, w.pz, w.py) == 0 && biome(w, w.px, w.pz) == DESERT && (w.places >> DESERT) & 1 == 1
+}
+
+test "l'arrivée cherche une place libre, et refuse s'il n'y en a pas" {
+    let w = blank_world()
+    let _ = built(mut w, TELEPORTER, 20, 20)
+    let _ = built(mut w, TELEPORTER, 40, 20)
+    let there = at(w, 40, 20)
+    step_on(mut w, 20, 20)
+    // Un buggy garé au bord laisse de la place de l'autre côté.
+    w.cars[0] = Car { kind: BUGGY, x: 42.4, y: 0.0, z: 20.5, ..NO_CAR }
+    assert teleport(mut w, there) == TP_DONE && far_from(w.px, w.pz, 42.4, 20.5) >= 2.2
+    step_on(mut w, 20, 20)
+    w.cars[0] = Car { kind: BUGGY, x: 40.5, y: 0.0, z: 20.5, ..NO_CAR }
+    assert teleport(mut w, there) == TP_OCCUPIED && w.px == 20.5
+}
+
+test "un téléporteur privé de courant le signale" {
+    let w = blank_world()
+    let _ = built(mut w, TELEPORTER, 20, 20)
+    for k in 0..6i32 { let _ = built(mut w, TELEPORTER, 4 + 4 * k, 40) }
+    run(mut w, 5)
+    assert w.ratio < 0.9 && w.stats.halt[(at(w, 20, 20) - 1).to_u64()] == NO_POWER
+}
+
+test "une copie prend un nouveau numéro ; annuler un démontage rend le sien" {
+    let w = blank_world()
+    w.level = 4
+    w.stock[FRAME.to_u64()] = 40
+    w.stock[CABLE.to_u64()] = 200
+    w.stock[STEEL.to_u64()] = 200
+    take(mut w, TELEPORTER)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 30, 20) == PLACED
+    face(mut w, 30, 20)
+    assert sample(mut w) && click_at(mut w, 40, 20) == PLACED
+    assert bld_at(w, 40, 20).opt == 3
+    select(mut w, 25, 15, 35, 25)
+    assert zone_copy(mut w) == STARTED
+    face(mut w, 20, 30)
+    assert click(mut w) == PLACED && bld_at(w, 20, 30).opt == 4
+    zone_stop(mut w)
+    take(mut w, REMOVE)
+    assert click_at(mut w, 30, 20) == REMOVED
+    assert undo(mut w) == PLACED && bld_at(w, 30, 20).opt == 2
+}

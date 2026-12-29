@@ -14,6 +14,10 @@ Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie" });
 Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale. Meilleur au désert, moins bon en forêt et dans les marais.",
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
   21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve." });
+const TELEPORTER = 30;
+Object.assign(KIND, { 30: "Téléporteur" });
+Object.assign(ABOUT, { 30: "Montez sur la plate-forme et utilisez-la pour rejoindre un autre téléporteur. Demande 10 MW en permanence." });
+GROUPS.push(["Transport", [30]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
@@ -112,6 +116,12 @@ async function loadGame() {
     /** Repères de la carte (voir `g_mark`) : la liste, puis les actions. */
     marks() { const n = w.g_marks(world, scratch, scratchFloats) >>> 0, v = view(scratch, n); return Array.from({ length: n / 5 }, (_, i) => ({ id: v[5 * i], x: v[5 * i + 1], z: v[5 * i + 2], color: v[5 * i + 3], followed: v[5 * i + 4] === 1 })); },
     mark: (what, id = 0, value = 0, x = 0, z = 0) => w.g_mark(world, what, id, value, x, z) >>> 0,
+    /** Téléporteurs : courant suffisant, et les destinations. */
+    teleports() {
+      const n = w.g_teleports(world, scratch, scratchFloats) >>> 0, v = view(scratch, n);
+      return { powered: v[0] === 1, list: Array.from({ length: (n - 1) / 6 }, (_, i) => { const [id, code, x, z, d, free] = v.subarray(1 + 6 * i, 7 + 6 * i); return { id, code, x, z, d, free: free === 1 }; }) };
+    },
+    teleport: (id) => w.g_teleport(world, id) >>> 0,
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
     model(id) { return view(scratch, (w.g_model(id, scratch, scratchFloats) >>> 0) * 8); },
     base: (id) => w.g_base(id) >>> 0,
@@ -285,7 +295,7 @@ try {
   saved = await readSave();
   $("cont").hidden = !saved;
   renderer = makeRenderer(canvas, game);
-  makeIcons(); paintMap(); bindPanels(); bindPlans(); bindMarks(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
+  makeIcons(); paintMap(); bindPanels(); bindPlans(); bindTransport(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
   addEventListener("blur", () => keys.clear());
   document.addEventListener("visibilitychange", () => { if (document.hidden) { panel()?.close(); pause(); } });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); save().then(() => location.reload()); });
