@@ -257,7 +257,7 @@ test "des zones et des copies au hasard ne créent ni ne détruisent de matéria
         let kept: [u32; 5] = [owned(w, PLATE), owned(w, ROD), owned(w, SCREW), owned(w, CABLE), owned(w, CONCRETE)]
         let x = 26 + random.pick(30).to_i32()
         let y = 34 + random.pick(30).to_i32()
-        match random.pick(8) {
+        match random.pick(9) {
             0 => {
                 take(mut w, 1 + random.pick(7).to_u32())
                 let _ = click_at(mut w, x, y)
@@ -279,6 +279,12 @@ test "des zones et des copies au hasard ne créent ni ne détruisent de matéria
             4 => { let _ = zone_paste(mut w) }
             5 => { rotate(mut w, 1 + random.pick(3).to_u32()) }
             6 => { let _ = undo(mut w) }
+            7 => {
+                // La copie passe par le format des plans enregistrés.
+                let words = Vec.filled<u32>(MAX_PLAN * WORDS, 0)
+                let len = plan_write(w, mut words[..]).to_u64()
+                if len > 0 { assert plan_read(mut w, words[..len]) }
+            }
             _ => { let _ = click_on(mut w, x, y) }
         }
         assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1] && owned(w, SCREW) == kept[2] && owned(w, CABLE) == kept[3] && owned(w, CONCRETE) == kept[4]
@@ -296,5 +302,87 @@ test "des zones et des copies au hasard ne créent ni ne détruisent de matéria
         let (lo, hi) = span(b.kind, b.z, b.z2)
         let h = half(b.kind)
         for z in lo..hi + 1 { for q in 0..2 * h + 1 { for p in 0..2 * h + 1 { assert at_level(w, b.x - h + p, b.y - h + q, z) == i.to_u32() + 1 } } }
+    }
+}
+
+test "un plan écrit puis relu redonne la même copie" {
+    let w = blank_world()
+    w.level = 4
+    w.stock[PLATE.to_u64()] = 500
+    put_bld(mut w, SMELTER, 20, 20, 1)
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    w.blds[(at(w, 20, 20) - 1).to_u64()].opt = 0xffffffff
+    let _ = put_at(mut w, LIFT, 23, 20, 3, 2, 0)
+    let _ = put_at(mut w, BELT, 20, 18, 0, 2, 2)
+    take_copy(mut w, 15, 15, 25, 25)
+    let words = Vec.filled<u32>(MAX_PLAN * WORDS, 0)
+    let n = plan_write(w, mut words[..])
+    assert n == 18 && plan_valid(words[..18])
+    reset(mut w, 5)
+    w.level = 4
+    w.stock[PLATE.to_u64()] = 500
+    assert plan_read(mut w, words[..18]) && w.memo.zone.mode == ZONE_STAMP && w.memo.zone.n == 3
+    assert click_on(mut w, 60, 60) == PLACED
+    assert count(w, SMELTER) == 1 && count(w, LIFT) == 1 && count(w, BELT) == 1
+    let again = Vec.filled<u32>(MAX_PLAN * WORDS, 0)
+    assert plan_write(w, mut again[..]) == n
+    for i in 0..n.to_u64() { assert again[i] == words[i] }
+    // La recette est reprise, le réglage aussi.
+    for i in 0..MAX_BLDS { if w.blds[i].kind == SMELTER { assert w.blds[i].recipe == 3 && w.blds[i].opt == 0xffffffff } }
+}
+
+/// Une pièce au format des plans, à (x, y) de la case centrale.
+fn words_of(mut out: [u32], i: u64, kind: u32, x: i32, y: i32, s: u32) {
+    let o = i * WORDS
+    out[o] = kind
+    out[o + 1] = (x + ZONE_SIDE).to_u32()
+    out[o + 2] = (y + ZONE_SIDE).to_u32()
+    out[o + 3] = s
+    out[o + 4] = 0
+    out[o + 5] = 0
+}
+fn single(kind: u32, x: i32, s: u32) -> bool {
+    let words: [u32; 6] = [0; 6]
+    words_of(mut words[..], 0, kind, x, 0, s)
+    plan_valid(words[..])
+}
+
+test "un plan abîmé ou trafiqué est refusé sans rien changer" {
+    let w = blank_world()
+    let words: [u32; 12] = [0; 12]
+    words_of(mut words[..], 0, SMELTER, 0, 0, 0)
+    words_of(mut words[..], 1, BELT, 2, 0, 0)
+    assert plan_valid(words[..]) && single(BELT, 0, 2 | (1 << 2) | (1 << 4)) && single(LIFT, 0, 2 << 4)
+    // Longueurs impossibles.
+    assert !plan_valid(words[..0]) && !plan_valid(words[..7])
+    let long = Vec.filled<u32>((MAX_PLAN + 1) * WORDS, 0)
+    assert !plan_valid(long[..])
+    // Base, véhicule, outil de démontage, sorte inconnue.
+    for kind in [0u32, HUB, BUGGY, BOAT, REMOVE, 39, 4000000] { assert !single(kind, 0, 0) }
+    // Hors bornes, étage inexistant, élévateur à plat, convoyeur en pente, machine en hauteur.
+    assert !single(BELT, ZONE_SIDE + 1, 0) && !single(BELT, 0, 64) && !single(BELT, 0, (3 << 2) | (3 << 4))
+    assert !single(LIFT, 0, 0) && !single(BELT, 0, 1 << 4) && !single(SMELTER, 0, (1 << 2) | (1 << 4))
+    // Deux pièces l'une sur l'autre.
+    words_of(mut words[..], 1, BELT, 1, 1, 0)
+    assert !plan_valid(words[..]) && !plan_read(mut w, words[..]) && !zoning(w) && w.memo.zone.n == 0
+    words_of(mut words[..], 1, BELT, 1, 1, 2 | (2 << 2) | (2 << 4))
+    assert plan_valid(words[..])
+}
+
+test "des valeurs au hasard ne font jamais planter la lecture d'un plan" (seed: u64, mut random: std.Tape) {
+    let w = blank_world()
+    w.level = ORDERS
+    for i in 0..ITEMS { w.stock[i] = 5000 }
+    let words: [u32; 36] = [0; 36]
+    for _ in 0..200u64 {
+        for i in 0..6u64 { words_of(mut words[..], i, random.pick(14).to_u32(), random.pick(9).to_i32() - 4, random.pick(9).to_i32() - 4, random.pick(70).to_u32()) }
+        for i in 0..6u64 { words[i * WORDS + 4] = random.pick(60).to_u32() }
+        let kept: [u32; 2] = [owned(w, PLATE), owned(w, ROD)]
+        let len = WORDS * (1 + random.pick(6))
+        if plan_read(mut w, words[..len]) {
+            rotate(mut w, random.pick(4).to_u32())
+            let _ = click_on(mut w, 26 + random.pick(30).to_i32(), 56 + random.pick(30).to_i32())
+        }
+        assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1]
     }
 }

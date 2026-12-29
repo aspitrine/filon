@@ -1,11 +1,15 @@
 /// Zones rectangulaires : choisir deux coins, démonter tout ce qui s'y trouve, ou le copier pour le
-/// reposer ailleurs, tourné par quarts de tour. Rien n'est sauvegardé.
+/// reposer ailleurs, tourné par quarts de tour. Rien n'est sauvegardé avec la partie : les plans
+/// nommés sont gardés par la page, au format de `plan_write`.
 namespace filon
 
 /// Bâtiments d'une zone démontée ou d'un plan.
 pub const MAX_PLAN: u64 = 400
 /// Côté maximal d'une zone : la plus longue ligne y tient.
 pub const ZONE_SIDE: i32 = 128
+/// Nombres par bâtiment dans un plan : sorte, x et y décalés de `ZONE_SIDE`, sens et étages
+/// (`dir | z << 2 | z2 << 4`), recette et réglage.
+pub const WORDS: u64 = 6
 
 pub const ZONE_OFF: u32 = 0
 /// Premier coin à choisir, puis second ; `ZONE_SET` : la zone est fixée et attend une action.
@@ -81,10 +85,11 @@ pub fn zone_rotate(mut w: World, turn: u32) {
 
 /// Coins de la zone, du plus petit au plus grand.
 pub fn zone_rect(w: World) -> (i32, i32, i32, i32) {
-    let z = w.memo.zone
-    let lx = if z.x1 < z.x2 { z.x1 } else { z.x2 }
-    let ly = if z.y1 < z.y2 { z.y1 } else { z.y2 }
-    (lx, ly, z.x1 + z.x2 - lx, z.y1 + z.y2 - ly)
+    // Champ par champ : `Zone` porte le plan entier, qu'il ne faut pas copier par bâtiment et par image.
+    let (x1, x2, y1, y2) = (w.memo.zone.x1, w.memo.zone.x2, w.memo.zone.y1, w.memo.zone.y2)
+    let lx = if x1 < x2 { x1 } else { x2 }
+    let ly = if y1 < y2 { y1 } else { y2 }
+    (lx, ly, x1 + x2 - lx, y1 + y2 - ly)
 }
 
 /// La zone prend-elle ce bâtiment ? Sa case centrale compte, à tous les étages ; jamais la base.
@@ -337,11 +342,75 @@ fn stamp(mut w: World) -> u32 {
     PLACED
 }
 
+// ── Plans enregistrés ───────────────────────────────────────────────────────
+
+/// Écrit la copie ; renvoie le nombre de valeurs.
+pub fn plan_write(w: World, mut out: [u32]) -> u32 {
+    let n = w.memo.zone.n.to_u64()
+    for i in 0..n {
+        let p = w.memo.zone.piece[i]
+        let o = i * WORDS
+        out[o] = p.kind
+        out[o + 1] = (p.x + ZONE_SIDE).to_u32()
+        out[o + 2] = (p.y + ZONE_SIDE).to_u32()
+        out[o + 3] = p.dir | (p.z << 2) | (p.z2 << 4)
+        out[o + 4] = p.recipe
+        out[o + 5] = p.opt
+    }
+    (n * WORDS).to_u32()
+}
+
+/// Un bâtiment de la grille qui coûte des matériaux : la base, les véhicules et les outils n'en sont pas.
+fn plannable(kind: u32) -> bool { kind < KINDS.to_u32() && kind != HUB && !is_car(kind) && cost(kind).a.n > 0 }
+
+/// La pièce `i` d'un plan lu, de sorte 0 si elle ne peut pas exister.
+fn read_piece(data: [u32], i: u64) -> Bld {
+    let o = i * WORDS
+    let kind = data[o]
+    let far = (ZONE_SIDE * 2).to_u32()
+    let s = data[o + 3]
+    if !plannable(kind) || data[o + 1] > far || data[o + 2] > far || s >= 64 { return NO_BLD }
+    let z = (s >> 2) & 3
+    let z2 = (s >> 4) & 3
+    // Seul l'élévateur relie deux étages ; une machine reste au sol.
+    if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT) || half(kind) > 0 && z != 0 { return NO_BLD }
+    Bld { kind, x: data[o + 1].to_i32() - ZONE_SIDE, y: data[o + 2].to_i32() - ZONE_SIDE, dir: s & 3, z, z2, recipe: data[o + 4], opt: data[o + 5], ..NO_BLD }
+}
+
+/// Deux pièces occupent-elles une même case ?
+fn overlap(a: Bld, b: Bld) -> bool {
+    let h = half(a.kind) + half(b.kind)
+    let (lo, hi) = span(a.kind, a.z, a.z2)
+    let (low, high) = span(b.kind, b.z, b.z2)
+    (a.x - b.x).abs() <= h && (a.y - b.y).abs() <= h && lo <= high && low <= hi
+}
+
+/// Ce que la page a gardé peut avoir été abîmé ou trafiqué : deux pièces superposées, par exemple,
+/// laisseraient un bâtiment absent de la grille.
+pub fn plan_valid(data: [u32]) -> bool {
+    let len = data.len()
+    if len == 0 || len % WORDS != 0 || len / WORDS > MAX_PLAN { return false }
+    for i in 0..len / WORDS {
+        let a = read_piece(data, i)
+        if a.kind == 0 { return false }
+        for j in 0..i { if overlap(a, read_piece(data, j)) { return false } }
+    }
+    true
+}
+
+/// Prend en main un plan enregistré ; faux s'il n'est pas valable.
+pub fn plan_read(mut w: World, data: [u32]) -> bool {
+    if w.riding != 0 || !plan_valid(data) { return false }
+    let n = data.len() / WORDS
+    for i in 0..n { w.memo.zone.piece[i] = read_piece(data, i) }
+    adopt(mut w, n.to_u32())
+    true
+}
+
 pub fn zone_status(w: World, mut out: [f32]) {
-    let z = w.memo.zone
-    out[EXTRA + 32] = z.mode.to_f32()
-    out[EXTRA + 33] = z.rev.to_f32()
-    out[EXTRA + 34] = z.count.to_f32()
+    out[EXTRA + 32] = w.memo.zone.mode.to_f32()
+    out[EXTRA + 33] = w.memo.zone.rev.to_f32()
+    out[EXTRA + 34] = w.memo.zone.count.to_f32()
     out[EXTRA + 35] = stamp_state(w).to_f32()
 }
 

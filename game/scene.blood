@@ -909,14 +909,14 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
 
 /// Cadre de la zone, case par case sur son pourtour, posé sur le relief.
 fn draw_zone(w: World, mut out: [f32], base: Base) {
-    let z = w.memo.zone
-    if z.mode == ZONE_OFF { return }
-    if z.mode == ZONE_STAMP {
+    let mode = w.memo.zone.mode
+    if mode == ZONE_OFF { return }
+    if mode == ZONE_STAMP {
         if aimed(w) { draw_blocked(w, mut out, base) }
         return
     }
-    let color = if z.count.to_u64() > MAX_PLAN { math.Vec3.new(1.0, 0.08, 0.05) } else { math.Vec3.new(1.0, 0.75, 0.20) }
-    if z.mode == ZONE_START {
+    let color = if w.memo.zone.count.to_u64() > MAX_PLAN { math.Vec3.new(1.0, 0.08, 0.05) } else { math.Vec3.new(1.0, 0.75, 0.20) }
+    if mode == ZONE_START {
         if aimed(w) { flag(w, mut out, base, w.hx, w.hy, color) }
         return
     }

@@ -63,6 +63,13 @@ pub fn g_zone(mut w: World, what: u32) -> u32 {
 /// Détail de la zone ou de la copie, à la demande.
 @export("g_zone_info")
 pub fn g_zone_info(w: World, mut out: [f32]) { zone_info(w, mut out) }
+/// Plans : écrire la copie, vérifier un plan enregistré, le prendre en main.
+@export("g_plan_write")
+pub fn g_plan_write(w: World, mut out: [u32]) -> u32 { plan_write(w, mut out) }
+@export("g_plan_check")
+pub fn g_plan_check(data: [u32]) -> u32 { if plan_valid(data) { 1 } else { 0 } }
+@export("g_plan_read")
+pub fn g_plan_read(mut w: World, data: [u32]) -> u32 { if plan_read(mut w, data) { 1 } else { 0 } }
 @export("g_height")
 pub fn g_height(mut w: World, z: u32) { set_height(mut w, z) }
 /// Taille d'une sauvegarde de la version 1, et sa conversion.
@@ -136,7 +143,7 @@ const ROW: u64 = 16
 /// cristaux, puis le nombre de lignes de chaque table ; les tables suivent dans cet ordre : objets
 /// (couleur, modèle), recettes (machine, niveau, durée, produit, quantité, quatre ingrédients), coûts
 /// (niveau, puissance, puis trois lots à partir de 3), commandes (lots à partir de 3), bâtiments
-/// (couleur, nombre de modèles de l'icône, modèles), gisements, épaves.
+/// (couleur, nombre de modèles de l'icône, modèles, demi-côté), gisements, épaves.
 @export("g_tables")
 pub fn g_tables(mut out: [f32]) -> u32 {
     let sizes: [u64; 7] = [ITEMS, MAX_RECIPES.to_u64(), KINDS, ORDERS.to_u64(), KINDS, NODES, WRECKS]
@@ -186,6 +193,7 @@ pub fn g_tables(mut out: [f32]) -> u32 {
         out[o + 3] = if m == MODELS { 0.0 } else if n == MODELS { 1.0 } else { 2.0 }
         out[o + 4] = m.to_f32()
         out[o + 5] = n.to_f32()
+        out[o + 6] = half(k).to_f32()
         o += ROW
     }
     for i in 0..NODES {
@@ -214,7 +222,7 @@ fn lots(mut out: [f32], o: u64, t: Three) {
 
 /// Racine de la compilation : garde les exports ci-dessus dans le module. Jamais appelée.
 @export("g_root")
-pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: [f32], mut pixels: [u8]) -> u32 {
+pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: [f32], mut pixels: [u8], mut words: [u32]) -> u32 {
     g_reset(mut w, 1)
     g_walk(mut w, 0.0, 0.0, 0, 0.0)
     g_simulate(mut w, 0.0)
@@ -231,6 +239,6 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     g_texture(0, mut pixels)
     g_seen(w, mut out)
     g_zone_info(w, mut out)
-    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size_v3() + g_from_v3(last, mut w) + g_layout(mut out) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) + g_sample(mut w) + g_setup(mut w, 0) + g_undo(mut w) + g_zone(mut w, 0) +
+    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size_v3() + g_from_v3(last, mut w) + g_layout(mut out) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) + g_sample(mut w) + g_setup(mut w, 0) + g_undo(mut w) + g_zone(mut w, 0) + g_plan_write(w, mut words) + g_plan_check(words) + g_plan_read(mut w, words) +
         g_draw(w, 1.0, mut out) + g_terrain(w, mut out) + g_model(0, mut out) + g_base(0) + g_tables(mut out)
 }
