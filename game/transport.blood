@@ -140,6 +140,7 @@ pub fn run_teleporter(mut w: World, i: u64, dt: f32) -> f32 {
 
 /// Téléporteur sur lequel le joueur se tient à pied : son numéro plus un, ou 0.
 pub fn on_pad(w: World) -> u32 {
+    if w.cave != 0 { return 0 }
     if w.riding != 0 || w.drone == 1 || (w.py - PAD_TOP).abs() > 0.25 { return 0 }
     let id = at(w, w.px.floor().to_i32(), w.pz.floor().to_i32())
     if id != 0 && w.blds[(id - 1).to_u64()].kind == TELEPORTER { id } else { 0 }

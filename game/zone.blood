@@ -71,6 +71,7 @@ pub fn zone_off(mut w: World) {
 
 /// Lâche l'outil et attend le premier coin.
 pub fn zone_start(mut w: World) -> u32 {
+    if w.cave != 0 { return NOTHING }
     if w.riding != 0 { return NOTHING }
     take(mut w, 0)
     w.memo.zone.mode = ZONE_START
@@ -337,6 +338,7 @@ fn arrival(w: World, b: Bld) -> u32 {
 
 /// Reprend la dernière copie.
 pub fn zone_paste(mut w: World) -> u32 {
+    if w.cave != 0 { return NOTHING }
     if w.memo.zone.n == 0 || w.riding != 0 { return NOTHING }
     take(mut w, 0)
     w.memo.zone.mode = ZONE_STAMP
@@ -507,6 +509,7 @@ pub fn plan_valid(data: [u32]) -> bool {
 
 /// Prend en main un plan enregistré ; faux s'il n'est pas valable.
 pub fn plan_read(mut w: World, data: [u32]) -> bool {
+    if w.cave != 0 { return false }
     if w.riding != 0 || !plan_valid(data) { return false }
     let n = data.len() / WORDS
     for i in 0..n { w.memo.zone.piece[i] = read_piece(data, i) }

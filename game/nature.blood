@@ -392,6 +392,7 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         59 => turbine(mut out),
         60 => blades(mut out),
         61 => battery(mut out),
+        M_MOUTH | M_ROOM | M_CRAG => cave_model(id, mut out),
         M_TELEPORTER => teleporter(mut out),
         M_TELE_RING => tele_ring(mut out),
         M_PORT => drone_port(mut out),

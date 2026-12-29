@@ -40,6 +40,7 @@ uniform sampler2D surf,bump;
 float tap(sampler2DShadow m,vec3 s,float bias){
   float r=0.; for(int i=0;i<9;i++){ vec2 o=vec2(i%3,i/3)-1.; r+=texture(m,vec3(s.xy+o*1.15/float(SHADOW),s.z-bias)); } return r/9.; }
 float lit(vec3 p,vec3 n){
+  if(keyc.r==0.) return 1.;
   vec3 s=(sun*vec4(p+n*.03,1.)).xyz*.5+.5,t=(sun2*vec4(p+n*.16,1.)).xyz*.5+.5;
   vec2 e=abs(s.xy-.5),g=abs(t.xy-.5); float a=smoothstep(.42,.49,max(e.x,e.y)),b=smoothstep(.40,.49,max(g.x,g.y));
   float r=1.;
@@ -867,7 +868,8 @@ function makeRenderer(canvas, game) {
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(1.5, 3);
-      shades.forEach((fbo, i) => {
+      const cave = f[EXTRA + 43];
+      if (!cave) shades.forEach((fbo, i) => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.viewport(0, 0, SHADOW, SHADOW);
         gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -927,18 +929,20 @@ function makeRenderer(canvas, game) {
       gl.useProgram(landP.p);
       // La grille au sol sert aussi aux zones (mode en EXTRA + 32).
       gl.uniform3f(landP.u.cursor, f[57], f[58], f[36] + f[EXTRA + 32]);
-      drawTiles(landVao, land, (b, o) => boxSeen(eyePlanes, b, o, false));
+      if (!cave) drawTiles(landVao, land, (b, o) => boxSeen(eyePlanes, b, o, false));
 
       gl.depthMask(false);
       gl.depthFunc(gl.LEQUAL);
-      gl.useProgram(skyP.p);
-      gl.uniform3fv(skyP.u.f, f.subarray(60, 63));
-      gl.uniform3fv(skyP.u.r, f.subarray(64, 67));
-      gl.uniform3fv(skyP.u.u, f.subarray(68, 71));
-      gl.uniform1f(skyP.u.time, f[19]);
-      gl.uniform1f(skyP.u.wet, wet);
-      gl.bindVertexArray(quad);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!cave) {
+        gl.useProgram(skyP.p);
+        gl.uniform3fv(skyP.u.f, f.subarray(60, 63));
+        gl.uniform3fv(skyP.u.r, f.subarray(64, 67));
+        gl.uniform3fv(skyP.u.u, f.subarray(68, 71));
+        gl.uniform1f(skyP.u.time, f[19]);
+        gl.uniform1f(skyP.u.wet, wet);
+        gl.bindVertexArray(quad);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
 
@@ -952,7 +956,7 @@ function makeRenderer(canvas, game) {
       for (let id = 0; id < MODELS; id++) if (id !== PUFF && id !== BEACON) drawOne(mixed, id, SOLID);
       gl.depthMask(false);
       gl.useProgram(waterP.p);
-      drawTiles(waterVao, sea, (b, o) => boxSeen(eyePlanes, b, o, false));
+      if (!cave) drawTiles(waterVao, sea, (b, o) => boxSeen(eyePlanes, b, o, false));
       gl.useProgram(objP.p);
       drawOne(mixed, BEACON, SOLID);
       gl.uniform1f(objP.u.soft, 1);

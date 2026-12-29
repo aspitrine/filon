@@ -1,0 +1,43 @@
+namespace filon
+
+test "le seuil se franchit à pied, la salle reste séparée de la surface" {
+    let w = blank_world()
+    shape(mut w)
+    w.px = 38.5
+    w.pz = -62.0
+    w.py = ground(w, w.px, w.pz)
+    assert biome(w, w.px, w.pz) == SNOW && w.py == 0.0
+    explore(mut w)
+    assert w.cave_found == 2 && !buildable(w, 38, -62, 1)
+    w.drone = 1
+    assert !cross_threshold(mut w)
+    w.drone = 0
+    w.riding = 1
+    assert !cross_threshold(mut w)
+    w.riding = 0
+    take(mut w, BELT)
+    assert cross_threshold(mut w) && w.cave == 1 && w.tool == 0
+    take(mut w, BELT)
+    set_drone(mut w, true)
+    assert w.drone == 0 && w.tool == 0 && click(mut w) == NOTHING
+    assert !board(mut w) && teleport(mut w, 1) == TP_OFF_PAD
+    assert blocked(w, 12.0, 0.0, 0.0) != 0 && blocked(w, 0.0, 0.0, 5.0) != 0
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    draw(w, 1.6, mut out)
+    assert out[COUNTS + M_ROOM] == 1.0 && out[COUNTS + M_HUB] == 0.0
+    assert out[LIGHTS + BEAM + 7] == 1.0 && out[ATMO + 11] == 0.0 && out[EXTRA + X_STORM] == 0.0
+    assert cross_threshold(mut w) && w.cave == 0 && w.px == 38.5
+}
+
+test "les cristaux souterrains alimentent l'usine une seule fois" {
+    let w = blank_world()
+    w.cave = 1
+    w.px = -4.0
+    w.pz = -1.5
+    for i in 0..3u32 {
+        walk(mut w, 0.0, 0.0, 0, 0.016)
+        simulate(mut w, 0.033)
+    }
+    assert w.cave_gems == 1 && w.gems == 0 && w.supply == HUB_POWER + 3.0
+    assert !cross_threshold(mut w)
+}

@@ -24,10 +24,10 @@ pub const ATMO: u64 = STOCK + ITEMS
 pub const LIGHTS: u64 = ATMO + ATMO_FLOATS
 pub const HEADER: u64 = LIGHTS + LIGHTS_FLOATS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 116
+pub const MODELS: u64 = 119
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 116] = [
+pub const CAP: [u32; 119] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -54,6 +54,8 @@ pub const CAP: [u32; 116] = [
     // Transport : téléporteur et son anneau, port, drone, rotors, caisse, signal de liaison.
     500, 200,
     200, 64, 256, 64, 64,
+    // Seuil, salle et rochers.
+    4, 1, 200,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -367,6 +369,7 @@ pub fn look(mut w: World, dyaw: f32, dpitch: f32) {
 
 /// Lance le drone, ou le rappelle : le joueur n'a pas bougé entre-temps.
 pub fn set_drone(mut w: World, on: bool) {
+    if w.cave != 0 { return }
     if on == (w.drone == 1) { return }
     w.drone = if on { 1 } else { 0 }
     w.pitch = if on { -0.95 } else { -0.1 }
@@ -418,6 +421,7 @@ pub fn set_fov(mut w: World, extra: f32) { w.wide = clampf(extra, -0.13, 0.24) }
 
 /// Lance un rayon depuis l'écran (coordonnées entre -1 et 1) et met à jour la case visée.
 pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
+    if w.cave != 0 { return }
     let c = camera(w, aspect)
     let dir = c.f.add(c.r.scale(ndc_x * c.tan * aspect)).add(c.u.scale(ndc_y * c.tan)).normalize_or_zero()
     let t: f32 = 0.0
@@ -514,7 +518,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 116] }
+struct Base { at: [u64; 119] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -572,7 +576,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 116] }
+    let base = Base { at: [0; 119] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -590,11 +594,12 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     status(w, mut out)
     zone_status(w, mut out)
     logistics_status(w, mut out)
+    decor_status(w, mut out)
+    transport_status(w, mut out)
+    if cave_view(w, c, mut out, base) { return frame_floats() }
     atmosphere(w, mut out)
     weather(w, c.eye, mut out)
     lights(w, c.eye, mut out)
-    decor_status(w, mut out)
-    transport_status(w, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
@@ -695,7 +700,7 @@ fn status(w: World, mut out: [f32]) {
     out[PLAYER + 10] = h.breath
     out[PLAYER + 11] = h.swim.to_f32()
     out[PLAYER + 12] = w.found.to_f32()
-    out[PLAYER + 13] = ones(w.gems).to_f32()
+    out[PLAYER + 13] = (ones(w.gems) + ones(w.cave_gems)).to_f32()
     out[PLAYER + 14] = w.places.to_f32()
     out[PLAYER + 15] = biome(w, w.px, w.pz).to_f32()
     out[PLAYER + 16] = w.bumps.to_f32()

@@ -53,6 +53,7 @@ const sound = (() => {
     { scale: [0, 2, 4, 6, 7, 11], wave: [1, 0.1, 0.02], bright: 2400, beds: [[430, 0.070], [760, 0.045], [6000, 0.004]] }, // montagnes
     { scale: [0, 3, 5, 7, 10], wave: [1, 0, 0.35, 0, 0.15], bright: 750, beds: [[220, 0.095], [640, 0.012], [6500, 0.007]] }, // marais
     { scale: [0, 2, 5, 7, 9], wave: [1, 0.4, 0, 0.1], bright: 1200, beds: [[520, 0.060], [1100, 0.011], [4800, 0.005]] }, // océan
+    { scale: [0, 2, 5, 7, 9], wave: [1, 0.12, 0.03], bright: 480, beds: [[145, 0.13], [290, 0.035], [670, 0.006]] }, // grottes
   ];
   // Pluie, neige, sable : filtre, hauteur, force.
   const SKIES = { rain: ["highpass", 1800, 0.04], snow: ["lowpass", 700, 0.035], sand: ["bandpass", 2600, 0.06] };
@@ -130,6 +131,7 @@ const sound = (() => {
   function life(t) {
     const pan = span(-0.8, 0.8);
     if (under) { bubbles(t, pan); return span(1, 5); }
+    if (place === 6) return span(4, 9);
     const [list, soonest, latest] = LIFE[place], w = night() ? 2 : 1;
     let pick = Math.random() * list.reduce((a, e) => a + e[w], 0);
     (list.find((e) => (pick -= e[w]) < 0) ?? list[0])[0](t, pan);

@@ -12,13 +12,13 @@ function labelKeys() {
   document.querySelectorAll("[data-act]").forEach((k) => { k.textContent = kk(k.dataset.act); });
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
-    ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"], ["Zone, plans", "boutons du haut"]]
+    ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire, entrer ou sortir des grottes"], ["Zone, plans", "boutons du haut"]]
     : [
       [move, "marcher, conduire"],
       [kk("run"), "courir"],
       [kk("jump"), "sauter, propulseur"],
       [kk("crouch"), "glisser, plonger"],
-      [kk("use"), "utiliser, extraire"],
+      [kk("use"), "utiliser, extraire, entrer ou sortir des grottes"],
       [kk("build"), "construire"],
       [`Molette, ${kk("rotate")}`, "tourner"],
       [kk("height"), "hauteur des convoyeurs et passerelles"],
@@ -97,6 +97,7 @@ function refreshHeld() {
 // ── Heure ───────────────────────────────────────────────────────────────────
 /** Heure à dix minutes près, précédée du soleil ou de la lune. */
 function refreshClock() {
+  if (below()) { set("clock", CAVE[below()], (name) => { $("clock").textContent = name; }); return; }
   const tens = Math.floor(f[EXTRA + 44] * 6), dim = f[EXTRA + 45] < 0.5, sky = f[EXTRA + 47] > 0.2 ? f[EXTRA + 46] : 0;
   set("clock", `${tens}|${dim}|${sky}`, () => { $("clock").textContent = `${dim ? "☾" : "☀"} ${Math.floor(tens / 6)} h ${tens % 6}0${["", " · Pluie", " · Neige", " · Tempête de sable"][sky]}`; });
 }
@@ -148,6 +149,7 @@ function refreshBank() {
   set("bankBar", Math.round(charged() * 200), (v) => { $("bank").querySelector("b").style.transform = `scaleX(${v / 200})`; });
 }
 function hint() {
+  if (below()) return "Approchez des cristaux pour les ramasser. La sortie est à l’ouest.";
   const n = (k) => f[TALLY + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
   if (f[51] > 0 && level < game.orders.length) return "La fusée est en vol. Elle reviendra se poser pour la commande suivante ; la station, elle, grandit dans le ciel.";
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
@@ -235,6 +237,7 @@ function zoneCopy() {
 function zonePaste() { sound.act(game.zone(Z.PASTE)); }
 /** Entre dans la sélection d'une zone, ou la quitte. */
 function toggleZone() {
+  if (surfaceOnly()) return;
   if (state !== "play") return;
   if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
   sound.act(game.zone(zoneMode() ? Z.OFF : Z.START));
@@ -292,6 +295,7 @@ function contents(d) {
   return holding(n, slabs);
 }
 function openPlans() {
+  if (surfaceOnly()) return;
   if (state !== "play") return;
   open("plans");
   const can = toKeep();
@@ -343,10 +347,19 @@ function keepPlan(e) {
 function bindPlans() { $("planSave").onsubmit = keepPlan; }
 
 // ── Invite sous le viseur ───────────────────────────────────────────────────
+const CAVE = ["", "Grotte de glace"];
+const below = () => f[EXTRA + 43];
+function surfaceOnly() {
+  if (!below()) return false;
+  toast("Disponible uniquement à la surface");
+  return true;
+}
 function describe() {
   const tool = f[36], step = f[54], kind = f[38], P = (i) => f[PLAYER + i];
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
   const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
+  if (f[EXTRA + 48]) return use(below() ? "revenir à la surface" : "entrer · " + CAVE[f[EXTRA + 48]]);
+  if (below()) return "";
   if (P(18)) return coarse ? use("descendre") : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
   // En tactile, le panneau de la zone dit déjà tout, et la place manque.
   if (zoneMode()) return coarse ? "" : zoneLine();
@@ -480,7 +493,7 @@ function drawCompass() {
   let still = `${W}|${f[60]}|${f[62]}|${f[PLAYER + 24]}|${f[PLAYER + 25]}|${f[PLAYER + 12]}`;
   for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
   if (sought) still += `|${sought.id},${sought.why}`;
-  still += `|${markRev}`;
+  still += `|${markRev}|${below()}`;
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -509,6 +522,7 @@ function drawCompass() {
     c.font = '500 21px "Avenir Next", system-ui, sans-serif';
     c.fillText(`${Math.round(d)} m`, p, 84);
   };
+  if (below()) { mark(f[EXTRA + 50], 0, "#ffcb70", true); c.globalAlpha = 1; return; }
   mark(48.5, 48.5, "#f59331", true);
   for (const m of VEHICLES) spots(m, (x, z) => mark(x, z, "#f1efea", true));
   // Signal de l'épave la plus proche encore pleine.
@@ -564,6 +578,7 @@ function refreshMap() {
   for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
   g.putImageData(cloud, 0, 0);
   c.drawImage(fog, 0, 0, W, W);
+  game.caves.forEach(({ x, z }, i) => { if (f[EXTRA + 49] & (2 << i)) dot(x, z, 11, "#ffcb70"); });
   game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), X(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
   c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
   c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
@@ -584,7 +599,7 @@ function fillMapSide() {
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...transportLegend(line), ...halted);
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#ffcb70", "Grotte"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...transportLegend(line), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }
@@ -595,6 +610,7 @@ function open(id) { digging = mouse.down = false; keys.clear(); $(id).showModal(
 
 let shown = 0;
 function openBuild() {
+  if (surfaceOnly()) return;
   $("groups").replaceChildren(...GROUPS.map(([title, kinds]) => el("section", "", el("h3", "", title), el("div", "slots", ...kinds.map((k) => {
     const off = lockedKind(k), b = el("button", off ? "slot off" : "slot", img(icons.kind[k]), KIND[k]);
     b.dataset.build = k;
@@ -883,6 +899,7 @@ async function grab() {
 }
 function play() { sound.unlock(); last = performance.now(); show("play"); document.activeElement?.blur(); grab(); }
 function setDrone(on) {
+  if (state === "play" && surfaceOnly()) return;
   drone = on;
   game.drone(drone);
   showDrone();
@@ -912,13 +929,14 @@ function resumeSave() {
   const g = game.draw(1);
   won = g[48] >= game.orders.length;
   drone = g[52] === 1;
-  if (coarse && !drone && !g[PLAYER + 18]) { drone = true; game.drone(true); }
+  if (coarse && !drone && !g[PLAYER + 18] && !g[EXTRA + 43]) { drone = true; game.drone(true); }
   showDrone();
   play();
 }
 function pause() { if (state === "play" && !panel()) { save(); show("pause"); } }
 
 function choose(tool) {
+  if (surfaceOnly()) return;
   if (state !== "play") return;
   if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
   if (tool !== REMOVE && lockedKind(tool)) { toast(`${KIND[tool]} : débloqué après le palier ${game.kinds[tool].tier}`); sound.act(R.BLOCKED); return; }
@@ -945,6 +963,13 @@ function act() {
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
   if (busy()) game.tool(0);
+  if (f[EXTRA + 48] && game.cross()) {
+    mouse.down = digging = false;
+    f = game.draw(canvas.width / canvas.height);
+    sound.discover();
+    toast(below() ? CAVE[below()] + " · lampe frontale allumée" : "Retour à la surface");
+    return;
+  }
   if (standing()) { openTele(); return; }
   if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
@@ -952,6 +977,7 @@ function interact() {
 }
 /** Pipette : reprend en main le bâtiment visé, avec son orientation et sa recette. */
 function sample() {
+  if (surfaceOnly()) return;
   if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
   const kind = f[38], recipe = f[39], shown = f[EXTRA + SHOWN];
   if (!game.sample()) return;
@@ -961,6 +987,7 @@ function sample() {
 }
 /** Copie les réglages de la machine visée, ou les colle. */
 function setup(paste) {
+  if (surfaceOnly()) return;
   const kind = f[38], sign = kind === SIGN, machine = sign || [SMELTER, 4, 6, MIXER, SORTER].includes(kind), item = sign ? f[EXTRA + SHOWN] : game.recipes[f[39]]?.out;
   const r = game.setup(paste);
   sound.act(r);
@@ -970,12 +997,14 @@ function setup(paste) {
 }
 /** Annule la dernière pose ou le dernier démontage. */
 function undo() {
+  if (surfaceOnly()) return;
   if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
   const r = game.undo();
   sound.act(r);
   toast({ [R.NOTHING]: "Rien à annuler", [R.REMOVED]: "Pose annulée", [R.PLACED]: "Démontage annulé", [R.LACKING]: "Matériaux insuffisants pour annuler", [R.BLOCKED]: "La place a changé : action abandonnée" }[r]);
 }
 function ship() {
+  if (surfaceOnly()) return;
   if (!game.ship()) return;
   f = game.draw(canvas.width / canvas.height);
   const level = f[48];
@@ -1066,7 +1095,7 @@ function bindKeys() {
   });
   addEventListener("keyup", (e) => { keys.delete(e.code); if (actionFor(e) === "use") digging = false; });
 }
-function openMap() { open("mapD"); fillMapSide(); openMapSide(); refreshMap(); }
+function openMap() { if (surfaceOnly()) return; open("mapD"); fillMapSide(); openMapSide(); refreshMap(); }
 function bindMouse() {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousedown", (e) => {
@@ -1258,7 +1287,7 @@ function react() {
   const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
-    if (now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
+    if (!below() && now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
     if (now.swim && !was.swim) sound.step(true);
     if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
@@ -1270,7 +1299,7 @@ function react() {
   was = now;
   const under = f[17] < WATER, speed = P(18) ? Math.abs(P(21)) : P(0);
   sound.ambience(P(21), P(18) > 0, P(2) ? 0.35 : under ? 0.12 : Math.min(0.09, Math.max(0, speed - 5) * 0.006), P(2) ? 1100 : under ? 180 : 600);
-  sound.scene(P(15), under, f[47], f[EXTRA + 45]);
+  sound.scene(below() ? 6 : P(15), under, below() ? 0 : f[47], below() ? 0 : f[EXTRA + 45]);
   sound.weather(["", "rain", "snow", "sand"][f[EXTRA + 46]], f[EXTRA + 47]);
 }
 function refreshGauges() {
@@ -1318,7 +1347,7 @@ function frame(now) {
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
     if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); refreshFreight(); }
-    sound.hum(Math.min(0.12, f[47] * 0.0012));
+    sound.hum(below() ? 0 : Math.min(0.12, f[47] * 0.0012));
     if ((sinceSave += elapsed) > 10) { sinceSave = 0; save(); }
     if (f[51] > 11 && f[48] >= game.orders.length && !won) {
       won = true;

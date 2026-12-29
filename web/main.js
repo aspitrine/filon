@@ -78,7 +78,7 @@ async function loadGame() {
   // La première ligne des tables donne leur largeur, le nombre de cristaux, puis le nombre de lignes de chacune.
   const table = view(scratch, w.g_tables(scratch, scratchFloats) >>> 0).slice(), [width, gems, ...sizes] = table;
   let next = 1;
-  const [items, recipes, kinds, orders, looks, nodes, wrecks, perks] = sizes.slice(0, 8).map((count) =>
+  const [items, recipes, kinds, orders, looks, nodes, wrecks, perks, caves] = sizes.slice(0, 9).map((count) =>
     Array.from({ length: count }, () => table.subarray(next * width, ++next * width)));
   /** Les lots (objet, quantité) rangés à partir de la place `from`, sans les vides. */
   const lots = (r, from, count) => Array.from({ length: count }, (_, k) => [r[from + 2 * k], r[from + 2 * k + 1]]).filter(([, q]) => q > 0);
@@ -97,6 +97,8 @@ async function loadGame() {
     parts: (k) => Array.from(looks[k].subarray(4, 4 + looks[k][3])),
     itemLook: (i) => ({ model: items[i][3], color: Array.from(items[i].subarray(0, 3)) }),
     nodes: nodes.map((r) => ({ x: r[0] + 0.5, z: r[1] + 0.5, item: r[2], rich: r[3] === 1 })),
+    caves: caves.map((r) => ({ x: r[0], z: r[1] })),
+    cross: () => w.g_cross(world) === 1,
     wrecks: wrecks.map((r) => ({ x: r[0], z: r[1] })),
     reset: (seed) => { w.g_reset(world, seed); w.g_shape(world); },
     hold: (what, arg, dt) => w.g_hold(world, what, arg, dt) >>> 0,

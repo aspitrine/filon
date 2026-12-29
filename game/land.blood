@@ -127,6 +127,10 @@ pub fn shape(mut w: World) {
     wipe(mut w)
     for i in 0..w.top.to_u64() { if w.blds[i].kind != 0 { fell(mut w, w.blds[i].x, w.blds[i].y, half(w.blds[i].kind).to_f32() + 0.9) } }
     fell_floors(mut w)
+    for id in 1..CAVES + 1 {
+        let (x, z) = cave_mouth(id)
+        fell(mut w, x.to_i32(), z.to_i32(), 5.5)
+    }
 }
 
 /// Abat la végétation sous un chantier.
@@ -162,6 +166,7 @@ pub fn slope(w: World, x: f32, z: f32) -> (f32, f32) {
 /// Le terrain laisse-t-il construire à cet étage ? Au sol il faut du plat et du sec ; plus haut,
 /// il suffit que rien ne dépasse, ce qui permet de franchir l'eau.
 pub fn buildable(w: World, x: i32, y: i32, z: u32) -> bool {
+    if reserved(x, y) { return false }
     let top: f32 = -99.0
     let low: f32 = 99.0
     for k in 0..4u32 {
@@ -263,12 +268,13 @@ fn ones(v: u32) -> u32 {
 }
 
 /// Puissance fournie par la base, cristaux et épaves compris.
-pub fn hub_power(w: World) -> f32 { HUB_POWER + 3.0 * ones(w.gems).to_f32() + (if has_up(w, UP_POWER) { 30.0 } else { 0.0 }) + gain(w, B_BASE) }
+pub fn hub_power(w: World) -> f32 { HUB_POWER + 3.0 * (ones(w.gems) + ones(w.cave_gems)).to_f32() + (if has_up(w, UP_POWER) { 30.0 } else { 0.0 }) + gain(w, B_BASE) }
 pub fn belt_speed(w: World) -> f32 { (if has_up(w, UP_BELT) { BELT_SPEED * 1.5 } else { BELT_SPEED }) * perk(w, B_BELT) }
 
 /// Zones de 8 m déjà parcourues, pour la carte.
 pub const PATCHES: i32 = 64
 pub fn explore(mut w: World) {
+    discover_caves(mut w)
     let cx = ((w.px - LOW.to_f32()) / 8.0).floor().to_i32()
     let cy = ((w.pz - LOW.to_f32()) / 8.0).floor().to_i32()
     for j in -5..6i32 {

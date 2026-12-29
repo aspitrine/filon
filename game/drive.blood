@@ -10,6 +10,7 @@ pub fn is_car(kind: u32) -> bool { kind == BUGGY || kind == BOAT }
 
 /// Peut-on poser ce véhicule ici ?
 pub fn car_fits(w: World, kind: u32, x: f32, z: f32) -> bool {
+    if w.cave != 0 || reserved(x.floor().to_i32(), z.floor().to_i32()) { return false }
     let room: bool = false
     for i in 0..CARS {
         let c = w.cars[i]
@@ -41,6 +42,7 @@ pub fn add_car(mut w: World, kind: u32, x: f32, z: f32) -> bool {
 
 /// Véhicule à portée de main : son numéro plus un, ou 0.
 pub fn near_car(w: World) -> u32 {
+    if w.cave != 0 { return 0 }
     if w.drone == 1 { return 0 }
     let best: f32 = 5.6
     let id: u32 = 0
@@ -192,6 +194,7 @@ pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
 
 /// Les arbustes cèdent à pleine vitesse ; les rochers et les grands troncs arrêtent.
 fn rammed(mut w: World, x: f32, z: f32, speed: f32) -> bool {
+    if at_mouth(x, z) { return true }
     for i in 0..TREES {
         let t = w.trees[i]
         let r = trunk(t)
