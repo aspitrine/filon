@@ -285,6 +285,7 @@ fn occupy(mut w: World, b: Bld, id: u32) {
 }
 
 pub fn erase(mut w: World, i: u64) {
+    forget_halt(mut w, i)
     occupy(mut w, w.blds[i], 0)
     w.blds[i] = NO_BLD
 }
@@ -387,6 +388,7 @@ pub fn simulate(mut w: World, dt: f32) {
             GENERATOR => supply += run_generator(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
+        watch(mut w, i, dt)
     }
     w.demand = demand
     w.supply = supply

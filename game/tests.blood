@@ -755,3 +755,65 @@ test "la centrale compte son charbon, la main ne compte pas, et les statistiques
     reset(mut w, 2)
     assert per_minute(w, COAL, false) == 0.0 && w.stats.filled == 0
 }
+
+test "chaque arrêt a sa raison, signalée après quelques secondes et oubliée à la reprise" {
+    let w = blank_world()
+    w.level = 3
+    let _ = put_bld(mut w, ASSEMBLER, 20, 20, 0)
+    let _ = put_bld(mut w, GENERATOR, 30, 20, 0)
+    let _ = put_bld(mut w, SMELTER, 40, 20, 0)
+    let a = (at(w, 20, 20) - 1).to_u64()
+    let g = (at(w, 30, 20) - 1).to_u64()
+    let s = (at(w, 40, 20) - 1).to_u64()
+    run(mut w, 2)
+    assert w.stats.halt[a] == RUNNING && halt_reason(w, w.blds[a]) == NO_RECIPE
+    run(mut w, 2)
+    assert w.stats.halt[a] == NO_RECIPE && w.stats.halt[g] == NO_FUEL && w.stats.halt[s] == NO_RECIPE
+    assert set_recipe(mut w, at(w, 20, 20), 11)
+    run(mut w, 1)
+    assert w.stats.halt[a] == NO_INPUT
+    w.blds[a].a = 8
+    w.blds[a].b = 12
+    w.blds[g].a = 2
+    run(mut w, 1)
+    assert w.stats.halt[a] == RUNNING && w.stats.halt[g] == RUNNING
+    // Sortie vers +x, sans rien : la machine finit bouchée.
+    run(mut w, 30)
+    w.blds[a].a = 8
+    w.blds[a].b = 12
+    run(mut w, 20)
+    assert w.stats.halt[a] == FULL && w.stats.halt[g] == NO_FUEL
+    let out = Vec.filled<f32>(64, 0.0)
+    assert halts(w, mut out) == HALTS + 12
+    assert out[FULL.to_u64()] == 1.0 && out[NO_FUEL.to_u64()] == 1.0 && out[NO_RECIPE.to_u64()] == 1.0
+    erase(mut w, a)
+    assert w.stats.halt[a] == RUNNING && w.stats.idle[a] == 0.0
+    reset(mut w, 2)
+    assert w.stats.halt[g] == RUNNING
+}
+
+test "une machine qui enchaîne ses fournées ne clignote pas, le manque de courant se signale" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 1)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    for _ in 0..300u64 {
+        w.blds[i].a = 3
+        w.blds[i].out = 0
+        simulate(mut w, DT)
+        assert w.stats.halt[i] == RUNNING
+    }
+    w.level = 3
+    for k in 0..6i32 {
+        let _ = put_bld(mut w, ASSEMBLER, 10 + k * 4, 30, 0)
+        assert set_recipe(mut w, at(w, 10 + k * 4, 30), 11)
+        w.blds[(at(w, 10 + k * 4, 30) - 1).to_u64()].a = 8
+        w.blds[(at(w, 10 + k * 4, 30) - 1).to_u64()].b = 12
+    }
+    for _ in 0..150u64 {
+        w.blds[i].a = 3
+        w.blds[i].out = 0
+        simulate(mut w, DT)
+    }
+    assert w.ratio < 0.9 && w.stats.halt[i] == NO_POWER
+}

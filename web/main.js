@@ -79,6 +79,11 @@ async function loadGame() {
       const [points, filled, width] = view(scratch, 3), all = view(scratch + 12, items.length * width);
       return { filled, rows: items.map((_, i) => { const r = all.subarray(i * width, (i + 1) * width); return { item: i, made: r[0], used: r[1], gives: r.subarray(2, 2 + points), takes: r.subarray(2 + points) }; }) };
     },
+    /** Machines arrêtées : le nombre par raison, puis chacune. */
+    halts() {
+      const all = view(scratch, w.g_halts(world, scratch, scratchFloats) >>> 0), count = Array.from(all.subarray(0, 6));
+      return { count, list: Array.from({ length: (all.length - 6) / 4 }, (_, i) => ({ id: all[6 + 4 * i], x: all[7 + 4 * i], z: all[8 + 4 * i], why: all[9 + 4 * i] })) };
+    },
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
     model(id) { return view(scratch, (w.g_model(id, scratch, scratchFloats) >>> 0) * 8); },
     base: (id) => w.g_base(id) >>> 0,

@@ -113,13 +113,17 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
 #ups li { grid-template-columns: 1fr; } 
 
-#stats { width: min(720px, 96vw); } #stats .in { display: grid; gap: 12px; }
+#stats { width: min(720px, 96vw); } #stats .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #flows { width: 100%; border-collapse: collapse; } #flows th, #flows td { padding: 4px 8px; text-align: right; white-space: nowrap; } #flows th:first-child, #flows td:first-child { text-align: left; white-space: normal; }
 #flows th { font-weight: 600; font-size: .9rem; color: var(--soft); } #flows th button { min-height: 36px; border: 0; background: none; padding: 0; color: inherit; font-weight: 600; }
 #flows th[aria-sort] button { color: var(--ink); } #flows th[aria-sort="ascending"] button::after { content: " ▲"; } #flows th[aria-sort="descending"] button::after { content: " ▼"; }
 #flows td { border-top: 1px solid var(--line); } #flows .ic { width: 28px; height: 28px; display: inline-block; vertical-align: middle; margin-right: 8px; }
 #flows tr.short { background: #ff7d5c26; } #flows tr.short td:nth-child(4) { color: var(--bad); font-weight: 700; } #flows tr.short td:first-child { box-shadow: inset 3px 0 var(--bad); }
 #flows svg { display: block; width: 118px; height: 30px; margin-left: auto; fill: none; stroke-width: 1.6; stroke-linejoin: round; } #flows .gives { stroke: var(--good); } #flows .takes { stroke: var(--gold); stroke-dasharray: 3 2; }
+
+#halts { display: flex; flex-wrap: wrap; gap: 6px; } #halts:not(:empty) { margin-bottom: 6px; }
+#halts button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #halts button:hover { border-color: var(--gold); }
+.sign { display: block; width: 18px; height: 18px; flex: none; } .legend .sign { width: 15px; height: 15px; }
 
 #mach { width: min(760px, 96vw); }
 #flow { display: grid; grid-template-columns: 1fr minmax(120px, 190px) 1fr; gap: 14px; align-items: center; background: #191c1f; padding: 16px; }
@@ -139,7 +143,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
   #gauges { bottom: calc(var(--b) + 200px); width: 130px; } #gains { bottom: calc(var(--b) + 250px); }
   .screen dl { grid-template-columns: auto 1fr; } h1 { font-size: 5rem; }
-  #flows th, #flows td { padding: 3px 4px; font-size: .86rem; } #flows svg { width: 62px; } #flows .ic { width: 22px; height: 22px; margin-right: 4px; }
+  #stats .in { padding: 12px; } #flows th, #flows td { padding: 3px 2px; font-size: .82rem; } #flows th { white-space: normal; vertical-align: bottom; } #flows svg { width: 52px; } #flows .ic { width: 20px; height: 20px; margin-right: 3px; }
   #build .in, #mapD .in, #hubD .in, #prefs .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
 }
 /* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
@@ -213,7 +217,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 <dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
   <div class="in"><canvas id="big" width="1024" height="1024" role="img" aria-label="Carte de l'île, nord en haut"></canvas><div><h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>
 <dialog id="stats" aria-labelledby="statsT"><header><h2 id="statsT">Production</h2><button class="x">Fermer <kbd data-act="stats"></kbd></button></header>
-  <div class="in"><p class="soft">Moyenne sur la dernière minute. Machines, foreuses et centrales comptent ; pas l'établi ni l'extraction à la main. Courbe : cinq dernières minutes, produit en trait plein, consommé en pointillés.</p>
+  <div class="in"><section><h3>Machines arrêtées</h3><div id="halts"></div><p class="soft" id="haltsP"></p></section>
+    <p class="soft">Moyenne sur la dernière minute. Machines, foreuses et centrales comptent ; pas l'établi ni l'extraction à la main. Courbe : cinq dernières minutes, produit en trait plein, consommé en pointillés.</p>
     <p class="soft" id="flowsE">Aucune production pour l'instant.</p>
     <table id="flows"><thead><tr><th data-sort="name"><button>Objet</button></th><th data-sort="made"><button>Produit /min</button></th><th data-sort="used"><button>Consommé /min</button></th><th data-sort="balance"><button>Solde /min</button></th><th>5 min</th></tr></thead><tbody></tbody></table></div></dialog>
 <dialog id="mach" aria-labelledby="machT"><header><h2 id="machT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>

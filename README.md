@@ -14,7 +14,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/data.blood` | Objets, recettes, coûts, commandes, gisements : tout l'équilibrage |
 | `game/world.blood` | État de la partie, convoyeurs, machines, courant |
 | `game/inputs.blood` | Ingrédients des recettes, jusqu'à quatre : réserves des machines et établi |
-| `game/stats.blood` | Production et consommation par minute, hors sauvegarde |
+| `game/stats.blood` | Production et consommation par minute, raison d'arrêt des machines ; hors sauvegarde |
+| `game/signs.blood` | Signaux au-dessus des machines arrêtées |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
@@ -41,7 +42,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | T | Hauteur d'un convoyeur : sol, 1er étage, 2e étage |
 | F | Démonter (maintenir le clic) ; dans un véhicule, le ranger |
 | Tab, M, V | Inventaire, carte, drone |
-| P | Production : objets par minute, produits et consommés |
+| P | Production : objets par minute, produits et consommés ; machines arrêtées, et repère vers la plus proche |
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 
