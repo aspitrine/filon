@@ -724,7 +724,7 @@ function show(next) {
   keys.clear();
   note("");
   mouse.down = mouse.turning = digging = false;
-  if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); if (next === "pause") sound.rest(); if (locked()) document.exitPointerLock(); }
+  if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); sound.hush(); if (next === "pause") sound.rest(); if (locked()) document.exitPointerLock(); }
   const b = { menu: $("cont").hidden ? "fresh" : "cont", pause: "resume", win: "onward" }[next];
   if (b) $(b).focus({ preventScroll: true });
 }
@@ -1110,6 +1110,7 @@ function react() {
   was = now;
   const under = f[17] < WATER, speed = P(18) ? Math.abs(P(21)) : P(0);
   sound.ambience(P(21), P(18) > 0, P(2) ? 0.35 : under ? 0.12 : Math.min(0.09, Math.max(0, speed - 5) * 0.006), P(2) ? 1100 : under ? 180 : 600);
+  sound.scene(P(15), under, f[47]);
 }
 function refreshGauges() {
   const P = (i) => f[PLAYER + i];

@@ -33,7 +33,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `web/render.js` | WebGL 2 : tri de ce qui est visible, matières, ombres, ciel, eau |
 | `web/ui.js` | Interface, clavier, souris, tactile |
 | `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
-| `web/main.js` | Lien avec le module Blood, son, sauvegarde |
+| `web/sound.js` | Son, entièrement synthétisé : gestes, moteur, musique et ambiance de chaque biome |
+| `web/main.js` | Lien avec le module Blood, sauvegarde |
 
 ## Commandes
 
@@ -58,7 +59,7 @@ Une zone prend les bâtiments dont la case centrale est dedans, à tous les éta
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
 
-« Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
+« Réglages », au menu principal et sur l'écran de pause, règle le volume (général, musique et ambiance), la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » des réglages permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.
 
