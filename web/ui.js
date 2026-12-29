@@ -109,14 +109,35 @@ function refreshOrder() {
   set("ready", f[49] === 1, (v) => { $("ship").disabled = !v; });
   set("hint", hint(), (v) => { $("hint").textContent = v; $("hint").hidden = !v; });
   const supply = Math.round(f[46]), demand = Math.round(f[47]);
-  set("mw", `${demand} / ${supply} MW`, (v) => { $("mw").textContent = v; });
-  set("over", demand > supply, (v) => $("power").classList.toggle("over", v));
+  set("mwOut", supply, (v) => { $("mwOut").textContent = `${v} MW`; });
+  set("mwUse", demand, (v) => { $("mwUse").textContent = `${v} MW`; });
+  set("over", starved(), (v) => $("power").classList.toggle("over", v));
+  refreshBank();
+}
+/** Vrai quand les machines ralentissent faute de courant, batteries comprises. */
+const starved = () => f[EXTRA + 13] < 0.999;
+/** Part de charge de la réserve commune, entre 0 et 1. */
+const charged = () => (f[EXTRA + 12] ? f[EXTRA + 11] / f[EXTRA + 12] : 0);
+const lasts = (s) => (s < 90 ? `${Math.ceil(s)} s` : `${Math.round(s / 60)} min`);
+/** Barre des batteries : charge, et temps avant qu'elles soient pleines ou vides. */
+function refreshBank() {
+  const charge = f[EXTRA + 11], cap = f[EXTRA + 12], flow = f[46] - f[47];
+  let text = "";
+  if (cap) {
+    const when = charge >= cap - 1 && flow >= 0 ? "pleines" : charge <= 0 && flow <= 0 ? "vides" : flow > 0.5 ? `pleines dans ${lasts((cap - charge) / flow)}` : flow < -0.5 ? `vides dans ${lasts(charge / -flow)}` : "";
+    text = `Batteries ${Math.round(charged() * 100)} %${when && ` · ${when}`}`;
+  }
+  set("bank", text, (v) => {
+    $("bank").hidden = !v;
+    $("bankT").textContent = v;
+  });
+  set("bankBar", Math.round(charged() * 200), (v) => { $("bank").querySelector("b").style.transform = `scaleX(${v / 200})`; });
 }
 function hint() {
   const n = (k) => f[TALLY + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
-  if (f[47] > f[46]) return level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
+  if (starved()) return level >= 3 ? "Le courant manque et tout ralentit. Ravitaillez une centrale, ou ajoutez des panneaux et des éoliennes." : level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
   if (level === 0) {
     if (!n(MINER)) return "Prenez la foreuse et posez-la sur un gisement de fer, à l'ouest de la base.";
     if (!n(SMELTER)) return "Posez une fonderie entre la foreuse et la base.";
@@ -129,7 +150,7 @@ function hint() {
   if (level === 2) return `Le cuivre est au nord, le calcaire à l'est. ${wreck ? "Le buggy vous mènera aux épaves." : "Le câble demande deux étapes : fil, puis câble."}`;
   if (level === 3) return `Propulseur dorsal reçu : maintenez ${kk("jump")} en l'air. L'assembleuse prend deux ingrédients, chacun sur son convoyeur.`;
   if (level === 4) return "L'acier se fait à la fonderie avec du fer et du charbon. Réglez sa recette.";
-  if (level === 5) return "Le moteur réunit un rotor et un stator. Une grosse usine demande plusieurs centrales.";
+  if (level === 5) return "Le moteur réunit un rotor et un stator. Une grosse usine demande plusieurs centrales, ou des sources gratuites bien placées.";
   return "";
 }
 
@@ -144,9 +165,10 @@ function describe() {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
     if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
-    return drone ? `${name} · ${act} pour poser` : "";
+    const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";
+    return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
   }
   if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
@@ -157,12 +179,21 @@ function describe() {
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
 }
+/** Les deux lignes sous la barre d'une fiche : puissance, puis ce qui la fait varier. */
+function powerLines(kind, watts) {
+  const line = (t) => el("div", "soft", t), percent = (v) => `${Math.round(v * 100)} %`;
+  if (kind === BATTERY) return [line(`Réserve : ${number.format(Math.round(f[EXTRA + 11]))} / ${number.format(f[EXTRA + 12])} MJ`), line(`${number.format(game.kinds[kind].store)} MJ par batterie`)];
+  if (SOURCES.includes(kind)) return [line(`Site : ${percent(f[EXTRA + 9])}`), line(`${kind === WIND ? "Vent" : "Ensoleillement"} ${percent(2 * f[40])}`)];
+  return [line(kind === GENERATOR ? `Fournit ${game.kinds[kind].gives} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
+}
 /** État de la machine visée : texte, et vrai si tout va bien. */
 function status() {
   const kind = f[38], why = f[EXTRA + 16];
   if (why === 2) return [`attend : ${game.recipes[f[39]].in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]).join(", ").toLowerCase()}`, false];
   if (why) return [HALT[why].state, false];
-  if (kind === GENERATOR) return ["75 MW", true];
+  if (kind === GENERATOR) return [`${game.kinds[kind].gives} MW`, true];
+  if (SOURCES.includes(kind)) return [`${Math.round(f[EXTRA + 8])} MW`, true];
+  if (kind === BATTERY) return [`chargées à ${Math.round(charged() * 100)} %`, f[EXTRA + 11] > 0];
   return [f[40] > 0 || kind === MINER ? "en marche" : "prête", true];
 }
 
@@ -365,9 +396,11 @@ function openBuild() {
 }
 function detail(k) {
   shown = k;
-  const { tier, watts } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
+  const { tier, watts, gives, store } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
   if (lockedKind(k)) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
   if (watts) bits.push(el("p", "", `Consomme ${watts} MW.`));
+  if (gives && SOURCES.includes(k)) bits.push(el("p", "", `Fournit ${gives} MW ${k === WIND ? "en plaine, par vent moyen" : "en plaine, en plein jour"}.`));
+  if (store) bits.push(el("p", "", `Garde ${number.format(store)} MJ, soit 30 MW pendant ${lasts(store / 30)}.`));
   bits.push(el("ul", "costs", ...costList(game.kinds[k].cost)));
   if (!coarse) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
   $("detail").replaceChildren(...bits);
@@ -435,7 +468,7 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
-  if (kind !== MINER && kind !== GENERATOR && !game.recipes.some((r) => r.machine === kind)) return;
+  if (kind !== MINER && kind !== GENERATOR && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
@@ -455,16 +488,16 @@ function refreshMachine() {
   if (f[55] !== machine) { $("mach").close(); return; }
   const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
   const r = game.recipes[id] ?? {}, [text, good] = status(), drill = (f[PLAYER + 12] & 1) ? 1 : 1.5;
-  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20)].join(), () => {
+  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12]].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
     if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
     else if (kind === GENERATOR) ins = [slot(4, f[RESERVES], "12 / min")];
     else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
     const bar = el("i", "", el("b", "p"));
-    $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, el("div", "soft", kind === GENERATOR ? "Fournit 75 MW" : `Consomme ${watts} MW`), el("div", "soft", `Activité ${Math.round(Math.min(1, f[44]) * 100)} %`)), el("div", "side", ...outs));
+    $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, ...powerLines(kind, watts)), el("div", "side", ...outs));
     $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
   });
-  $("flow").querySelector(".p").style.transform = `scaleX(${f[40]})`;
+  $("flow").querySelector(".p").style.transform = `scaleX(${kind === BATTERY ? charged() : f[40]})`;
 }
 
 let bench = 1, crafting = false;

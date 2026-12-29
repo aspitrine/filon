@@ -25,8 +25,9 @@ fn refund(mut w: World, c: Three) {
 }
 
 /// Le bâtiment tient-il ici ? Une foreuse doit être centrée sur un gisement, le reste à côté.
-/// `z` ne compte que pour les convoyeurs et les répartiteurs.
+/// `z` ne compte que pour les convoyeurs et les répartiteurs. L'éolienne a sa règle (`power.blood`).
 pub fn fits(w: World, kind: u32, x: i32, y: i32, z: u32) -> bool {
+    if kind == WIND { return mast_fits(w, x, y) }
     let h = half(kind)
     let (lo, hi) = span(kind, z, z)
     for j in 0..2 * h + 1 {

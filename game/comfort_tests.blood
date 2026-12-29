@@ -303,3 +303,19 @@ test "l'historique est vidé au chargement et à la nouvelle partie" {
     reset(mut w, 5)
     assert undo(mut w) == NOTHING
 }
+
+test "la pipette ne recopie pas le rendement d'un panneau solaire" {
+    let w = blank_world()
+    w.level = 5
+    for i in 0..ITEMS { w.stock[i] = 900 }
+    put_bld(mut w, SOLAR, 20, 20, 0)
+    let here = w.blds[(at(w, 20, 20) - 1).to_u64()].opt
+    w.blds[(at(w, 20, 20) - 1).to_u64()].opt = 77
+    w.hover = at(w, 20, 20)
+    assert sample(mut w) && w.tool == SOLAR
+    w.hover = 0
+    w.hx = 28
+    w.hy = 20
+    assert click(mut w) == PLACED
+    assert here > 77 && w.blds[(at(w, 28, 20) - 1).to_u64()].opt == here
+}

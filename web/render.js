@@ -155,9 +155,12 @@ const PLACE_VS = `
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 mu;
 layout(location=3) in vec4 ps; layout(location=4) in vec4 cs; layout(location=5) in vec4 ce;
 uniform mat4 vp,pose; uniform float time;
+vec2 spun(vec2 v,float a){ return mat2(cos(a),sin(a),-sin(a),cos(a))*v; }
 vec3 place(vec3 a){
+  // Rotor d'éolienne : tour complet autour de l'axe avant, à la hauteur cs.w.
+  if(ce.w>5.5) a.yz=spun(a.yz-vec2(cs.w,0),cs.z)+vec2(cs.w,0);
   // Même inclinaison pour la carrosserie et son ombre portée.
-  if(ce.w>4.5) a+=vec3(-p.y*cs.z*.5,p.x*cs.z+p.z*cs.w,-p.y*cs.w*.5);
+  else if(ce.w>4.5) a+=vec3(-p.y*cs.z*.5,p.x*cs.z+p.z*cs.w,-p.y*cs.w*.5);
   vec3 q=vec3(cs.x*a.x-cs.y*a.z,a.y,cs.y*a.x+cs.x*a.z)*ps.w;
   if(ce.w>.5&&ce.w<1.5){
     // Plante : le tronc ploie lentement, les feuilles frémissent.
@@ -169,7 +172,8 @@ const OBJ_VS = COMMON + PLACE_VS + `
 out vec3 P,N,L,M,C; out vec3 T; flat out vec4 K;
 void main(){ vec3 m=n; bool car=ce.w>4.5; vec4 k=cs;
   // Véhicule : tangage et roulis.
-  if(car){ m=normalize(n+vec3(-cs.z*n.y,cs.z*n.x+cs.w*n.z,-cs.w*n.y)); k.zw=vec2(1); }
+  if(ce.w>5.5){ m.yz=spun(n.yz,cs.z); k.zw=vec2(1); }
+  else if(car){ m=normalize(n+vec3(-cs.z*n.y,cs.z*n.x+cs.w*n.z,-cs.w*n.y)); k.zw=vec2(1); }
   P=(pose*vec4(ps.xyz+place(p),1)).xyz; N=mat3(pose)*vec3(cs.x*m.x-cs.y*m.z,m.y,cs.y*m.x+cs.x*m.z);
   L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(mu.x==17.) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
   if(mu.x==12.||mu.x==16.) T.xy=vec2(floor(mu.y)*.001,fract(mu.y));

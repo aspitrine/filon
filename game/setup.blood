@@ -22,7 +22,8 @@ pub fn wipe(mut w: World) {
 /// Un nouveau réglage de `Bld` se reprend ici.
 pub fn tune(mut w: World, id: u32, from: Bld) -> bool {
     if id == 0 || w.blds[(id - 1).to_u64()].kind != from.kind { return false }
-    w.blds[(id - 1).to_u64()].opt = from.opt
+    // Le rendement d'une source tient au lieu, pas au réglage.
+    if !is_source(from.kind) { w.blds[(id - 1).to_u64()].opt = from.opt }
     set_recipe(mut w, id, from.recipe)
 }
 

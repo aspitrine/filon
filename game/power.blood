@@ -1,0 +1,123 @@
+/// Énergie renouvelable : panneaux solaires, éoliennes et batteries. Le courant reste global.
+namespace filon
+
+// Places dans `out[EXTRA + k]` : source visée (MW et rendement du site), puis MW attendus sous l'outil.
+pub const X_OUTPUT: u64 = 8
+pub const X_YIELD: u64 = 9
+pub const X_EXPECTED: u64 = 10
+// Réseau : énergie en réserve et capacité (MJ), puis part de la demande servie.
+pub const X_CHARGE: u64 = 11
+pub const X_CAPACITY: u64 = 12
+pub const X_RATIO: u64 = 13
+
+pub fn is_source(kind: u32) -> bool { kind == SOLAR || kind == WIND }
+
+/// Dénivelé accepté sous le socle d'une éolienne, en mètres.
+pub const TILT: f32 = 1.6
+/// Hauteur de l'axe du rotor au-dessus du socle.
+pub const AXLE: f32 = 5.4
+
+/// Plus bas et plus haut point du terrain sous les 3 × 3 cases. Le relief est linéaire entre ses
+/// points : les coins des cases suffisent.
+pub fn bounds(w: World, x: i32, y: i32) -> (f32, f32) {
+    let lo: f32 = 999.0
+    let hi: f32 = -999.0
+    for j in 0..4i32 {
+        for i in 0..4i32 {
+            let h = ground(w, (x - 1 + i).to_f32(), (y - 1 + j).to_f32())
+            lo = std.f32.min(lo, h)
+            hi = std.f32.max(hi, h)
+        }
+    }
+    (lo, hi)
+}
+
+/// Altitude du sol d'un bâtiment : 0, sauf pour l'éolienne, posée sur le point haut de son terrain.
+pub fn footing(w: World, kind: u32, x: i32, y: i32) -> f32 {
+    if kind != WIND { return 0.0 }
+    let (_, hi) = bounds(w, x, y)
+    hi
+}
+
+/// La seule à tenir sur une pente douce ou un sommet, à toute altitude, mais au sec.
+pub fn mast_fits(w: World, x: i32, y: i32) -> bool {
+    for j in -1..2i32 {
+        for i in -1..2i32 {
+            if !inside(x + i, y + j) || node_at(x + i, y + j) < NODES { return false }
+            for z in 0..LEVELS { if at_level(w, x + i, y + j, z) != 0 { return false } }
+        }
+    }
+    let (lo, hi) = bounds(w, x, y)
+    hi - lo <= TILT && lo > WATER + 0.2
+}
+
+/// Rendement d'un emplacement ; 1 = la plaine.
+pub fn site(w: World, kind: u32, x: i32, y: i32) -> f32 {
+    let cx = x.to_f32() + 0.5
+    let cz = y.to_f32() + 0.5
+    if kind == WIND {
+        // L'altitude porte le vent ; dominer les alentours l'aide, être au creux ou sous les arbres le coupe.
+        let h = footing(w, kind, x, y)
+        let around: f32 = 0.0
+        for k in 0..8u64 {
+            let (s, c) = (k.to_f32() * std.f32.TAU / 8.0).sin_cos()
+            around += ground(w, cx + 16.0 * c, cz + 16.0 * s) / 8.0
+        }
+        let shade: f32 = if biome(w, cx, cz) == FOREST { 0.25 } else { 0.0 }
+        return clampf(1.0 + 1.2 * clampf(h / 25.0, 0.0, 1.0) + 0.5 * clampf((h - around) / 6.0, -0.6, 1.0) - shade, 0.6, 2.5)
+    }
+    match biome(w, cx, cz) {
+        DESERT => 1.5,
+        FOREST => 0.6,
+        SWAMP => 0.7,
+        _ => 1.0,
+    }
+}
+
+/// Ce que `opt` garde d'une source : son rendement en millièmes. Le lieu ne change pas, inutile de le
+/// recalculer à chaque pas.
+pub fn survey(w: World, kind: u32, x: i32, y: i32) -> u32 { if is_source(kind) { (site(w, kind, x, y) * 1000.0 + 0.5).to_u32() } else { 0 } }
+pub fn yield_of(b: Bld) -> f32 { b.opt.to_f32() / 1000.0 }
+
+/// Force du vent par rapport à sa moyenne : deux longues vagues, sans hasard.
+pub fn wind_speed(w: World) -> f32 { 1.0 + 0.2 * (w.t * 0.07).sin() + 0.08 * (w.t * 0.023 + 2.0).sin() }
+/// Part du soleil ou du vent disponible en ce moment.
+fn sky_share(w: World, kind: u32) -> f32 { if kind == WIND { wind_speed(w) } else { daylight(w) } }
+pub fn output(w: World, b: Bld) -> f32 { rating(b.kind) * yield_of(b) * sky_share(w, b.kind) }
+
+/// Renvoie la puissance fournie ; `t` vaut la moitié de la part de soleil ou de vent, pour la fiche.
+pub fn run_source(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    let share = sky_share(w, b.kind)
+    b.t = clampf(share * 0.5, 0.0, 1.0)
+    // Le rotor tourne d'autant plus vite que le vent y est fort.
+    if b.kind == WIND { animate(mut b, true, share * (0.2 + 0.12 * yield_of(b)), dt) }
+    w.blds[i] = b
+    output(w, b)
+}
+
+/// Range le surplus dans les batteries ou comble le manque avec elles. Renvoie la part de la demande
+/// servie, d'après la production et la demande du pas précédent. La capacité se vérifie après
+/// (`trim`), une fois les batteries comptées.
+pub fn balance(mut w: World, dt: f32) -> f32 {
+    let spare = (w.supply - w.demand) * dt
+    if w.charge + spare >= 0.0 {
+        w.charge += spare
+        return 1.0
+    }
+    let ratio = (w.supply + w.charge / dt) / w.demand
+    w.charge = 0.0
+    ratio
+}
+/// Une batterie démontée emporte ce qui ne tient plus dans les autres.
+pub fn trim(mut w: World, banks: u32) { w.charge = std.f32.min(w.charge, banks.to_f32() * BATTERY_STORE) }
+
+pub fn power_status(w: World, b: Bld, banks: u32, mut out: [f32]) {
+    out[EXTRA + X_CHARGE] = w.charge
+    out[EXTRA + X_CAPACITY] = banks.to_f32() * BATTERY_STORE
+    out[EXTRA + X_RATIO] = w.ratio
+    out[EXTRA + X_OUTPUT] = if is_source(b.kind) { output(w, b) } else { 0.0 }
+    out[EXTRA + X_YIELD] = if is_source(b.kind) { yield_of(b) } else { 0.0 }
+    let aimed = is_source(w.tool) && w.path_n > 0
+    out[EXTRA + X_EXPECTED] = if aimed { rating(w.tool) * site(w, w.tool, w.path[0].x, w.path[0].y) } else { 0.0 }
+}

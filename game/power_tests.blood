@@ -1,0 +1,161 @@
+/// Sources d'énergie et batteries.
+namespace filon
+
+test "un panneau solaire rend selon le biome, sans combustible" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SOLAR, 20, 20, 0)
+    let _ = put_bld(mut w, SOLAR, 188, 48, 0)
+    let _ = put_bld(mut w, SOLAR, -90, 48, 0)
+    let _ = put_bld(mut w, SOLAR, 48, 190, 0)
+    let meadow = w.blds[(at(w, 20, 20) - 1).to_u64()]
+    let dunes = w.blds[(at(w, 188, 48) - 1).to_u64()]
+    let woods = w.blds[(at(w, -90, 48) - 1).to_u64()]
+    let marsh = w.blds[(at(w, 48, 190) - 1).to_u64()]
+    assert meadow.opt == 1000 && dunes.opt == 1500 && woods.opt == 600 && marsh.opt == 700
+    run(mut w, 1)
+    assert (w.supply - HUB_POWER - SOLAR_POWER * 3.8).abs() < 0.01 && w.demand == 0.0
+    assert output(w, dunes) > output(w, meadow) && SOLAR_POWER * 1.5 < COAL_POWER
+}
+
+test "un panneau solaire se pose au palier 3, sur sol plat" {
+    let w = blank_world()
+    take(mut w, SOLAR)
+    assert w.tool == 0
+    w.level = 3
+    w.stock[WIRE.to_u64()] = 20
+    w.stock[CONCRETE.to_u64()] = 10
+    take(mut w, SOLAR)
+    w.hx = 20
+    w.hy = 20
+    aim(mut w)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[EXTRA + X_EXPECTED] == SOLAR_POWER
+    assert click(mut w) == PLACED && count(w, SOLAR) == 1 && have(w, WIRE) == 8
+}
+
+/// Plateau à la hauteur `h` pour x entre 0 et 90, z au-delà de 0 ; puis une pente de `rise` par mètre vers +x.
+fn raise(mut w: World, h: f32, rise: f32) {
+    for j in 136..200u64 {
+        for i in 136..181u64 { w.land[j * LAND + i] = h + rise * (2.0 * i.to_f32() - 272.0) }
+    }
+}
+
+test "l'éolienne se pose en altitude et sur une pente douce, les autres bâtiments non" {
+    let w = blank_world()
+    w.level = 3
+    raise(mut w, 4.0, 0.2)
+    assert fits(w, WIND, 20, 20, 0) && !fits(w, SOLAR, 20, 20, 0) && !fits(w, SMELTER, 20, 20, 0) && !fits(w, BELT, 20, 20, 0)
+    assert (footing(w, WIND, 20, 20) - (4.0 + 0.2 * 22.0)).abs() < 0.001 && footing(w, SMELTER, 20, 20) == 0.0
+    // Trop raide, dans l'eau, ou sur un gisement.
+    raise(mut w, 2.0, 0.6)
+    assert !fits(w, WIND, 20, 20, 0)
+    raise(mut w, -4.0, 0.0)
+    assert !fits(w, WIND, 20, 20, 0)
+    raise(mut w, 0.0, 0.0)
+    assert !fits(w, WIND, NODE[0].x, NODE[0].y, 0) && fits(w, WIND, 20, 20, 0)
+}
+
+test "une éolienne produit plus en hauteur, et son vent ne dépend que du temps" {
+    let w = blank_world()
+    let flat = site(w, WIND, 20, 20)
+    raise(mut w, 30.0, 0.0)
+    assert flat == 1.0 && site(w, WIND, 20, 20) > 2.0
+    let _ = put_bld(mut w, WIND, 20, 20, 0)
+    let b = w.blds[(at(w, 20, 20) - 1).to_u64()]
+    assert b.opt > 2000 && at_level(w, 20, 20, 2) != 0
+    run(mut w, 3)
+    let spin = w.blds[(at(w, 20, 20) - 1).to_u64()].spin
+    let speed = wind_speed(w)
+    assert spin != b.spin && speed > 0.7 && speed < 1.3
+    // La dernière image a soufflé avec l'heure de la simulation.
+    assert (w.supply - HUB_POWER - WIND_POWER * yield_of(b) * speed).abs() < 0.001
+    assert WIND_POWER * 2.5 * 1.28 < COAL_POWER
+}
+
+test "en altitude, la visée, les collisions et le démontage suivent le socle" {
+    let w = blank_world()
+    w.level = 3
+    w.stock[CABLE.to_u64()] = 6
+    w.stock[CONCRETE.to_u64()] = 8
+    raise(mut w, 10.0, 0.0)
+    take(mut w, WIND)
+    let plates = have(w, PLATE)
+    assert click_at(mut w, 20, 20) == PLACED && have(w, CABLE) == 0
+    let b = w.blds[(at(w, 20, 20) - 1).to_u64()]
+    let (lo, hi) = bulk(w, b, 20.5, 20.5)
+    assert lo < 10.0 && hi > 15.0 && blocked(w, 20.5, 20.5, 10.3) == WIND && blocked(w, 19.5, 19.5, 10.0) == 0
+    assert floor_at(w, 19.5, 19.5, 10.0) == 10.3
+    take(mut w, 0)
+    w.px = 16.0
+    w.pz = 20.5
+    w.py = 10.0
+    w.yaw = 0.0
+    w.pitch = 0.3
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hover == at(w, 20, 20)
+    take(mut w, REMOVE)
+    w.hover = at(w, 20, 20)
+    assert click(mut w) == REMOVED && have(w, CABLE) == 6 && have(w, PLATE) == plates
+    for z in 0..LEVELS { assert at_level(w, 20, 20, z) == 0 }
+}
+
+test "les batteries gardent le surplus et comblent le manque sans à-coups" {
+    let w = blank_world()
+    let _ = put_bld(mut w, BATTERY, 20, 20, 0)
+    run(mut w, 10)
+    // La base seule : 50 MW de surplus.
+    assert (w.charge - 500.0).abs() < 1.0 && w.ratio == 1.0
+    run(mut w, 60)
+    assert w.charge == BATTERY_STORE
+    // 80 MW demandés pour 50 produits : la réserve tient 60 s, puis le ratio tombe et ne remonte pas.
+    w.demand = 80.0
+    let last: f32 = 1.0
+    for n in 0..2400u64 {
+        w.ratio = balance(mut w, DT)
+        assert w.ratio <= last + 0.0001 && (n > 1700 || w.ratio == 1.0)
+        last = w.ratio
+    }
+    assert w.charge == 0.0 && (w.ratio - 0.625).abs() < 0.0001
+}
+
+test "les machines tournent à plein sur batterie" {
+    let w = blank_world()
+    w.level = ORDERS
+    for k in 0..8i32 { let _ = put_bld(mut w, ASSEMBLER, 10 + 4 * k, 20, 0) }
+    for k in 0..8i32 {
+        let i = (at(w, 10 + 4 * k, 20) - 1).to_u64()
+        let _ = set_recipe(mut w, i.to_u32() + 1, 11)
+        w.blds[i].a = 40
+        w.blds[i].b = 60
+    }
+    let _ = put_bld(mut w, BATTERY, 20, 30, 0)
+    w.charge = BATTERY_STORE
+    run(mut w, 1)
+    assert w.demand == 96.0 && w.supply == 50.0 && w.ratio == 1.0 && w.charge < BATTERY_STORE - 40.0
+    w.charge = 0.0
+    run(mut w, 1)
+    assert (w.ratio - 50.0 / 96.0).abs() < 0.0001 && w.charge == 0.0
+}
+
+test "démonter une batterie réduit la charge à la capacité restante" {
+    let w = blank_world()
+    w.level = 4
+    w.stock[CABLE.to_u64()] = 20
+    w.stock[STEEL.to_u64()] = 12
+    take(mut w, BATTERY)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 24, 20) == PLACED && have(w, STEEL) == 0
+    w.charge = 3000.0
+    simulate(mut w, DT)
+    assert w.charge > 3000.0
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[EXTRA + X_CAPACITY] == 2.0 * BATTERY_STORE && out[EXTRA + X_CHARGE] == w.charge
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED && have(w, STEEL) == 6
+    simulate(mut w, DT)
+    assert w.charge == BATTERY_STORE
+    assert click_at(mut w, 24, 20) == REMOVED
+    simulate(mut w, DT)
+    assert w.charge == 0.0
+}

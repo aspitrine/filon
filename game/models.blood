@@ -964,3 +964,98 @@ fn boat(mut out: [f32]) -> u64 {
     }
     n
 }
+
+// ── Énergie ─────────────────────────────────────────────────────────────────
+
+/// Table vitrée inclinée vers +z, où donne le soleil, avec son cadre et ses rangées de cellules.
+fn sunshade(mut out: [f32], n0: u64, y: f32, z: f32) -> u64 {
+    let a = v(-1.18, y - 0.30, z + 0.48)
+    let b = v(1.18, y - 0.30, z + 0.48)
+    let c = v(1.18, y + 0.30, z - 0.48)
+    let d = v(-1.18, y + 0.30, z - 0.48)
+    let up = v(0.0, 0.848, 0.530)
+    let under = up.scale(-0.04)
+    let n = quad(mut out, n0, a, b, c, d, up, GLASS, 0.0, 0.0)
+    n = quad(mut out, n, a.add(under), b.add(under), c.add(under), d.add(under), up.neg(), DARK, 0.0, 0.0)
+    for k in 0..5u64 {
+        let x = v(0.59 * k.to_f32(), 0.0, 0.0)
+        n = bar(mut out, n, a.add(x), d.add(x), 0.020, METAL)
+    }
+    for k in 0..3u64 {
+        let p = a.add(d.sub(a).scale(0.5 * k.to_f32()))
+        n = bar(mut out, n, p, p.add(v(2.36, 0.0, 0.0)), 0.022, METAL)
+    }
+    for i in 0..2u64 { n = bar(mut out, n, v(sign(i) * 0.75, 0.30, z), v(sign(i) * 0.75, y - 0.04, z), 0.045, DARK) }
+    n
+}
+
+fn solar_panel(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    n = sunshade(mut out, n, 0.82, 0.60)
+    n = sunshade(mut out, n, 0.98, -0.55)
+    n = block(mut out, n, 1.22, 0.48, 0.0, 0.14, 0.16, 0.24, 0.04, PAINT)
+    cone(mut out, n, 1, v(1.22, 0.64, 0.0), 0.05, 0.04, 0.07, 10, LAMP)
+}
+
+/// Mât sur son socle. Le socle descend sous le sol : sur une pente, il rattrape le côté bas.
+fn turbine(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.14, 0.0, 1.36, 0.14, 1.36, 0.05, DARK)
+    n = block(mut out, n, 0.0, -0.90, 0.0, 1.02, 0.95, 1.02, 0.10, CREAM)
+    n = block(mut out, n, 0.0, 0.30, 0.0, 1.20, 0.03, 1.20, 0.02, METAL)
+    for k in 0..2u64 {
+        n = block(mut out, n, 0.0, 0.15, sign(k) * 1.365, 1.0, 0.05, 0.012, 0.008, HAZARD)
+        n = block(mut out, n, sign(k) * 1.365, 0.15, 0.0, 0.012, 0.05, 1.0, 0.008, HAZARD)
+    }
+    n = bolts(mut out, n, 0.0, 0.33, 0.0, 1.05, 1.05, 0.06)
+    n = cone(mut out, n, 1, v(0.0, 0.32, 0.0), 0.42, 0.34, 0.30, 28, DARK)
+    n = cone(mut out, n, 1, v(0.0, 0.62, 0.0), 0.27, 0.13, AXLE - 0.72, 24, CREAM)
+    n = ring(mut out, n, 1, v(0.0, 1.9, 0.0), 0.235, 0.025, 24, PAINT)
+    n = block(mut out, n, 0.33, 0.62, 0.0, 0.10, 0.28, 0.16, 0.03, PAINT)
+    n = block(mut out, n, -0.05, AXLE, 0.0, 0.50, 0.22, 0.22, 0.12, CREAM)
+    n = block(mut out, n, -0.36, AXLE, 0.0, 0.12, 0.23, 0.23, 0.10, PAINT)
+    cone(mut out, n, 1, v(-0.20, AXLE + 0.22, 0.0), 0.05, 0.04, 0.09, 10, LAMP)
+}
+
+/// Rotor à trois pales, face à +x : il tourne autour de l'axe horizontal, à la hauteur `AXLE`.
+fn blades(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 0, v(0.45, AXLE, 0.0), 0.17, 0.17, 0.20, 18, PAINT)
+    n = cone(mut out, n, 0, v(0.65, AXLE, 0.0), 0.17, 0.02, 0.22, 18, PAINT)
+    let hub = v(0.55, AXLE, 0.0)
+    for i in 0..3u64 {
+        let (s, c) = (i.to_f32() * 2.0944).sin_cos()
+        let along = v(0.0, c, s)
+        let wide = v(0.0, -s, c)
+        let root = hub.add(along.scale(0.14))
+        let belly = hub.add(along.scale(0.65))
+        let mid = hub.add(along.scale(1.95))
+        let tip = hub.add(along.scale(2.35))
+        for k in 0..2u64 {
+            let face = v(sign(k), 0.0, 0.0)
+            let lift = face.scale(0.02)
+            n = quad(mut out, n, root.add(wide.scale(0.07)).add(lift), belly.add(wide.scale(0.24)).add(lift), belly.sub(wide.scale(0.07)).add(lift), root.sub(wide.scale(0.07)).add(lift), face, CREAM, 0.0, 0.0)
+            n = quad(mut out, n, belly.add(wide.scale(0.24)).add(lift), mid.add(wide.scale(0.08)).add(lift), mid.sub(wide.scale(0.05)).add(lift), belly.sub(wide.scale(0.07)).add(lift), face, CREAM, 0.0, 0.0)
+            n = quad(mut out, n, mid.add(wide.scale(0.08)).add(lift), tip.add(wide.scale(0.01)).add(lift), tip.sub(wide.scale(0.04)).add(lift), mid.sub(wide.scale(0.05)).add(lift), face, PAINT, 0.0, 0.0)
+        }
+    }
+    n
+}
+
+/// Deux armoires d'accumulateurs, leurs bornes et la barre qui les relie.
+fn battery(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    for k in 0..2u64 {
+        let z = sign(k) * 0.56
+        n = block(mut out, n, 0.0, 0.98, z, 0.98, 0.64, 0.42, 0.09, PAINT)
+        n = block(mut out, n, 0.0, 1.66, z, 0.86, 0.05, 0.34, 0.03, DARK)
+        for i in 0..4u64 {
+            let x = -0.60 + 0.40 * i.to_f32()
+            // Voyants sur le flanc extérieur, ailettes dessus.
+            n = slab(mut out, n, x, 1.05, sign(k) * 0.985, 0.11, 0.40, 0.014, DARK)
+            n = slab(mut out, n, x, 1.05, sign(k) * 1.0, 0.065, 0.34, 0.01, GLOW)
+            n = slab(mut out, n, x, 1.74, z, 0.04, 0.05, 0.30, METAL)
+        }
+        n = cone(mut out, n, 1, v(1.02, 1.20, z), 0.08, 0.06, 0.20, 12, METAL)
+        n = slab(mut out, n, 0.99, 0.95, z, 0.02, 0.30, 0.20, HAZARD)
+    }
+    bar(mut out, n, v(1.02, 1.42, -0.56), v(1.02, 1.42, 0.56), 0.05, METAL)
+}
