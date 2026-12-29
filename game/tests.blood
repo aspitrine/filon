@@ -111,7 +111,10 @@ test "le tracé contourne un obstacle" {
     assert click_at(mut w, 25, 20) == PLACED
     take(mut w, BELT)
     assert click_at(mut w, 20, 20) == STARTED
-    assert click_at(mut w, 30, 20) == PLACED
+    face(mut w, 30, 20)
+    let n = w.path_n
+    run(mut w, 1)
+    assert w.path_n == n && click(mut w) == PLACED
     assert push(mut w, 20, 20, 0, IRON)
     run(mut w, 20)
     assert w.blds[(at(w, 30, 20) - 1).to_u64()].item0 == IRON
@@ -223,16 +226,20 @@ test "des clics au hasard gardent une grille cohérente" (seed: u64, mut random:
     w.level = 5
     w.seed = seed.to_u32() | 1
     for i in 0..ITEMS { w.stock[i] = 5000 }
+    take(mut w, CHEST)
+    assert click_at(mut w, 35, 40) == PLACED && push(mut w, 35, 40, 0, STEEL)
     for _ in 0..60u64 {
-        if random.pick(3) == 0 { take(mut w, 1 + random.pick(10).to_u32()) }
+        if random.pick(3) == 0 { take(mut w, TOOLS[random.pick(12)]) }
         if random.pick(3) == 0 { rotate(mut w, 1) }
         if random.pick(3) == 0 { set_height(mut w, random.pick(3).to_u32()) }
-        let kept: [u32; 5] = [owned(w, PLATE), owned(w, ROD), owned(w, SCREW), owned(w, CABLE), owned(w, CONCRETE)]
+        let kept = owned(w)
         if random.pick(4) == 0 { let _ = undo(mut w) } else { let _ = click_at(mut w, 28 + random.pick(20).to_i32(), 38 + random.pick(20).to_i32()) }
-        assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1] && owned(w, SCREW) == kept[2] && owned(w, CABLE) == kept[3] && owned(w, CONCRETE) == kept[4]
+        assert conserved(w, kept)
         for _ in 0..5u64 { simulate(mut w, DT) }
     }
+    let before = owned(w)
     while undo(mut w) != NOTHING {}
+    assert conserved(w, before)
     for i in 0..CELLS * 3 {
         let id = w.grid[i].to_u32()
         assert id == 0 || w.blds[(id - 1).to_u64()].kind != 0

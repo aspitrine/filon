@@ -21,7 +21,7 @@ function labelKeys() {
       [kk("use"), "utiliser, extraire"],
       [kk("build"), "construire"],
       [`Molette, ${kk("rotate")}`, "tourner"],
-      [kk("height"), "hauteur des convoyeurs"],
+      [kk("height"), "hauteur de la ligne"],
       [kk("remove"), "démonter"],
       [kk("zone"), "zone : démonter, copier"],
       [kk("plans"), "plans"],
@@ -48,7 +48,7 @@ const itemIcon = (i) => img(icons.item[i]);
 // ── Barre de raccourcis ─────────────────────────────────────────────────────
 let slots = [1, 2, 3, 4, 5, 6, 7, 12, 13, 0];
 try { const s = JSON.parse(localStorage.getItem("filon.bar")); if (Array.isArray(s) && s.length === 10) slots = s.map((k) => (ABOUT[k] ? k : 0)); } catch {}
-const shortName = (k) => (k === GENERATOR ? "Centrale" : KIND[k]);
+const shortName = (k) => ({ [GENERATOR]: "Centrale", [SORTER]: "Filtre", [FAST_BELT]: "Rapide", [MINER2]: "Avancée" })[k] ?? KIND[k];
 function buildBar() {
   forget("bar");
   const key = (k, label, tool) => {
@@ -85,9 +85,9 @@ function refreshHeld() {
     if (!k) return;
     $("heldT").textContent = KIND[k];
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
-    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
-    if (k === BELT || k === ROUTER) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
+    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", isBelt(k) ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
+    if (RAISED.includes(k)) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
+    if (k !== REMOVE && !isMiner(k)) rows.push([wheel ? "Molette" : kk("rotate"), isBelt(k) && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
@@ -236,17 +236,18 @@ function writePlans(plans) {
 }
 /** Un plan abîmé reste rangé, mais n'est ni montré ni posé ; Blood juge de son contenu. */
 const usable = (p) => typeof p?.n === "string" && Array.isArray(p.d) && p.d.every((v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff) && game.planCheck(p.d);
-/** Vignette d'un plan vu de dessus : les convoyeurs en gris, les machines dans leur couleur. */
+/** Vignette d'un plan vu de dessus : les convoyeurs ordinaires en gris, les machines dans leur couleur. */
 function thumbnail(d) {
   const canvas = el("canvas"), g = canvas.getContext("2d"), side = 144;
   canvas.width = canvas.height = side;
   const pieces = [];
-  for (let i = 0; i < d.length; i += 6) pieces.push({ kind: d[i], x: d[i + 1], y: d[i + 2], z: (d[i + 3] >> 2) & 3, h: game.kinds[d[i]].half });
+  for (let i = 0; i < d.length; i += 6) pieces.push({ kind: d[i], opt: d[i + 5], x: d[i + 1], y: d[i + 2], z: (d[i + 3] >> 2) & 3, h: game.kinds[d[i]].half });
   const low = (k) => Math.min(...pieces.map((p) => p[k] - p.h)), high = (k) => Math.max(...pieces.map((p) => p[k] + p.h + 1));
   const x = low("x"), y = low("y"), w = high("x") - x, h = high("y") - y, k = Math.min(16, (side - 8) / Math.max(w, h));
   const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2))).join()})`;
   for (const p of pieces.sort((a, b) => a.z - b.z)) {
-    g.fillStyle = [BELT, LIFT, CROSS].includes(p.kind) ? (p.z ? "#dfe3e6" : "#8b9298") : css(game.paint(p.kind));
+    const kind = (p.kind === LIFT || p.kind === CROSS) && p.opt ? FAST_BELT : p.kind;
+    g.fillStyle = [BELT, LIFT, CROSS].includes(kind) ? (p.z ? "#dfe3e6" : "#8b9298") : css(game.paint(kind));
     const gap = k > 4 ? 1 : 0;
     g.fillRect((side - w * k) / 2 + (p.x - p.h - x) * k, (side - h * k) / 2 + (p.y - p.h - y) * k, (2 * p.h + 1) * k - gap, (2 * p.h + 1) * k - gap);
   }
@@ -317,19 +318,22 @@ function describe() {
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
-    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
+    if (!step) return coarse ? `${name} · touchez ${isBelt(tool) ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
-    if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
-    const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [MINER2]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (f[EXTRA + 4]) return `${name} · ${act} pour ${tool === MINER2 ? "remplacer cette foreuse" : "accélérer ce tronçon"}`;
+    if (isBelt(tool)) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
+    const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : f[71] && RAISED.includes(tool) ? up : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
   }
   if (P(22) < game.wrecks.length) return use("maintenir pour fouiller l'épave");
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
-  const name = `<strong>${KIND[kind]}</strong>`;
+  const name = `<strong>${KIND[kind]}${f[EXTRA + 3] && kind !== FAST_BELT ? " rapide" : ""}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
-  if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
+  if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
+  if (kind === SORTER) return `${name} · ${f[EXTRA + 2] ? bad(sortText()) : sortText()} · ${use("régler")}`;
+  if (isBelt(kind) || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
 }
@@ -348,7 +352,7 @@ function status() {
   if (kind === GENERATOR) return [`${game.kinds[kind].gives} MW`, true];
   if (SOURCES.includes(kind)) return [`${Math.round(f[EXTRA + 8])} MW`, true];
   if (kind === BATTERY) return [`chargées à ${Math.round(charged() * 100)} %`, f[EXTRA + 11] > 0];
-  return [f[40] > 0 || kind === MINER ? "en marche" : "prête", true];
+  return [f[40] > 0 || isMiner(kind) ? "en marche" : "prête", true];
 }
 
 // ── Machines arrêtées ───────────────────────────────────────────────────────
@@ -622,7 +626,9 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
-  if (kind !== MINER && kind !== GENERATOR && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
+  if (kind === CHEST) { openChest(); return; }
+  if (kind === SORTER) { openSorter(); return; }
+  if (!isMiner(kind) && kind !== GENERATOR && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
@@ -644,7 +650,7 @@ function refreshMachine() {
   const r = game.recipes[id] ?? {}, [text, good] = status(), drill = (f[PLAYER + 12] & 1) ? 1 : 1.5;
   set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12]].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
-    if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
+    if (isMiner(kind)) outs = [slot(id, f[43], perMinute(f[EXTRA + 5], drill))];
     else if (kind === GENERATOR) ins = [slot(4, f[RESERVES], "12 / min")];
     else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
     const bar = el("i", "", el("b", "p"));
@@ -652,6 +658,64 @@ function refreshMachine() {
     $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
   });
   $("flow").querySelector(".p").style.transform = `scaleX(${kind === BATTERY ? charged() : f[40]})`;
+}
+
+// ── Coffre ──────────────────────────────────────────────────────────────────
+const CHEST_ITEM = () => f[EXTRA], CHEST_COUNT = () => f[RESERVES], CHEST_SIZE = () => f[EXTRA + 1];
+const chestText = () => (CHEST_COUNT() ? `${CHEST_COUNT()} / ${CHEST_SIZE()} × ${ITEM[CHEST_ITEM()].toLowerCase()}` : "vide");
+function openChest() {
+  machine = f[55];
+  forget("chest");
+  open("chestD");
+  refreshChest();
+  $("take").focus();
+}
+function refreshChest() {
+  if (f[55] !== machine || f[38] !== CHEST) { $("chestD").close(); return; }
+  set("chest", `${CHEST_ITEM()}|${CHEST_COUNT()}`, () => {
+    const n = CHEST_COUNT(), item = CHEST_ITEM();
+    $("chestC").replaceChildren(...(n ? [el("div", "slot", itemIcon(item), el("b", "", `${n} / ${CHEST_SIZE()}`), ITEM[item])] : [el("p", "soft", `Vide. Il gardera jusqu'à ${CHEST_SIZE()} objets du premier type qui arrive.`)]));
+    $("take").disabled = !n;
+  });
+}
+function takeAll() {
+  const item = CHEST_ITEM(), n = game.empty(machine);
+  if (!n) return;
+  gain(item, n);
+  sound.act(R.REMOVED);
+}
+
+// ── Répartiteur à filtre ────────────────────────────────────────────────────
+const sortText = () => (f[56] ? (f[EXTRA + 2] ? `bloqué : aucune sortie pour ${ITEM[f[56]].toLowerCase()}` : ITEM[f[56]].toLowerCase()) : "vide");
+function openSorter() {
+  machine = f[55];
+  if (!$("sides").children.length) {
+    const choices = [[0, "Rien"], [SORT_ANY, "Tout le reste"], ...ITEM.map((name, i) => [i, name]).filter(([i, name]) => i && name)];
+    $("sides").replaceChildren(...SIDES.map((side, s) => {
+      const list = el("select", "", ...choices.map(([value, name]) => { const o = el("option", "", name); o.value = value; return o; }));
+      list.onchange = () => { game.filter(machine, s, Number(list.value)); sound.act(R.STARTED); };
+      return el("label", "", el("span", "", side), el("span", "ic"), list);
+    }));
+  }
+  forget("sort");
+  open("sortD");
+  refreshSorter();
+  $("sides").querySelector("select").focus();
+}
+function refreshSorter() {
+  if (f[55] !== machine || f[38] !== SORTER) { $("sortD").close(); return; }
+  const opt = f[EXTRA];
+  set("sort", opt, () => {
+    [...$("sides").children].forEach((row, s) => {
+      const value = (opt >> (8 * s)) & 255;
+      row.querySelector("select").value = value;
+      row.children[1].replaceWith(value && value !== SORT_ANY ? itemIcon(value) : el("span", "ic"));
+    });
+  });
+  set("sortNow", `${f[56]}|${f[EXTRA + 2]}`, () => {
+    $("sortS").className = f[EXTRA + 2] ? "bad" : "soft";
+    $("sortS").textContent = f[EXTRA + 2] ? `${sortText()[0].toUpperCase()}${sortText().slice(1)}. Donnez-lui un côté.` : "L'entrée est à l'arrière. Un objet sans sortie attend et bloque la ligne.";
+  });
 }
 
 let bench = 1, crafting = false;
@@ -695,6 +759,7 @@ function bindPanels() {
   c.addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "Enter") start(e); });
   for (const type of ["pointerup", "pointercancel", "pointerleave", "blur", "keyup"]) c.addEventListener(type, stop);
   $("hubS").onclick = () => { $("hubD").close(); ship(); };
+  $("take").onclick = takeAll;
 }
 
 /** Petite fiche « +1 » en bas à gauche. */
@@ -777,7 +842,7 @@ function choose(tool) {
   game.tool(f[36] === tool ? 0 : tool);
 }
 function changeHeight(by = 1) {
-  if (f[36] !== BELT && f[36] !== ROUTER) { choose(BELT); return; }
+  if (!RAISED.includes(f[36])) { choose(BELT); return; }
   game.height((f[71] + by + LEVEL.length) % LEVEL.length);
   sound.act(R.STARTED);
 }
@@ -806,15 +871,15 @@ function sample() {
   const kind = f[38], recipe = f[39];
   if (!game.sample()) return;
   sound.act(R.STARTED);
-  if (recipe && kind !== MINER) toast(`${KIND[kind]} : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
+  if (recipe && !isMiner(kind)) toast(`${KIND[kind]} : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
 }
 /** Copie les réglages de la machine visée, ou les colle. */
 function setup(paste) {
-  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6].includes(kind);
+  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6, SORTER].includes(kind);
   const r = game.setup(paste);
   sound.act(r);
   if (r === R.BLOCKED) toast("Machines de types différents : rien n'est collé");
-  else if (r === R.STARTED) toast(paste ? "Réglages collés" : `Réglages copiés : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
+  else if (r === R.STARTED) toast(paste ? "Réglages collés" : kind === SORTER ? "Filtres copiés" : `Réglages copiés : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
   else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : "Cette machine n'a pas encore de recette");
 }
 /** Annule la dernière pose ou le dernier démontage. */
@@ -864,9 +929,10 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
-  const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
+  // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
+  const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
   if (d.id === "mach" && !e.repeat && !$("setup").hidden && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "mCopy" : "mPaste").click();
@@ -1149,6 +1215,8 @@ function frame(now) {
     drawCompass();
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
+    if (d?.id === "chestD") refreshChest();
+    if (d?.id === "sortD") refreshSorter();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
     if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }

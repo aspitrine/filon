@@ -49,7 +49,7 @@ fn standing(w: World, b: Bld) -> u32 {
     let id = at_level(w, b.x, b.y, b.z)
     if id == 0 { return 0 }
     let o = w.blds[(id - 1).to_u64()]
-    if o.kind == b.kind && o.x == b.x && o.y == b.y && o.z == b.z && o.z2 == b.z2 { id } else { 0 }
+    if o.kind == b.kind && o.x == b.x && o.y == b.y && o.z == b.z && o.z2 == b.z2 && ((b.kind != LIFT && b.kind != CROSS) || o.opt == b.opt) { id } else { 0 }
 }
 
 /// La place est-elle libre pour ce bâtiment ? Mêmes règles qu'à la pose.
@@ -67,13 +67,13 @@ fn affordable(mut w: World, from: u64, len: u64) -> bool {
     let stock = w.stock
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
-        if applies(w, c) { refund(mut w, cost(c.put.kind)) }
+        if applies(w, c) { refund(mut w, price(c.put)) }
     }
     let ok: bool = true
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
         if c.was.kind == 0 || !applies(w, c) { continue }
-        if can_pay(w, cost(c.was.kind), 1) { pay(mut w, cost(c.was.kind)) } else { ok = false }
+        if can_pay(w, price(c.was), 1) { pay(mut w, price(c.was)) } else { ok = false }
     }
     w.stock = stock
     ok
@@ -82,8 +82,9 @@ fn affordable(mut w: World, from: u64, len: u64) -> bool {
 /// Repose un bâtiment tel qu'il était, sans ce qu'il contenait.
 fn rebuild(mut w: World, b: Bld) -> bool {
     if !put_at(mut w, b.kind, b.x, b.y, b.dir, b.z, b.z2) { return false }
-    pay(mut w, cost(b.kind))
+    pay(mut w, price(b))
     let id = at_level(w, b.x, b.y, b.z)
+    if b.kind == CROSS || b.kind == LIFT { w.blds[(id - 1).to_u64()].opt = b.opt }
     let _ = tune(mut w, id, b)
     true
 }
@@ -104,7 +105,17 @@ pub fn undo(mut w: World) -> u32 {
         if !applies(w, c) { continue }
         if c.put.kind != 0 {
             let id = standing(w, c.put)
-            refund(mut w, cost(c.put.kind))
+            salvage(mut w, (id - 1).to_u64())
+            // Une amélioration sur place garde les objets présents, même s'ils ont changé depuis la pose.
+            if in_place(c.was, c.put) {
+                let i = (id - 1).to_u64()
+                pay(mut w, price(c.was))
+                w.blds[i].kind = c.was.kind
+                w.blds[i].dir = c.was.dir
+                w.blds[i].opt = c.was.opt
+                done += 1
+                continue
+            }
             erase(mut w, (id - 1).to_u64())
         } else {
             rebuilt = true

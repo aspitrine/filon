@@ -20,6 +20,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/setup.blood` | Pipette et réglages repris d'une machine à l'autre |
 | `game/undo.blood` | Annulation des poses et des démontages |
 | `game/zone.blood` | Zones rectangulaires : démonter en bloc, copier et reposer, plans |
+| `game/logistics.blood` | Mouvement sur les convoyeurs, convoyeur rapide, coffre, répartiteur à filtre, remplacement sur place |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
@@ -44,10 +45,10 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | E | Utiliser ; maintenir pour extraire ou fouiller |
 | A | Menu de construction ; 1 à 9 : barre rapide |
 | Molette ou R | Tourner ; pendant un tracé de convoyeur, orienter la dernière case |
-| T | Hauteur d'un convoyeur : sol, 1er étage, 2e étage |
+| T | Hauteur des convoyeurs, coffres et répartiteurs : sol, 1er étage, 2e étage |
 | F | Démonter (maintenir le clic) ; dans un véhicule, le ranger |
-| Clic molette | Pipette : reprend le bâtiment visé, son orientation et sa recette |
-| G, H | Copier les réglages de la machine visée, les coller sur une machine du même type |
+| Clic molette | Pipette : reprend le bâtiment visé, son orientation, sa recette ou ses filtres |
+| G, H | Copier les réglages de la machine visée, les coller sur une machine du même type (filtres compris, par rapport à son orientation) |
 | N | Zone : choisir deux coins, puis F démonte tout ce qu'elle contient, G le copie |
 | L | Plans : enregistrer la zone ou la copie sous un nom, la reposer, la renommer, la supprimer |
 | H pendant une zone | Reposer la dernière copie ; molette ou R la tourne, clic pour poser |
@@ -58,6 +59,14 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Une zone prend les bâtiments dont la case centrale est dedans, à tous les étages, jamais la base (128 cases de côté et 400 bâtiments au plus). Sa copie garde les recettes et les réglages, pas le contenu. Elle se pose en entier ou pas du tout, contre son coût ; une foreuse qui ne tombe pas au centre d'un gisement est laissée de côté et signalée. En tactile, toucher place la copie et « Poser » la confirme.
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
+
+Un coffre garde jusqu'à 200 objets d'un seul type : il les reçoit par trois côtés et les ressort par l'avant. Ouvrez-le pour tout prendre ; le démonter rend aussi son contenu.
+
+Le convoyeur rapide, au palier 5, va deux fois plus vite, amélioration de l'épave comprise. Il se trace comme l'autre, et ses élévateurs et croisements ne ralentissent pas la ligne. Posé sur un convoyeur normal, il le remplace sur place : orientation et objets restent, et l'ancien est rendu.
+
+La foreuse avancée, au palier 5 aussi, sort deux fois plus de minerai du même gisement et consomme 12 MW au lieu de 5. Posée sur une foreuse, elle la remplace : elle garde son orientation, et les matériaux de l'ancienne sont rendus.
+
+Le répartiteur à filtre reçoit par l'arrière. À gauche, devant et à droite, on choisit un objet, « tout le reste » ou « rien » ; un objet sans sortie attend et bloque la ligne. Pour tracer depuis l'une de ses sorties, tournez l'outil vers elle avant de cliquer dessus.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume (général, musique et ambiance), la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

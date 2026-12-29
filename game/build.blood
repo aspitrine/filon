@@ -35,10 +35,10 @@ pub fn fits(w: World, kind: u32, x: i32, y: i32, z: u32) -> bool {
             let cx = x - h + i
             let cy = y - h + j
             if !clear(w, cx, cy, lo, hi) { return false }
-            if h > 0 && kind != MINER && node_at(cx, cy) < NODES { return false }
+            if h > 0 && !is_miner(kind) && node_at(cx, cy) < NODES { return false }
         }
     }
-    if kind == MINER {
+    if is_miner(kind) {
         let n = node_at(x, y)
         return n < NODES && NODE[n].x == x && NODE[n].y == y
     }
@@ -78,7 +78,7 @@ pub fn aim(mut w: World) {
         return
     }
     if w.tool == 0 || w.tool == REMOVE || !inside(w.hx, w.hy) { return }
-    if w.tool == BELT {
+    if is_belt(w.tool) {
         aim_belt(mut w)
         return
     }
@@ -88,9 +88,19 @@ pub fn aim(mut w: World) {
         w.path_state = if !car_fits(w, w.tool, w.hx.to_f32() + 0.5, w.hy.to_f32() + 0.5) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
         return
     }
+    if upgrades(w, w.hover) {
+        // La foreuse avancée prend la place de celle qu'on vise, orientation comprise.
+        let b = w.blds[(w.hover - 1).to_u64()]
+        w.path[0] = Step { x: b.x, y: b.y, dir: b.dir, from: b.dir, kind: w.tool, z: 0, z2: 0 }
+        w.path_n = 1
+        let bill: [i32; 48] = [0; 48]
+        quote(w, w.path[0], mut bill)
+        w.path_state = if affords(w, bill) { 1 } else { 3 }
+        return
+    }
     let x = w.hx
     let y = w.hy
-    if w.tool == MINER {
+    if is_miner(w.tool) {
         // La foreuse s'aimante au centre du gisement.
         let n = node_at(x, y)
         if n < NODES {
@@ -98,7 +108,7 @@ pub fn aim(mut w: World) {
             y = NODE[n].y
         }
     }
-    let z: u32 = if w.tool == ROUTER { w.height } else { 0 }
+    let z: u32 = if raisable(w.tool) { w.height } else { 0 }
     w.path[0] = Step { x, y, dir: w.dir, from: w.dir, kind: w.tool, z, z2: z }
     w.path_n = 1
     w.path_state = if !fits(w, w.tool, x, y, z) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
@@ -107,10 +117,17 @@ pub fn aim(mut w: World) {
 fn aim_belt(mut w: World) {
     let ok: bool = false
     if w.laying == 0 {
-        let (x, y, d, z) = belt_start(w)
-        w.path[0] = Step { x, y, dir: d, from: d, kind: BELT, z, z2: z }
+        if upgrades(w, w.hover) {
+            // L'outil rapide posé sur un convoyeur normal le remplace.
+            let b = w.blds[(w.hover - 1).to_u64()]
+            w.path[0] = Step { x: b.x, y: b.y, dir: if b.kind == CROSS && (b.opt & 1) != 0 { 1 } else if b.kind == CROSS { 0 } else { b.dir }, from: b.dir, kind: if b.kind == BELT { FAST_BELT } else { b.kind }, z: b.z, z2: b.z2 }
+            ok = true
+        } else {
+            let (x, y, d, z) = belt_start(w)
+            w.path[0] = Step { x, y, dir: d, from: d, kind: w.tool, z, z2: z }
+            ok = fits(w, BELT, x, y, z)
+        }
         w.path_n = 1
-        ok = fits(w, BELT, x, y, z)
     } else {
         ok = route(mut w)
         if !ok && w.laying == 2 {
@@ -121,16 +138,14 @@ fn aim_belt(mut w: World) {
         }
         if !ok { let _ = trace(mut w, 0) }
     }
-    let plates: u32 = 0
-    let rods: u32 = 0
-    for i in 0..w.path_n.to_u64() {
-        // Un croisement réutilise la plaque du convoyeur qu'il remplace.
-        let lift = w.path[i].kind == LIFT
-        plates += if lift { 3 } else { 1 }
-        rods += if lift { 1 } else { 0 }
-    }
-    let paid = w.stock[PLATE.to_u64()] >= plates && w.stock[ROD.to_u64()] >= rods
-    w.path_state = if !ok { 2 } else if paid { 1 } else { 3 }
+    let bill: [i32; 48] = [0; 48]
+    for i in 0..w.path_n.to_u64() { quote(w, w.path[i], mut bill) }
+    w.path_state = if !ok { 2 } else if affords(w, bill) { 1 } else { 3 }
+}
+
+/// Bâtiment où le tracé s'arrête. L'outil rapide visant un convoyeur normal va jusque sur lui.
+fn goal_of(w: World) -> u32 {
+    if w.tool == FAST_BELT && w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind == BELT { 0 } else { w.hover }
 }
 
 fn route(mut w: World) -> bool {
@@ -145,7 +160,12 @@ fn ending(w: World, from: u32) -> u32 { if w.laying == 2 && w.dir != back(from) 
 fn belt_start(w: World) -> (i32, i32, u32, u32) {
     if w.hover != 0 {
         let b = w.blds[(w.hover - 1).to_u64()]
-        if has_exit(b.kind) || b.kind == BELT || b.kind == LIFT { return (exit_x(b), exit_y(b), b.dir, b.z2) }
+        if has_exit(b.kind) || is_belt(b.kind) || b.kind == LIFT { return (exit_x(b), exit_y(b), b.dir, b.z2) }
+        if b.kind == SORTER {
+            // Trois sorties : on part de celle vers laquelle l'outil est tourné.
+            let d = if w.dir == back(b.dir) { b.dir } else { w.dir }
+            return (b.x + dx(d), b.y + dy(d), d, b.z)
+        }
     }
     (w.hx, w.hy, w.dir, w.height)
 }
@@ -153,11 +173,11 @@ fn belt_start(w: World) -> (i32, i32, u32, u32) {
 /// Un convoyeur droit peut être enjambé à angle droit, à son propre étage.
 fn crossable(w: World, id: u32, d: u32) -> bool {
     let b = w.blds[(id - 1).to_u64()]
-    if b.kind != BELT || b.dir % 2 == d % 2 { return false }
+    if !is_belt(b.kind) || b.dir % 2 == d % 2 { return false }
     let p = at_level(w, b.x - dx(b.dir), b.y - dy(b.dir), b.z)
     if p == 0 { return false }
     let q = w.blds[(p - 1).to_u64()]
-    q.kind == CROSS || q.kind == ROUTER || (q.kind == BELT || q.kind == LIFT || has_exit(q.kind)) && q.dir == b.dir && q.z2 == b.z
+    q.kind == CROSS || q.kind == ROUTER || q.kind == SORTER || (is_belt(q.kind) || q.kind == LIFT || has_exit(q.kind)) && q.dir == b.dir && q.z2 == b.z
 }
 
 /// Tracé en L, selon x puis y (`order` 0) ou y puis x. Remplit `path` ; faux si bloqué.
@@ -171,9 +191,9 @@ fn trace(mut w: World, order: u32) -> bool {
         let ey = w.hy - y
         let along_x = ex != 0 && (order == 0 || ey == 0)
         let d: u32 = if ex == 0 && ey == 0 { ending(w, from) } else if along_x { if ex > 0 { 0 } else { 2 } } else if ey > 0 { 1 } else { 3 }
-        if covers(w, w.hover, x, y) { return n > 0 && settle(mut w) }
+        if covers(w, goal_of(w), x, y) { return n > 0 && settle(mut w) }
         if n > 0 && d == back(from) { return false }
-        w.path[n] = Step { x, y, dir: d, from, kind: BELT, z: w.height, z2: w.height }
+        w.path[n] = Step { x, y, dir: d, from, kind: w.tool, z: w.height, z2: w.height }
         w.path_n = n.to_u32() + 1
         if ex == 0 && ey == 0 { return settle(mut w) }
         x += dx(d)
@@ -188,13 +208,15 @@ fn settle(mut w: World) -> bool {
     let n = w.path_n.to_u64()
     let end_z = w.height
     let ok: bool = true
-    if w.hover != 0 {
+    if goal_of(w) != 0 {
         let g = w.blds[(w.hover - 1).to_u64()]
         let e = w.path[n - 1]
         end_z = g.z
         // Arriver sur la sortie d'une machine ou à contresens bloquerait la ligne.
         if has_exit(g.kind) && exit_x(g) == e.x && exit_y(g) == e.y { ok = false }
-        if g.kind == BELT && g.dir == back(e.dir) { ok = false }
+        if is_belt(g.kind) && g.dir == back(e.dir) { ok = false }
+        // Un répartiteur à filtre ne reçoit que par l'arrière.
+        if g.kind == SORTER && g.dir != e.dir { ok = false }
     }
     w.path[0].z = w.sz
     w.path[n - 1].z2 = end_z
@@ -204,7 +226,14 @@ fn settle(mut w: World) -> bool {
         let (lo, hi) = span(BELT, s.z, s.z2)
         if !clear(w, s.x, s.y, lo, hi) {
             let id = at_level(w, s.x, s.y, s.z)
-            if s.kind == BELT && i > 0 && s.dir == s.from && id != 0 && crossable(w, id, s.dir) { s.kind = CROSS } else { ok = false }
+            if overlays(w, id, s, i + 1 == n) {
+                let b = w.blds[(id - 1).to_u64()]
+                if b.kind == CROSS { s.kind = CROSS } else { s.dir = b.dir }
+            } else if is_belt(s.kind) && i > 0 && s.dir == s.from && id != 0 && crossable(w, id, s.dir) {
+                s.kind = CROSS
+            } else {
+                ok = false
+            }
         }
         w.path[i] = s
     }
@@ -218,7 +247,7 @@ fn in_window(w: World, x: i32, y: i32) -> bool { (x - w.sx).abs() < WINDOW / 2 &
 /// Plus court chemin qui contourne les obstacles de l'étage, en préférant les lignes droites.
 fn detour(mut w: World) -> bool {
     let z = w.height
-    let goal = w.hover
+    let goal = goal_of(w)
     if !clear(w, w.sx, w.sy, z, z) { return false }
     for i in 0..(WINDOW * WINDOW).to_u64() { w.dist[i] = 0 }
     // On part de l'arrivée : `dist` vaut alors la distance restante, plus un.
@@ -238,7 +267,7 @@ fn detour(mut w: World) -> bool {
                 let x = b.x + dx(d) * (h + 1) + dy(d) * (k - h)
                 let y = b.y + dy(d) * (h + 1) + dx(d) * (k - h)
                 let out = has_exit(b.kind) && exit_x(b) == x && exit_y(b) == y
-                if out || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !clear(w, x, y, lo, hi) || b.kind == BELT && b.dir == d { continue }
+                if out || b.kind == SORTER && d != back(b.dir) || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !clear(w, x, y, lo, hi) || is_belt(b.kind) && b.dir == d { continue }
                 w.dist[near(w, x, y)] = 1
                 w.queue[tail] = near(w, x, y).to_u32()
                 tail += 1
@@ -271,7 +300,7 @@ fn detour(mut w: World) -> bool {
             d = (from + k) % 4
             if in_window(w, x + dx(d), y + dy(d)) && w.dist[near(w, x + dx(d), y + dy(d))] == left - 1 { break }
         }
-        w.path[w.path_n.to_u64()] = Step { x, y, dir: d, from, kind: BELT, z, z2: z }
+        w.path[w.path_n.to_u64()] = Step { x, y, dir: d, from, kind: w.tool, z, z2: z }
         w.path_n += 1
         x += dx(d)
         y += dy(d)
@@ -286,7 +315,7 @@ fn detour(mut w: World) -> bool {
             break
         }
     }
-    w.path[w.path_n.to_u64()] = Step { x, y, dir: last, from, kind: BELT, z, z2: z }
+    w.path[w.path_n.to_u64()] = Step { x, y, dir: last, from, kind: w.tool, z, z2: z }
     w.path_n += 1
     settle(mut w)
 }
@@ -297,7 +326,7 @@ pub fn click(mut w: World) -> u32 {
     if w.tool == 0 { return if w.hover != 0 { OPENED } else { NOTHING } }
     if w.tool == REMOVE { return remove(mut w, false) }
     aim(mut w)
-    if w.tool == BELT && w.laying == 0 {
+    if is_belt(w.tool) && w.laying == 0 && !upgrades(w, w.hover) {
         let s = w.path[0]
         if w.path_n == 0 || !fits(w, BELT, s.x, s.y, s.z) { return BLOCKED }
         w.laying = 1
@@ -316,34 +345,19 @@ pub fn click(mut w: World) -> u32 {
         take(mut w, 0)
         return PLACED
     }
-    let goal = w.hover
+    let goal = goal_of(w)
+    let replaced = w.laying == 0 && upgrades(w, w.hover)
     let n = w.path_n.to_u64()
+    let bill: [i32; 48] = [0; 48]
     for i in 0..n {
-        let s = w.path[i]
-        let id = at_level(w, s.x, s.y, s.z)
-        let was = NO_BLD
-        if s.kind == CROSS && id != 0 {
-            was = w.blds[(id - 1).to_u64()]
-            // L'ancien convoyeur (1 plaque) devient un croisement (2 plaques).
-            w.stock[PLATE.to_u64()] -= 1
-            erase(mut w, (id - 1).to_u64())
-            let _ = put_at(mut w, CROSS, s.x, s.y, s.dir, s.z, s.z)
-        } else if put_at(mut w, s.kind, s.x, s.y, s.dir, s.z, s.z2) {
-            pay(mut w, cost(s.kind))
-        } else {
+        if !lay_step(mut w, i, mut bill) {
+            settle_bill(mut w, bill)
             return BLOCKED
         }
-        let new = at_level(w, s.x, s.y, s.z)
-        let held = w.memo.held
-        let _ = tune(mut w, new, held)
-        let put = w.blds[(new - 1).to_u64()]
-        // Tout un tracé s'annule d'un coup.
-        note(mut w, put, was, i > 0)
-        // Une longue ligne se matérialise de proche en proche.
-        w.age[(new - 1).to_u64()] = -0.05 * i.to_f32()
     }
+    settle_bill(mut w, bill)
     w.body.chain = 0
-    if w.tool == BELT {
+    if is_belt(w.tool) && !replaced {
         // Arrivé dans le vide, on enchaîne ; arrivé dans un bâtiment, le tracé est fini.
         let e = w.path[n - 1]
         let nx = e.x + dx(e.dir)
@@ -364,8 +378,8 @@ fn remove(mut w: World, more: bool) -> u32 {
     let i = (w.hover - 1).to_u64()
     let kind = w.blds[i].kind
     if kind == HUB || kind == 0 { return BLOCKED }
-    refund(mut w, cost(kind))
     let was = w.blds[i]
+    salvage(mut w, i)
     erase(mut w, i)
     note(mut w, NO_BLD, was, more)
     w.hover = 0
@@ -396,7 +410,7 @@ pub fn rotate(mut w: World, turn: u32) {
         zone_rotate(mut w, turn)
         return
     }
-    if w.tool == BELT && w.laying != 0 {
+    if is_belt(w.tool) && w.laying != 0 {
         rotate_end(mut w, turn)
         return
     }

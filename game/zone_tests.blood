@@ -253,17 +253,19 @@ test "des zones et des copies au hasard ne créent ni ne détruisent de matéria
     w.level = 5
     w.seed = seed.to_u32() | 1
     for i in 0..ITEMS { w.stock[i] = 600 }
+    take(mut w, CHEST)
+    assert click_at(mut w, 41, 47) == PLACED && push(mut w, 41, 47, 0, FRAME)
     for _ in 0..50u64 {
-        let kept: [u32; 5] = [owned(w, PLATE), owned(w, ROD), owned(w, SCREW), owned(w, CABLE), owned(w, CONCRETE)]
+        let kept = owned(w)
         let x = 26 + random.pick(30).to_i32()
         let y = 34 + random.pick(30).to_i32()
         match random.pick(9) {
             0 => {
-                take(mut w, 1 + random.pick(7).to_u32())
+                take(mut w, TOOLS[random.pick(11)])
                 let _ = click_at(mut w, x, y)
             }
             1 => {
-                take(mut w, BELT)
+                take(mut w, if random.pick(2) == 0 { BELT } else { FAST_BELT })
                 set_height(mut w, random.pick(3).to_u32())
                 let _ = click_at(mut w, x, y)
                 let _ = click_at(mut w, x + random.pick(9).to_i32() - 4, y + random.pick(9).to_i32() - 4)
@@ -287,10 +289,12 @@ test "des zones et des copies au hasard ne créent ni ne détruisent de matéria
             }
             _ => { let _ = click_on(mut w, x, y) }
         }
-        assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1] && owned(w, SCREW) == kept[2] && owned(w, CABLE) == kept[3] && owned(w, CONCRETE) == kept[4]
+        assert conserved(w, kept)
         for _ in 0..3u64 { simulate(mut w, DT) }
     }
+    let before = owned(w)
     while undo(mut w) != NOTHING {}
+    assert conserved(w, before)
     // La grille et les bâtiments se répondent toujours, à tous les étages.
     for i in 0..CELLS * 3 {
         let id = w.grid[i].to_u32()
@@ -375,14 +379,17 @@ test "des valeurs au hasard ne font jamais planter la lecture d'un plan" (seed: 
     for i in 0..ITEMS { w.stock[i] = 5000 }
     let words: [u32; 36] = [0; 36]
     for _ in 0..200u64 {
-        for i in 0..6u64 { words_of(mut words[..], i, random.pick(14).to_u32(), random.pick(9).to_i32() - 4, random.pick(9).to_i32() - 4, random.pick(70).to_u32()) }
-        for i in 0..6u64 { words[i * WORDS + 4] = random.pick(60).to_u32() }
-        let kept: [u32; 2] = [owned(w, PLATE), owned(w, ROD)]
+        for i in 0..6u64 { words_of(mut words[..], i, random.pick(22).to_u32(), random.pick(9).to_i32() - 4, random.pick(9).to_i32() - 4, random.pick(70).to_u32()) }
+        for i in 0..6u64 {
+            words[i * WORDS + 4] = random.pick(60).to_u32()
+            words[i * WORDS + 5] = if random.pick(3) == 0 { random.pick(0x100000000).to_u32() } else { random.pick(4).to_u32() }
+        }
+        let kept = owned(w)
         let len = WORDS * (1 + random.pick(6))
         if plan_read(mut w, words[..len]) {
             rotate(mut w, random.pick(4).to_u32())
             let _ = click_on(mut w, 26 + random.pick(30).to_i32(), 56 + random.pick(30).to_i32())
         }
-        assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1]
+        assert conserved(w, kept)
     }
 }

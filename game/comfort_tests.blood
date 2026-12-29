@@ -116,15 +116,25 @@ test "rien à copier sans recette, rien à coller sans copie ou hors d'une machi
 }
 
 /// Matériaux de construction, en stock et dans les bâtiments : rien ne doit s'en créer ni s'en perdre.
-fn owned(w: World, item: u32) -> u32 {
-    let n = have(w, item)
-    for i in 0..MAX_BLDS {
-        if w.blds[i].kind == 0 || w.blds[i].kind == HUB { continue }
-        let c = cost(w.blds[i].kind)
-        for l in [c.a, c.b, c.c] { if l.n > 0 && l.item == item { n += l.n } }
+fn owned(w: World) -> [u32; 48] {
+    let n = w.stock
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        let c = price(b)
+        for l in [c.a, c.b, c.c] { if l.n > 0 { n[l.item.to_u64()] += l.n } }
+        if b.kind == CHEST { n[b.opt.to_u64()] += b.a }
     }
     n
 }
+
+fn conserved(w: World, before: [u32; 48]) -> bool {
+    let after = owned(w)
+    for i in 0..ITEMS { if after[i] != before[i] { return false } }
+    true
+}
+
+const TOOLS: [u32; 12] = [MINER, BELT, SMELTER, MAKER, ROUTER, ASSEMBLER, GENERATOR, CHEST, SORTER, FAST_BELT, MINER2, REMOVE]
+
 fn same_stock(a: [u32; 48], w: World) -> bool {
     for i in 0..ITEMS { if a[i] != w.stock[i] { return false } }
     true
