@@ -328,8 +328,9 @@ pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
     if w.body.hold < 1.0 { return NOTHING }
     w.body.hold = 0.0
     if what == DISMANTLE {
+        let more = w.body.chain == 1
         w.body.chain = 1
-        return remove(mut w)
+        return remove(mut w, more)
     }
     if what == SEARCH {
         w.found = w.found | (1 << (target - 1))

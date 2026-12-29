@@ -8,12 +8,14 @@ pub struct Memo {
     held: Bld,
     /// Machine dont les réglages sont copiés (`kind` 0 : aucune).
     clip: Bld,
+    hist: History,
 }
-pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD }
+pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY }
 
 pub fn wipe(mut w: World) {
     w.memo.held = NO_BLD
     w.memo.clip = NO_BLD
+    forget_history(mut w)
 }
 
 /// Donne au bâtiment `id` les réglages de `from` ; faux s'ils ne sont pas du même type.

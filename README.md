@@ -15,6 +15,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/world.blood` | État de la partie, convoyeurs, machines, courant |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
 | `game/setup.blood` | Pipette et réglages repris d'une machine à l'autre |
+| `game/undo.blood` | Annulation des poses et des démontages |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
@@ -39,6 +40,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | F | Démonter (maintenir le clic) ; dans un véhicule, le ranger |
 | Clic molette | Pipette : reprend le bâtiment visé, son orientation et sa recette |
 | G, H | Copier les réglages de la machine visée, les coller sur une machine du même type |
+| Ctrl+Z ou ⌘Z | Annuler les 20 dernières poses et démontages ; un tracé ou un démontage maintenu compte pour un |
 | Tab, M, V | Inventaire, carte, drone |
 
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » de l'écran de pause permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.

@@ -114,3 +114,192 @@ test "rien à copier sans recette, rien à coller sans copie ou hors d'une machi
     reset(mut w, 5)
     assert w.memo.clip.kind == 0
 }
+
+/// Matériaux de construction, en stock et dans les bâtiments : rien ne doit s'en créer ni s'en perdre.
+fn owned(w: World, item: u32) -> u32 {
+    let n = have(w, item)
+    for i in 0..MAX_BLDS {
+        if w.blds[i].kind == 0 || w.blds[i].kind == HUB { continue }
+        let c = cost(w.blds[i].kind)
+        for l in [c.a, c.b, c.c] { if l.n > 0 && l.item == item { n += l.n } }
+    }
+    n
+}
+fn same_stock(a: [u32; 24], w: World) -> bool {
+    for i in 0..ITEMS { if a[i] != w.stock[i] { return false } }
+    true
+}
+fn dismantle(mut w: World, x: i32, y: i32) -> u32 {
+    w.hx = x
+    w.hy = y
+    w.hover = at(w, x, y)
+    hold(mut w, DISMANTLE, 0, 0.4)
+}
+
+test "annuler une pose rend les matériaux et libère la place" {
+    let w = blank_world()
+    let stock = w.stock
+    assert undo(mut w) == NOTHING
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    assert undo(mut w) == REMOVED
+    assert at(w, 20, 20) == 0 && count(w, SMELTER) == 0 && same_stock(stock, w)
+    assert undo(mut w) == NOTHING && same_stock(stock, w)
+}
+
+test "tout un tracé de convoyeur s'annule d'un coup, élévateurs compris" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 30, 48) == PLACED && click_at(mut w, 38, 48) == PLACED
+    let stock = w.stock
+    take(mut w, BELT)
+    set_height(mut w, 2)
+    assert click_at(mut w, 30, 48) == STARTED && click_at(mut w, 48, 48) == PLACED
+    assert count(w, BELT) == 12 && count(w, LIFT) == 2
+    assert undo(mut w) == REMOVED
+    assert count(w, BELT) == 0 && count(w, LIFT) == 0 && count(w, SMELTER) == 2 && same_stock(stock, w)
+}
+
+test "le plus long tracé compte pour une seule action" {
+    let w = blank_world()
+    let stock = w.stock
+    take(mut w, BELT)
+    assert click_at(mut w, -20, 20) == STARTED && click_at(mut w, 99, 20) == PLACED
+    assert count(w, BELT) == 120
+    assert undo(mut w) == REMOVED
+    assert count(w, BELT) == 0 && same_stock(stock, w) && undo(mut w) == NOTHING
+}
+
+test "annuler un croisement remet le convoyeur d'origine et son sens" {
+    let w = blank_world()
+    let start = w.stock
+    take(mut w, BELT)
+    assert click_at(mut w, 30, 20) == STARTED && click_at(mut w, 20, 20) == PLACED
+    let stock = w.stock
+    take(mut w, BELT)
+    assert click_at(mut w, 25, 15) == STARTED && click_at(mut w, 25, 25) == PLACED
+    assert bld_at(w, 25, 20).kind == CROSS
+    assert undo(mut w) == REMOVED
+    assert bld_at(w, 25, 20).kind == BELT && bld_at(w, 25, 20).dir == 2 && count(w, CROSS) == 0
+    assert count(w, BELT) == 11 && same_stock(stock, w)
+    assert undo(mut w) == REMOVED && count(w, BELT) == 0 && same_stock(start, w)
+}
+
+test "annuler un démontage repose le bâtiment avec sa recette et son orientation" {
+    let w = blank_world()
+    w.level = 4
+    take(mut w, SMELTER)
+    rotate(mut w, 2)
+    assert click_at(mut w, 20, 20) == PLACED
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    w.blds[(at(w, 20, 20) - 1).to_u64()].a = 3
+    let stock = w.stock
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED
+    assert undo(mut w) == PLACED
+    let b = bld_at(w, 20, 20)
+    // Le contenu, perdu au démontage, ne revient pas.
+    assert b.kind == SMELTER && b.recipe == 3 && b.dir == 2 && b.a == 0 && same_stock(stock, w)
+    assert undo(mut w) == REMOVED && at(w, 20, 20) == 0
+}
+
+test "sans les matériaux, le démontage reste à annuler" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED
+    w.stock[PLATE.to_u64()] = 7
+    assert undo(mut w) == LACKING && at(w, 20, 20) == 0 && have(w, PLATE) == 7
+    w.stock[PLATE.to_u64()] = 8
+    assert undo(mut w) == PLACED && count(w, SMELTER) == 1 && have(w, PLATE) == 0
+}
+
+test "une place reprise entre-temps abandonne l'action sans rien toucher" {
+    let w = blank_world()
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED
+    // Posé sans passer par le joueur : l'historique n'en sait rien.
+    put_bld(mut w, BELT, 21, 21, 0)
+    let stock = w.stock
+    assert undo(mut w) == BLOCKED
+    assert count(w, SMELTER) == 0 && count(w, BELT) == 1 && same_stock(stock, w) && undo(mut w) == NOTHING
+}
+
+test "poses, démontages et numéros réutilisés se défont dans l'ordre" {
+    let w = blank_world()
+    let stock = w.stock
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 30, 20) == PLACED
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED
+    // Le nouveau bâtiment reprend le numéro libéré.
+    take(mut w, BELT)
+    assert click_at(mut w, 40, 20) == STARTED && click_at(mut w, 44, 20) == PLACED
+    assert undo(mut w) == REMOVED && count(w, BELT) == 0 && count(w, SMELTER) == 1
+    assert undo(mut w) == PLACED && count(w, SMELTER) == 2
+    assert undo(mut w) == REMOVED && undo(mut w) == REMOVED
+    assert count(w, SMELTER) == 0 && same_stock(stock, w) && undo(mut w) == NOTHING
+}
+
+test "un démontage maintenu en chaîne s'annule d'un coup, relâcher en commence un autre" {
+    let w = blank_world()
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 25, 20) == PLACED
+    let stock = w.stock
+    take(mut w, REMOVE)
+    for x in 20..23i32 { assert dismantle(mut w, x, 20) == REMOVED }
+    let _ = hold(mut w, 0, 0, 0.1)
+    for x in 23..26i32 { assert dismantle(mut w, x, 20) == REMOVED }
+    assert count(w, BELT) == 0
+    assert undo(mut w) == PLACED && count(w, BELT) == 3 && at(w, 20, 20) == 0
+    assert undo(mut w) == PLACED && count(w, BELT) == 6 && same_stock(stock, w)
+}
+
+test "l'historique garde les vingt dernières actions" {
+    let w = blank_world()
+    take(mut w, BELT)
+    for x in 0..25i32 {
+        take(mut w, BELT)
+        assert click_at(mut w, x * 2, 20) == STARTED && click_at(mut w, x * 2, 20) == PLACED
+    }
+    for _ in 0..DEPTH { assert undo(mut w) == REMOVED }
+    assert undo(mut w) == NOTHING && count(w, BELT) == 5 && at(w, 8, 20) != 0 && at(w, 10, 20) == 0
+}
+
+test "le remboursement reste juste après une commande expédiée, et le tracé en cours est abandonné" {
+    let w = blank_world()
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 24, 20) == PLACED
+    assert w.laying == 1
+    w.stock[IRON.to_u64()] = 20
+    assert ship(mut w)
+    let plates = have(w, PLATE)
+    assert undo(mut w) == REMOVED && have(w, PLATE) == plates + 5 && have(w, IRON) == 0 && w.laying == 0
+}
+
+test "les véhicules ne s'annulent pas, et on n'annule rien au volant" {
+    let w = blank_world()
+    w.level = 2
+    w.stock[SCREW.to_u64()] = 100
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    stand(mut w, 100.0, 80.0)
+    take(mut w, BUGGY)
+    assert click_at(mut w, 102, 80) == PLACED
+    assert board(mut w) && undo(mut w) == NOTHING && count(w, SMELTER) == 1
+    assert board(mut w) && undo(mut w) == REMOVED
+    assert count(w, SMELTER) == 0 && w.cars[0].kind == BUGGY && undo(mut w) == NOTHING
+}
+
+test "l'historique est vidé au chargement et à la nouvelle partie" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    g_shape(mut w)
+    assert undo(mut w) == NOTHING && count(w, SMELTER) == 1
+    assert click_at(mut w, 30, 20) == PLACED
+    reset(mut w, 5)
+    assert undo(mut w) == NOTHING
+}

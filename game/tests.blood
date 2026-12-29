@@ -224,9 +224,12 @@ test "des clics au hasard gardent une grille cohérente" (seed: u64, mut random:
         if random.pick(3) == 0 { take(mut w, 1 + random.pick(10).to_u32()) }
         if random.pick(3) == 0 { rotate(mut w, 1) }
         if random.pick(3) == 0 { set_height(mut w, random.pick(3).to_u32()) }
-        let _ = click_at(mut w, 28 + random.pick(20).to_i32(), 38 + random.pick(20).to_i32())
+        let kept: [u32; 5] = [owned(w, PLATE), owned(w, ROD), owned(w, SCREW), owned(w, CABLE), owned(w, CONCRETE)]
+        if random.pick(4) == 0 { let _ = undo(mut w) } else { let _ = click_at(mut w, 28 + random.pick(20).to_i32(), 38 + random.pick(20).to_i32()) }
+        assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1] && owned(w, SCREW) == kept[2] && owned(w, CABLE) == kept[3] && owned(w, CONCRETE) == kept[4]
         for _ in 0..5u64 { simulate(mut w, DT) }
     }
+    while undo(mut w) != NOTHING {}
     for i in 0..CELLS * 3 {
         let id = w.grid[i].to_u32()
         assert id == 0 || w.blds[(id - 1).to_u64()].kind != 0

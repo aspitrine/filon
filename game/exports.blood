@@ -39,6 +39,9 @@ pub fn g_sample(mut w: World) -> u32 { if sample(mut w) { 1 } else { 0 } }
 /// Réglages de la machine visée : les copier (`paste` à 0) ou coller la copie.
 @export("g_setup")
 pub fn g_setup(mut w: World, paste: u32) -> u32 { if paste == 0 { copy_setup(mut w) } else { paste_setup(mut w) } }
+/// Annule la dernière pose ou le dernier démontage.
+@export("g_undo")
+pub fn g_undo(mut w: World) -> u32 { undo(mut w) }
 @export("g_height")
 pub fn g_height(mut w: World, z: u32) { set_height(mut w, z) }
 /// Taille d'une sauvegarde de la version 1, et sa conversion.
@@ -177,6 +180,6 @@ pub fn root(old: WorldV1, older: WorldV2, mut w: World, mut out: [f32], mut pixe
     g_warp(mut w, 0.0, 0.0)
     g_texture(0, mut pixels)
     g_seen(w, mut out)
-    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) + g_sample(mut w) + g_setup(mut w, 0) +
+    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) + g_sample(mut w) + g_setup(mut w, 0) + g_undo(mut w) +
         g_draw(w, 1.0, mut out) + g_terrain(w, mut out) + g_model(0, mut out) + g_base(0) + g_tables(mut out)
 }

@@ -1,0 +1,116 @@
+/// Annuler les constructions : poses, remplacements et démontages. Rien de ceci n'est sauvegardé.
+namespace filon
+
+/// Actions gardées.
+pub const DEPTH: u64 = 20
+
+/// Une case d'une action : le bâtiment posé, et celui qu'il a remplacé ou qu'on a démonté
+/// (`kind` 0 : aucun). On le retrouve par sa place, car son numéro a pu resservir.
+@repr(C) @derive(Copy)
+pub struct Change { put: Bld, was: Bld }
+const NO_CHANGE: Change = Change { put: NO_BLD, was: NO_BLD }
+
+/// Anneau de `DEPTH` actions d'au plus `MAX_PATH` cases ; `last` est la plus récente.
+@repr(C) @derive(Copy)
+pub struct History { last: u32, n: u32, len: [u32; 20], log: [Change; 2400] }
+pub const NO_HISTORY: History = History { last: 0, n: 0, len: [0; 20], log: [NO_CHANGE; 2400] }
+
+pub fn forget_history(mut w: World) {
+    w.memo.hist.last = 0
+    w.memo.hist.n = 0
+}
+
+/// Note une case. `more` : elle appartient à la même action que la précédente.
+pub fn note(mut w: World, put: Bld, was: Bld, more: bool) {
+    let a = w.memo.hist.last.to_u64()
+    if !more || w.memo.hist.n == 0 || w.memo.hist.len[a].to_u64() == MAX_PATH {
+        a = (a + 1) % DEPTH
+        w.memo.hist.last = a.to_u32()
+        w.memo.hist.len[a] = 0
+        if w.memo.hist.n.to_u64() < DEPTH { w.memo.hist.n += 1 }
+    }
+    w.memo.hist.log[a * MAX_PATH + w.memo.hist.len[a].to_u64()] = Change { put, was }
+    w.memo.hist.len[a] += 1
+}
+
+/// Le bâtiment posé est-il encore à sa place ? Son numéro plus un, ou 0.
+fn standing(w: World, b: Bld) -> u32 {
+    let id = at_level(w, b.x, b.y, b.z)
+    if id == 0 { return 0 }
+    let o = w.blds[(id - 1).to_u64()]
+    if o.kind == b.kind && o.x == b.x && o.y == b.y && o.z == b.z && o.z2 == b.z2 { id } else { 0 }
+}
+
+/// La place d'un bâtiment démonté est-elle restée libre ?
+fn room(w: World, b: Bld) -> bool {
+    let h = half(b.kind)
+    let (lo, hi) = span(b.kind, b.z, b.z2)
+    for j in 0..2 * h + 1 {
+        for i in 0..2 * h + 1 {
+            if !clear(w, b.x - h + i, b.y - h + j, lo, hi) { return false }
+        }
+    }
+    true
+}
+
+fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { standing(w, c.put) != 0 } else { room(w, c.was) } }
+
+/// Le stock, plus ce que rendent les démontages de l'action, paie-t-il tout ce qu'il faut reposer ?
+fn affordable(mut w: World, from: u64, len: u64) -> bool {
+    let stock = w.stock
+    for i in from..from + len {
+        let c = w.memo.hist.log[i]
+        if applies(w, c) { refund(mut w, cost(c.put.kind)) }
+    }
+    let ok: bool = true
+    for i in from..from + len {
+        let c = w.memo.hist.log[i]
+        if c.was.kind == 0 || !applies(w, c) { continue }
+        if can_pay(w, cost(c.was.kind), 1) { pay(mut w, cost(c.was.kind)) } else { ok = false }
+    }
+    w.stock = stock
+    ok
+}
+
+/// Repose un bâtiment tel qu'il était, sans ce qu'il contenait.
+fn rebuild(mut w: World, b: Bld) -> bool {
+    if !put_at(mut w, b.kind, b.x, b.y, b.dir, b.z, b.z2) { return false }
+    pay(mut w, cost(b.kind))
+    let id = at_level(w, b.x, b.y, b.z)
+    let _ = tune(mut w, id, b)
+    true
+}
+
+/// Annule la dernière action : `REMOVED` pour une pose, `PLACED` pour un démontage, `LACKING` si les
+/// matériaux manquent (elle reste à annuler), `BLOCKED` si la place a changé (elle est abandonnée),
+/// `NOTHING` si l'historique est vide.
+pub fn undo(mut w: World) -> u32 {
+    if w.memo.hist.n == 0 || w.riding != 0 { return NOTHING }
+    let a = w.memo.hist.last.to_u64()
+    let from = a * MAX_PATH
+    let len = w.memo.hist.len[a].to_u64()
+    if !affordable(mut w, from, len) { return LACKING }
+    let done: u32 = 0
+    let rebuilt: bool = false
+    for k in 0..len {
+        let c = w.memo.hist.log[from + len - 1 - k]
+        if !applies(w, c) { continue }
+        if c.put.kind != 0 {
+            let id = standing(w, c.put)
+            refund(mut w, cost(c.put.kind))
+            erase(mut w, (id - 1).to_u64())
+        } else {
+            rebuilt = true
+        }
+        if c.was.kind != 0 && !rebuild(mut w, c.was) { continue }
+        done += 1
+    }
+    w.memo.hist.last = ((a + DEPTH - 1) % DEPTH).to_u32()
+    w.memo.hist.n -= 1
+    // Le tracé en cours partait peut-être de ce qui vient de disparaître ; un démontage maintenu repart de zéro.
+    w.laying = 0
+    w.hover = 0
+    w.body.chain = 0
+    aim(mut w)
+    if done == 0 { BLOCKED } else if rebuilt { PLACED } else { REMOVED }
+}

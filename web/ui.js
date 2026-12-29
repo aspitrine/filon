@@ -17,7 +17,7 @@ function labelKeys() {
   const move = ["KeyW", "KeyA", "KeyS", "KeyD"].map(kb).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Clic molette", "pipette"], [`${kb("KeyG")} ${kb("KeyH")}`, "copier, coller les réglages"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Clic molette", "pipette"], [`${kb("KeyG")} ${kb("KeyH")}`, "copier, coller les réglages"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -494,6 +494,13 @@ function setup(paste) {
   else if (r === R.STARTED) toast(paste ? "Réglages collés" : `Réglages copiés : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
   else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : "Cette machine n'a pas encore de recette");
 }
+/** Annule la dernière pose ou le dernier démontage. */
+function undo() {
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  const r = game.undo();
+  sound.act(r);
+  toast({ [R.NOTHING]: "Rien à annuler", [R.REMOVED]: "Pose annulée", [R.PLACED]: "Démontage annulé", [R.LACKING]: "Matériaux insuffisants pour annuler", [R.BLOCKED]: "La place a changé : action abandonnée" }[r]);
+}
 function ship() {
   if (!game.ship()) return;
   const level = f[48] + 1;
@@ -523,6 +530,8 @@ function released() {
   if (mouse.down && f[53] && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
   mouse.down = false;
 }
+/** Ctrl+Z ou Cmd+Z, repéré par la lettre comme tout raccourci ; par la position si le clavier n'a pas de lettres latines. */
+const undoKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "z" || (e.code === "KeyZ" && !/^[a-z]$/i.test(e.key)));
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
@@ -533,6 +542,10 @@ function panelKey(e, d) {
 }
 function bindKeys() {
   addEventListener("keydown", (e) => {
+    if (undoKey(e)) {
+      if (state === "play" && !panel()) { e.preventDefault(); if (!e.repeat) undo(); }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (panel()) { panelKey(e, panel()); return; }
     if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (f[36]) cancel(); else pause(); } else if (state === "pause") play(); return; }
@@ -657,6 +670,7 @@ function bindButtons() {
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
+  $("tUndo").onclick = undo;
   for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };
   $("touch").hidden = !coarse;
   const mute = $("mute"), sync = () => mute.setAttribute("aria-pressed", String(sound.muted));
