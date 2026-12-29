@@ -15,6 +15,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/world.blood` | État de la partie, convoyeurs, machines, courant |
 | `game/inputs.blood` | Ingrédients des recettes, jusqu'à quatre : réserves des machines et établi |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
+| `game/setup.blood` | Pipette et réglages repris d'une machine à l'autre |
+| `game/undo.blood` | Annulation des poses et des démontages |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
@@ -39,6 +41,9 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | Molette ou R | Tourner ; pendant un tracé de convoyeur, orienter la dernière case |
 | T | Hauteur d'un convoyeur : sol, 1er étage, 2e étage |
 | F | Démonter (maintenir le clic) ; dans un véhicule, le ranger |
+| Clic molette | Pipette : reprend le bâtiment visé, son orientation et sa recette |
+| G, H | Copier les réglages de la machine visée, les coller sur une machine du même type |
+| Ctrl+Z ou ⌘Z | Annuler les 20 dernières poses et démontages ; un tracé ou un démontage maintenu compte pour un |
 | Tab, M, V | Inventaire, carte, drone |
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.

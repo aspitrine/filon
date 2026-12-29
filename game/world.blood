@@ -118,6 +118,7 @@ pub struct World {
     grid: [u16; 786432],
     // À partir d'ici, tout se recalcule : la sauvegarde s'arrête avant (voir `kept`).
     path: [Step; 120],
+    memo: Memo,
     dist: [u32; 36864],
     queue: [u32; 36864],
     land: [f32; 103041],
@@ -128,7 +129,7 @@ pub struct World {
 
 /// Nombre d'octets à sauvegarder, au début de `World`.
 pub fn kept() -> u32 {
-    let tail = std.mem.size_of<Step>() * MAX_PATH + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4
+    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4
     (std.mem.size_of<World>() - tail).to_u32()
 }
 
@@ -246,6 +247,7 @@ pub fn reset(mut w: World, seed: u32) {
     w.stock[ROD.to_u64()] = 40
     put_bld(mut w, HUB, 48, 48, 0)
     w.body = RESTED
+    wipe(mut w)
     for i in 0..MAX_BLDS { w.age[i] = 1.0 }
 }
 

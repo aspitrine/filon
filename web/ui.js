@@ -13,7 +13,7 @@ function labelKeys() {
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], ["Clic molette", "pipette"], [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -301,7 +301,7 @@ function openMachine() {
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
-  $("recipesT").hidden = !list.length;
+  $("recipesT").hidden = $("setup").hidden = !list.length;
   $("recipes").replaceChildren(...list.map((r) => {
     const from = r.in.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
     const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time)}`));
@@ -471,10 +471,29 @@ function interact() {
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
   if (f[55]) openMachine(); else digging = true;
 }
-/** Pipette : reprend en main le bâtiment visé. */
+/** Pipette : reprend en main le bâtiment visé, avec son orientation et sa recette. */
 function sample() {
-  const k = { [CROSS]: BELT, [LIFT]: BELT }[f[38]] ?? f[38];
-  if (k && k !== HUB && f[36] !== k) choose(k);
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  const kind = f[38], recipe = f[39];
+  if (!game.sample()) return;
+  sound.act(R.STARTED);
+  if (recipe && kind !== MINER) toast(`${KIND[kind]} : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
+}
+/** Copie les réglages de la machine visée, ou les colle. */
+function setup(paste) {
+  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6].includes(kind);
+  const r = game.setup(paste);
+  sound.act(r);
+  if (r === R.BLOCKED) toast("Machines de types différents : rien n'est collé");
+  else if (r === R.STARTED) toast(paste ? "Réglages collés" : `Réglages copiés : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
+  else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : "Cette machine n'a pas encore de recette");
+}
+/** Annule la dernière pose ou le dernier démontage. */
+function undo() {
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  const r = game.undo();
+  sound.act(r);
+  toast({ [R.NOTHING]: "Rien à annuler", [R.REMOVED]: "Pose annulée", [R.PLACED]: "Démontage annulé", [R.LACKING]: "Matériaux insuffisants pour annuler", [R.BLOCKED]: "La place a changé : action abandonnée" }[r]);
 }
 function ship() {
   if (!game.ship()) return;
@@ -507,6 +526,8 @@ function released() {
   if (mouse.down && f[53] && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
   mouse.down = false;
 }
+/** Ctrl+Z ou Cmd+Z, repéré par la lettre comme tout raccourci ; par la position si le clavier n'a pas de lettres latines. */
+const undoKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "z" || (e.code === "KeyZ" && !/^[a-z]$/i.test(e.key)));
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
@@ -515,9 +536,14 @@ function panelKey(e, d) {
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
+  if (d.id === "mach" && !e.repeat && !$("setup").hidden && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "mCopy" : "mPaste").click();
 }
 function bindKeys() {
   addEventListener("keydown", (e) => {
+    if (undoKey(e)) {
+      if (state === "play" && !panel()) { e.preventDefault(); if (!e.repeat) undo(); }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (panel()) { panelKey(e, panel()); return; }
     if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (f[36]) cancel(); else pause(); } else if (state === "pause") play(); return; }
@@ -531,6 +557,7 @@ function bindKeys() {
     else if (a === "remove") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
     else if (a === "rotate") { game.rotate(); sound.act(R.STARTED); }
     else if (a === "height") changeHeight();
+    else if (a === "copy" || a === "paste") setup(a === "paste");
     else if (a === "drone") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour lancer le drone"); else setDrone(!drone); }
     else if (a === "use") interact();
     else if (a === "cancel") cancel();
@@ -678,6 +705,8 @@ function bindButtons() {
   $("tRotate").onclick = () => game.rotate();
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
+  $("tUndo").onclick = undo;
+  for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };
   $("touch").hidden = !coarse;
   bindSettings();
   labelKeys();
