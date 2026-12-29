@@ -352,6 +352,7 @@ function describe() {
   const name = `<strong>${KIND[kind]}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
   if (RAISED.includes(kind) || kind === WALL) return name;
+  if (kind === SIGN) return `${name} · ${f[EXTRA + SHOWN] ? ITEM[f[EXTRA + SHOWN]].toLowerCase() : "vierge"} · ${use("choisir")}`;
   if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
@@ -645,6 +646,7 @@ const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 1
 function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
+  if (kind === SIGN) { openSign(); return; }
   if (kind !== MINER && kind !== GENERATOR && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
@@ -675,6 +677,20 @@ function refreshMachine() {
     $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
   });
   $("flow").querySelector(".p").style.transform = `scaleX(${kind === BATTERY ? charged() : f[40]})`;
+}
+
+/** Choix de l'objet qu'affiche le panneau visé. */
+function openSign() {
+  machine = f[55];
+  const current = f[EXTRA + SHOWN];
+  $("signs").replaceChildren(...ITEM.flatMap((name, i) => {
+    if (i && !name) return [];
+    const b = el("button", "slot", ...(i ? [itemIcon(i)] : []), i ? name : "Rien");
+    b.setAttribute("aria-current", String(i === current));
+    b.onclick = () => { game.setSign(machine, i); sound.act(R.STARTED); $("signD").close(); };
+    return [b];
+  }));
+  open("signD");
 }
 
 let bench = 1, crafting = false;
@@ -827,19 +843,20 @@ function interact() {
 /** Pipette : reprend en main le bâtiment visé, avec son orientation et sa recette. */
 function sample() {
   if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
-  const kind = f[38], recipe = f[39];
+  const kind = f[38], recipe = f[39], shown = f[EXTRA + SHOWN];
   if (!game.sample()) return;
   sound.act(R.STARTED);
+  if (shown) toast(`${KIND[kind]} : ${ITEM[shown].toLowerCase()}`);
   if (recipe && kind !== MINER) toast(`${KIND[kind]} : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
 }
 /** Copie les réglages de la machine visée, ou les colle. */
 function setup(paste) {
-  const kind = f[38], recipe = f[39], machine = [SMELTER, 4, 6].includes(kind);
+  const kind = f[38], sign = kind === SIGN, machine = sign || [SMELTER, 4, 6].includes(kind), item = sign ? f[EXTRA + SHOWN] : game.recipes[f[39]]?.out;
   const r = game.setup(paste);
   sound.act(r);
   if (r === R.BLOCKED) toast("Machines de types différents : rien n'est collé");
-  else if (r === R.STARTED) toast(paste ? "Réglages collés" : `Réglages copiés : ${ITEM[game.recipes[recipe].out].toLowerCase()}`);
-  else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : "Cette machine n'a pas encore de recette");
+  else if (r === R.STARTED) toast(paste ? "Réglages collés" : `Réglages copiés : ${ITEM[item].toLowerCase()}`);
+  else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : sign ? "Ce panneau n'affiche encore rien" : "Cette machine n'a pas encore de recette");
 }
 /** Annule la dernière pose ou le dernier démontage. */
 function undo() {
@@ -888,12 +905,13 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", signD: "use", hubD: "use", plans: "plans", stats: "stats" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
   if (d.id === "mach" && !e.repeat && !$("setup").hidden && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "mCopy" : "mPaste").click();
+  if (d.id === "signD" && !e.repeat && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "sCopy" : "sPaste").click();
 }
 function bindKeys() {
   addEventListener("keydown", (e) => {
@@ -1077,7 +1095,7 @@ function bindButtons() {
   for (const id of ["bPlans", "zSave"]) $(id).onclick = () => { $(id).blur(); openPlans(); };
   $("zStop").onclick = () => { game.tool(0); $("zStop").blur(); };
   $("tUndo").onclick = undo;
-  for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };
+  for (const [id, paste] of [["mCopy", false], ["mPaste", true], ["sCopy", false], ["sPaste", true]]) $(id).onclick = () => { setup(paste); $(id).closest("dialog").close(); };
   $("touch").hidden = !coarse;
   bindSettings();
   labelKeys();
@@ -1172,6 +1190,7 @@ function frame(now) {
     drawCompass();
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
+    if (d?.id === "signD" && f[55] !== machine) d.close();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
     if (d?.id === "stats" && now - counted > 500) { counted = now; refreshFlows(); }

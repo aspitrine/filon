@@ -20,10 +20,10 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 73
+pub const MODELS: u64 = 74
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 73] = [
+pub const CAP: [u32; 74] = [
     4000, 1300, 1300, 900, 900, 440, 40, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -32,7 +32,7 @@ pub const CAP: [u32; 73] = [
     600, 600, 600, 600, 600,
     900, 900, 900, 900,
     // Décoration.
-    4000, 1600, 2000, 3000, 900, 900, 400, 400, 400, 1800, 3600,
+    4000, 1600, 2000, 3000, 900, 900, 400, 400, 400, 1800, 3600, 500,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -105,7 +105,7 @@ fn family(m: u64) -> u32 {
     match m {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
-        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_DECK | M_STAIR | 69 | 70 | M_WALL => ON_LINE,
+        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_DECK | M_STAIR | 69 | 70 | M_WALL | M_BOARD => ON_LINE,
         M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR | M_TURBINE | M_BATTERY => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
@@ -132,6 +132,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         WALKWAY => (M_DECK, M_RAIL),
         STAIRS => (69, MODELS),
         WALL => (M_PANEL, M_WALL),
+        SIGN => (M_BOARD, MODELS),
         _ => (MODELS, MODELS),
     }
 }
@@ -200,6 +201,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         FLOOR => math.Vec3.new(0.36, 0.35, 0.32),
         WALKWAY | STAIRS => math.Vec3.new(0.90, 0.55, 0.06),
         WALL => math.Vec3.new(0.52, 0.50, 0.46),
+        SIGN => math.Vec3.new(0.10, 0.36, 0.50),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -387,7 +389,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 73] }
+struct Base { at: [u64; 74] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -445,7 +447,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 73] }
+    let base = Base { at: [0; 74] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0

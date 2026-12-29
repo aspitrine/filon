@@ -299,3 +299,49 @@ test "un mur arrête le marcheur et le véhicule, et les plans gardent ses racco
     let bad: [u32; 6] = [WALL, 128, 128, 20, 0, 0]
     assert !plan_valid(bad)
 }
+
+// ── Panneaux ────────────────────────────────────────────────────────────────
+
+test "un panneau affiche l'objet choisi, que la pipette, la copie et les plans reprennent" {
+    let w = yard()
+    assert lay_at(mut w, SIGN, 20, 20, 0) == PLACED
+    let first = at(w, 20, 20)
+    assert !set_sign(mut w, first, ITEMS.to_u32()) && !set_sign(mut w, 0, PLATE)
+    take(mut w, 0)
+    face(mut w, 20, 20)
+    assert copy_setup(mut w) == NOTHING
+    assert set_sign(mut w, first, PLATE)
+    assert copy_setup(mut w) == STARTED
+    assert lay_at(mut w, SIGN, 22, 20, 0) == PLACED
+    take(mut w, 0)
+    face(mut w, 22, 20)
+    assert paste_setup(mut w) == STARTED && w.blds[(at(w, 22, 20) - 1).to_u64()].opt == PLATE
+    // La pipette pose les suivants avec le même objet.
+    assert set_sign(mut w, first, ROD)
+    face(mut w, 20, 20)
+    assert sample(mut w) && w.tool == SIGN
+    face(mut w, 24, 20)
+    assert click(mut w) == PLACED && w.blds[(at(w, 24, 20) - 1).to_u64()].opt == ROD
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    take(mut w, 0)
+    for i in 0..MAX_BLDS { w.age[i] = 1.0 }
+    let _ = draw(w, 1.6, mut out)
+    // Deux faces par panneau.
+    assert out[COUNTS + M_BOARD] == 3.0 && out[COUNTS + item_model(ROD)] == 4.0 && out[COUNTS + item_model(PLATE)] == 2.0
+    select(mut w, 19, 19, 25, 21)
+    assert zone_copy(mut w) == STARTED
+    face(mut w, 60, 40)
+    assert click(mut w) == PLACED && w.blds[(at(w, 58, 40) - 1).to_u64()].opt == ROD
+    let bad: [u32; 6] = [SIGN, 128, 128, 0, 0, 99]
+    assert !plan_valid(bad)
+}
+
+test "on ne traverse pas un panneau, mais on le contourne" {
+    let w = yard()
+    assert lay_at(mut w, SIGN, 20, 20, 0) == PLACED
+    stand(mut w, 18.0, 20.5)
+    go(mut w, 1.0, RUN, 90)
+    assert w.px < 20.2 && w.px > 19.8
+    assert blocked(w, 20.5, 20.5, 0.0) == SIGN && blocked(w, 20.05, 20.5, 0.0) == 0
+    assert bars_car(w, 20.5, 20.5, 1.0, 0.0) && !bars_car(w, 20.5, 22.0, 1.0, 0.0)
+}

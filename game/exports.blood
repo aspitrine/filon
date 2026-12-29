@@ -119,6 +119,8 @@ pub fn g_seen(w: World, mut out: [f32]) { for i in 0..4096u64 { out[i] = w.seen[
 pub fn g_rotate(mut w: World, turn: u32) { rotate(mut w, turn) }
 @export("g_recipe")
 pub fn g_recipe(mut w: World, id: u32, r: u32) -> u32 { if set_recipe(mut w, id, r) { 1 } else { 0 } }
+@export("g_sign")
+pub fn g_sign(mut w: World, id: u32, item: u32) -> u32 { if set_sign(mut w, id, item) { 1 } else { 0 } }
 @export("g_ship")
 pub fn g_ship(mut w: World) -> u32 { if ship(mut w) { 1 } else { 0 } }
 
@@ -267,6 +269,7 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_click(mut w)
     n += g_recipe(mut w, 0, 0)
     n += g_ship(mut w)
+    n += g_sign(mut w, 0, 0)
     n += g_sample(mut w)
     n += g_setup(mut w, 0)
     n += g_undo(mut w)

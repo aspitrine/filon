@@ -13,6 +13,10 @@ pub const MAX_FLIGHT: u32 = 3
 /// Hauteur d'un mur, sous le plancher d'une passerelle, et sa demi-épaisseur.
 pub const WALL_HIGH: f32 = 2.1
 const WALL_HALF: f32 = 0.15
+/// Hauteur d'un panneau, et demi-épaisseur qu'on ne traverse pas d'une foulée.
+pub const SIGN_HIGH: f32 = 2.0
+/// Places dans `out[EXTRA + k]` : objet affiché par le panneau visé.
+pub const X_SHOWN: u64 = 57
 /// Écart au centre de la case au-delà duquel un garde-corps arrête.
 const RAILED: f32 = 0.3
 /// Places dans `out[EXTRA + k]` : dalles que poserait le rectangle visé.
@@ -212,7 +216,27 @@ pub fn unpave_aimed(mut w: World, more: bool) -> u32 {
 /// La cible d'un démontage maintenu sur une dalle : un numéro que ne porte aucun bâtiment, ou 0.
 pub fn floor_target(w: World) -> u32 { if aimed(w) && floored(w, w.hx, w.hy) { 100000 + cell(w.hx, w.hy).to_u32() } else { 0 } }
 
+// ── Panneaux ────────────────────────────────────────────────────────────────
+
+/// Le point (x, z) est-il dans le panneau, dressé en travers de son orientation ?
+pub fn boarded(b: Bld, x: f32, z: f32) -> bool {
+    let px = x - b.x.to_f32() - 0.5
+    let pz = z - b.y.to_f32() - 0.5
+    (px * dx(b.dir).to_f32() + pz * dy(b.dir).to_f32()).abs() < 0.12 && (px * dy(b.dir).to_f32() - pz * dx(b.dir).to_f32()).abs() < 0.48
+}
+
+/// Choisit l'objet qu'affiche le panneau `id` (numéro plus un) ; 0 le laisse vierge.
+pub fn set_sign(mut w: World, id: u32, item: u32) -> bool {
+    if id == 0 || id > w.top || item.to_u64() >= ITEMS { return false }
+    let i = (id - 1).to_u64()
+    if w.blds[i].kind != SIGN { return false }
+    w.blds[i].opt = item
+    true
+}
+
 pub fn decor_status(w: World, mut out: [f32]) {
+    let shown = if w.hover != 0 { w.blds[(w.hover - 1).to_u64()] } else { NO_BLD }
+    out[EXTRA + X_SHOWN] = if shown.kind == SIGN { shown.opt.to_f32() } else { 0.0 }
     out[EXTRA + X_SLABS] = if w.tool == FLOOR && w.path_n > 0 { vacant(w, floor_rect(w)).to_f32() } else { 0.0 }
     // Le démontage nomme la dalle comme un bâtiment.
     if w.tool == REMOVE && w.hover == 0 && floor_target(w) != 0 { out[38] = FLOOR.to_f32() }
@@ -222,7 +246,7 @@ pub fn decor_status(w: World, mut out: [f32]) {
 
 /// Ce qui se pose en hauteur, à l'étage choisi.
 pub fn raised(kind: u32) -> bool { kind == WALKWAY || kind == STAIRS }
-pub fn decor(kind: u32) -> bool { raised(kind) || kind == WALL }
+pub fn decor(kind: u32) -> bool { raised(kind) || kind == WALL || kind == SIGN }
 /// Hauteur d'un étage pour ce bâtiment.
 pub fn storey(kind: u32) -> f32 { if decor(kind) { STOREY } else { RISE } }
 
@@ -323,19 +347,19 @@ pub fn fence(w: World, x: f32, z: f32, to: f32, h: f32, axis: u32) -> f32 {
     to
 }
 
-/// Un véhicule de cap (c, s), dont l'avant est en (x, z), bute-t-il sur un escalier ou un mur ?
+/// Un véhicule de cap (c, s), dont l'avant est en (x, z), bute-t-il sur un escalier, un mur ou un panneau ?
 pub fn bars_car(w: World, x: f32, z: f32, c: f32, s: f32) -> bool {
     for k in 0..5u32 {
         let side = 0.4 * (k.to_i32() - 2).to_f32()
-        // Deux sondes en long : un mur est plus mince que le chemin d'une image à pleine vitesse.
-        for q in 0..2u32 {
-            let back_off = 0.3 * q.to_f32()
+        // Trois sondes en long : mur et panneau sont plus minces que le chemin d'une image à pleine vitesse.
+        for q in 0..3u32 {
+            let back_off = 0.2 * q.to_f32()
             let px = x - s * side - c * back_off
             let pz = z + c * side - s * back_off
             let id = at(w, px.floor().to_i32(), pz.floor().to_i32())
             if id == 0 { continue }
             let b = w.blds[(id - 1).to_u64()]
-            if b.kind == STAIRS || b.kind == WALL && walled(w, b, px, pz) { return true }
+            if b.kind == STAIRS || b.kind == WALL && walled(w, b, px, pz) || b.kind == SIGN && boarded(b, px, pz) { return true }
         }
     }
     false
@@ -446,6 +470,7 @@ pub fn strikes(w: World, b: Bld, p: math.Vec3) -> bool {
     }
     // Un mur se désigne aussi par le sol de sa case.
     if b.kind == WALL { return p.y < 0.15 || p.y <= WALL_HIGH && walled(w, b, p.x, p.z) }
+    if b.kind == SIGN { return p.y < 0.15 || p.y <= SIGN_HIGH && boarded(b, p.x, p.z) }
     let top = b.z.to_f32() * STOREY
     p.y > top - 0.3 && p.y < top + 0.15
 }

@@ -14,6 +14,9 @@ const M_STAIR: u64 = 68
 /// Pilastre d'un mur, et le pan qui va de son centre au bord +x.
 const M_WALL: u64 = 71
 const M_PANEL: u64 = 72
+const M_BOARD: u64 = 73
+/// Milieu de la planche d'un panneau.
+const BOARD_Y: f32 = 1.46
 /// Au-delà, en mètres, les dalles se confondent avec la brume.
 const FLOOR_SIGHT: f32 = 270.0
 
@@ -36,6 +39,7 @@ pub fn decor_model(id: u64, mut out: [f32]) -> u64 {
         70 => stair_model(mut out, 3),
         M_WALL => post_model(mut out),
         M_PANEL => panel_model(mut out),
+        M_BOARD => board_model(mut out),
         _ => 0,
     }
 }
@@ -120,6 +124,32 @@ fn draw_wall(b: Bld, links: u32, mut out: [f32], base: Base, like: Inst) {
     }
 }
 
+/// Panneau sur deux pieds, en travers de z : une planche claire des deux côtés dans un cadre.
+fn board_model(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, BOARD_Y, 0.0, 0.48, 0.5, 0.03, 0.012, PAINT)
+    for k in 0..2u64 {
+        n = slab(mut out, n, 0.0, BOARD_Y, sign(k) * 0.032, 0.43, 0.45, 0.004, CREAM)
+        n = block(mut out, n, sign(k) * 0.36, 0.5, 0.0, 0.03, 0.5, 0.03, 0.008, METAL)
+        n = slab(mut out, n, sign(k) * 0.36, 0.02, 0.0, 0.09, 0.02, 0.09, DARK)
+    }
+    n
+}
+
+/// L'objet se dresse de chaque côté de la planche, aplati comme une enseigne (`extra` à 7).
+fn draw_sign(b: Bld, mut out: [f32], base: Base, like: Inst) {
+    let p = center(b.x, b.y)
+    let c = -dy(b.dir).to_f32()
+    let s = dx(b.dir).to_f32()
+    // Le +z du modèle regarde dans l'orientation du bâtiment.
+    emit(mut out, base, M_BOARD, Inst { p, c: -c, s: -s, ..like })
+    if b.opt == 0 || like.extra != 0.0 { return }
+    for k in 0..2u64 {
+        let way = sign(k)
+        let face = p.add(v(way * dx(b.dir).to_f32() * 0.05, BOARD_Y, way * dy(b.dir).to_f32() * 0.05))
+        emit(mut out, base, item_model(b.opt), Inst { p: face, scale: 1.75, c: -way * c, s: -way * s, glow: std.f32.HALF_PI, alpha: 0.0, color: item_color(b.opt), extra: 7.0 })
+    }
+}
+
 /// Une passerelle, ses garde-corps (`rails` : un bit par côté) et ses appuis.
 fn draw_walkway(w: World, b: Bld, rails: u32, mut out: [f32], base: Base, like: Inst) {
     let y = b.z.to_f32() * STOREY
@@ -155,6 +185,8 @@ fn draw_decor(w: World, b: Bld, mut out: [f32], base: Base, like: Inst) {
         draw_stair(b, k, n, mut out, base, like)
     } else if b.kind == WALL {
         draw_wall(b, wall_links(w, b), mut out, base, like)
+    } else if b.kind == SIGN {
+        draw_sign(b, mut out, base, like)
     }
 }
 
@@ -172,6 +204,8 @@ fn ghost_decor(w: World, b: Bld, planned: bool, shape: u32, rot: u32, color: mat
         draw_stair(b, shape & 15, shape >> 4, mut out, base, like)
     } else if b.kind == WALL {
         draw_wall(b, ((shape << rot) | (shape >> (4 - rot))) & 15, mut out, base, like)
+    } else if b.kind == SIGN {
+        draw_sign(b, mut out, base, like)
     }
 }
 

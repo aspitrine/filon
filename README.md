@@ -67,6 +67,7 @@ Le menu de construction (A) les réunit sous « Décoration ».
 - **Passerelle** (palier 1, une plaque et une tige la case) : un plancher au premier ou au deuxième étage, choisi avec la touche de hauteur. Au premier, elle passe au-dessus des convoyeurs ; au deuxième, au-dessus des machines. Les garde-corps se posent seuls sur les bords sans voisin ; on les franchit d'un saut.
 - **Escalier** (palier 1, deux plaques et deux tiges la marche) : monte d'un étage dans le sens de l'outil. Une, deux ou trois marches à la file forment une même volée, de plus en plus douce. Les véhicules s'y arrêtent.
 - **Mur** (palier 2, 2 bétons la case) : se raccorde à ses voisins, droit, en angle, en T ou en croix ; isolé, il se tourne comme une machine. Il arrête le marcheur et les véhicules, et une passerelle du premier étage peut passer au-dessus.
+- **Panneau** (palier 1, deux plaques et une tige) : affiche des deux côtés l'objet choisi en l'ouvrant (E). La pipette, C / V, les zones et les plans reprennent ce choix.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 
