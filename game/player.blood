@@ -42,6 +42,11 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
         ASSEMBLER => (0.0, 2.15),
         GENERATOR => (0.0, 1.60),
         SOLAR => (0.0, 1.25),
+        WIND => {
+            // Le socle se gravit du côté haut ; seul le mât arrête au milieu.
+            let g = footing(w, b.kind, b.x, b.y)
+            (g - 2.0, if px.abs() < 0.45 && pz.abs() < 0.45 { g + AXLE + 0.3 } else { g + 0.3 })
+        }
         HUB => {
             // On marche sur le quai ; le local, la caisse et la fusée arrêtent le joueur.
             let room = px > -2.2 && px < -0.1 && pz > -2.1 && pz < 0.2

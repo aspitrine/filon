@@ -389,6 +389,8 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         51 => fern(mut out),
         52 => kelp(mut out),
         53 => solar_panel(mut out),
+        54 => turbine(mut out),
+        55 => blades(mut out),
         _ => 0,
     }
 }

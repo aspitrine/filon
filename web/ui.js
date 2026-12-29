@@ -127,7 +127,7 @@ function describe() {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
     if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
@@ -144,7 +144,7 @@ function describe() {
 /** Les deux lignes sous la barre d'une fiche : puissance, puis ce qui la fait varier. */
 function powerLines(kind, watts) {
   const line = (t) => el("div", "soft", t), percent = (v) => `${Math.round(v * 100)} %`;
-  if (SOURCES.includes(kind)) return [line(`Site : ${percent(f[EXTRA + 9])}`), line(`Ensoleillement ${percent(f[40])}`)];
+  if (SOURCES.includes(kind)) return [line(`Site : ${percent(f[EXTRA + 9])}`), line(`${kind === WIND ? "Vent" : "Ensoleillement"} ${percent(2 * f[40])}`)];
   return [line(kind === GENERATOR ? `Fournit ${game.kinds[kind].gives} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
 }
 /** État de la machine visée : texte, et vrai si tout va bien. */
@@ -287,7 +287,7 @@ function detail(k) {
   const { tier, watts, gives } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
   if (lockedKind(k)) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
   if (watts) bits.push(el("p", "", `Consomme ${watts} MW.`));
-  if (gives && SOURCES.includes(k)) bits.push(el("p", "", `Fournit ${gives} MW en plaine, en plein jour.`));
+  if (gives && SOURCES.includes(k)) bits.push(el("p", "", `Fournit ${gives} MW ${k === WIND ? "en plaine, par vent moyen" : "en plaine, en plein jour"}.`));
   bits.push(el("ul", "costs", ...costList(game.kinds[k].cost)));
   if (!coarse) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
   $("detail").replaceChildren(...bits);

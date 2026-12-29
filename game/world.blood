@@ -4,7 +4,7 @@
 /// direction de déplacement. Les bâtiments sont carrés et repérés par leur case centrale.
 ///
 /// Étages : 0 au sol, 1 à hauteur de passage, 2 au-dessus des machines. Une machine occupe
-/// les étages 0 et 1 et n'échange des objets qu'au sol ; la base occupe les trois.
+/// les étages 0 et 1 et n'échange des objets qu'au sol ; la base et l'éolienne occupent les trois.
 namespace filon
 
 /// Côté de la grille, et sa plus petite coordonnée. La plaine de départ va de 0 à 96.
@@ -150,7 +150,7 @@ pub fn at_level(w: World, x: i32, y: i32, z: u32) -> u32 { if inside(x, y) { w.g
 
 /// Étages occupés par un bâtiment, du plus bas au plus haut.
 pub fn span(kind: u32, z: u32, z2: u32) -> (u32, u32) {
-    if kind == HUB { (0, 2) } else if half(kind) > 0 { (0, 1) } else if z < z2 { (z, z2) } else { (z2, z) }
+    if kind == HUB || kind == WIND { (0, 2) } else if half(kind) > 0 { (0, 1) } else if z < z2 { (z, z2) } else { (z2, z) }
 }
 
 /// Le bâtiment numéro `id` recouvre-t-il la case, vu de dessus ?
@@ -382,7 +382,7 @@ pub fn simulate(mut w: World, dt: f32) {
             ROUTER => run_router(mut w, i, dt)
             CROSS => run_cross(mut w, i, dt)
             GENERATOR => supply += run_generator(mut w, i, dt)
-            SOLAR => supply += run_source(mut w, i, dt)
+            SOLAR | WIND => supply += run_source(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
     }

@@ -33,3 +33,69 @@ test "un panneau solaire se pose au palier 3, sur sol plat" {
     assert out[EXTRA + X_EXPECTED] == SOLAR_POWER
     assert click(mut w) == PLACED && count(w, SOLAR) == 1 && have(w, WIRE) == 8
 }
+
+/// Plateau à la hauteur `h` pour x entre 0 et 90, z au-delà de 0 ; puis une pente de `rise` par mètre vers +x.
+fn raise(mut w: World, h: f32, rise: f32) {
+    for j in 136..200u64 {
+        for i in 136..181u64 { w.land[j * LAND + i] = h + rise * (2.0 * i.to_f32() - 272.0) }
+    }
+}
+
+test "l'éolienne se pose en altitude et sur une pente douce, les autres bâtiments non" {
+    let w = blank_world()
+    w.level = 3
+    raise(mut w, 4.0, 0.2)
+    assert fits(w, WIND, 20, 20, 0) && !fits(w, SOLAR, 20, 20, 0) && !fits(w, SMELTER, 20, 20, 0) && !fits(w, BELT, 20, 20, 0)
+    assert (footing(w, WIND, 20, 20) - (4.0 + 0.2 * 22.0)).abs() < 0.001 && footing(w, SMELTER, 20, 20) == 0.0
+    // Trop raide, dans l'eau, ou sur un gisement.
+    raise(mut w, 2.0, 0.6)
+    assert !fits(w, WIND, 20, 20, 0)
+    raise(mut w, -4.0, 0.0)
+    assert !fits(w, WIND, 20, 20, 0)
+    raise(mut w, 0.0, 0.0)
+    assert !fits(w, WIND, NODE[0].x, NODE[0].y, 0) && fits(w, WIND, 20, 20, 0)
+}
+
+test "une éolienne produit plus en hauteur, et son vent ne dépend que du temps" {
+    let w = blank_world()
+    let flat = site(w, WIND, 20, 20)
+    raise(mut w, 30.0, 0.0)
+    assert flat == 1.0 && site(w, WIND, 20, 20) > 2.0
+    let _ = put_bld(mut w, WIND, 20, 20, 0)
+    let b = w.blds[(at(w, 20, 20) - 1).to_u64()]
+    assert b.opt > 2000 && at_level(w, 20, 20, 2) != 0
+    run(mut w, 3)
+    let spin = w.blds[(at(w, 20, 20) - 1).to_u64()].spin
+    let speed = wind_speed(w)
+    assert spin != b.spin && speed > 0.7 && speed < 1.3
+    // La dernière image a soufflé avec l'heure de la simulation.
+    assert (w.supply - HUB_POWER - WIND_POWER * yield_of(b) * speed).abs() < 0.001
+    assert WIND_POWER * 2.5 * 1.28 < COAL_POWER
+}
+
+test "en altitude, la visée, les collisions et le démontage suivent le socle" {
+    let w = blank_world()
+    w.level = 3
+    w.stock[CABLE.to_u64()] = 6
+    w.stock[CONCRETE.to_u64()] = 8
+    raise(mut w, 10.0, 0.0)
+    take(mut w, WIND)
+    let plates = have(w, PLATE)
+    assert click_at(mut w, 20, 20) == PLACED && have(w, CABLE) == 0
+    let b = w.blds[(at(w, 20, 20) - 1).to_u64()]
+    let (lo, hi) = bulk(w, b, 20.5, 20.5)
+    assert lo < 10.0 && hi > 15.0 && blocked(w, 20.5, 20.5, 10.3) == WIND && blocked(w, 19.5, 19.5, 10.0) == 0
+    assert floor_at(w, 19.5, 19.5, 10.0) == 10.3
+    take(mut w, 0)
+    w.px = 16.0
+    w.pz = 20.5
+    w.py = 10.0
+    w.yaw = 0.0
+    w.pitch = 0.3
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hover == at(w, 20, 20)
+    take(mut w, REMOVE)
+    w.hover = at(w, 20, 20)
+    assert click(mut w) == REMOVED && have(w, CABLE) == 6 && have(w, PLATE) == plates
+    for z in 0..LEVELS { assert at_level(w, 20, 20, z) == 0 }
+}

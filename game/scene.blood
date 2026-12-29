@@ -20,15 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 54
+pub const MODELS: u64 = 56
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 54] = [
+pub const CAP: [u32; 56] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
-    500,
+    500, 500, 500,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -84,6 +84,8 @@ const M_PINE_FAR: u64 = 50
 const M_FERN: u64 = 51
 const M_KELP: u64 = 52
 const M_SOLAR: u64 = 53
+const M_TURBINE: u64 = 54
+const M_BLADES: u64 = 55
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -97,7 +99,7 @@ fn family(m: u64) -> u32 {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
         M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 => ON_LINE,
-        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR => ON_MACHINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR | M_TURBINE => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
     }
@@ -115,6 +117,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         GENERATOR => (M_GENERATOR, M_FAN),
         HUB => (M_HUB, M_ROCKET),
         SOLAR => (M_SOLAR, MODELS),
+        WIND => (M_TURBINE, M_BLADES),
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         _ => (MODELS, MODELS),
@@ -180,6 +183,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         GENERATOR => math.Vec3.new(0.80, 0.52, 0.06),
         BOAT => math.Vec3.new(0.80, 0.80, 0.76),
         SOLAR => math.Vec3.new(0.12, 0.24, 0.62),
+        WIND => math.Vec3.new(0.90, 0.42, 0.06),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -193,6 +197,7 @@ fn tall(kind: u32) -> f32 {
         MINER => 3.4,
         SMELTER => 2.4,
         SOLAR => 1.6,
+        WIND => 6.0,
         _ => 2.3,
     }
 }
@@ -314,10 +319,10 @@ fn struck(w: World, x: i32, y: i32, p: math.Vec3) -> u32 {
         if id == 0 { continue }
         let b = w.blds[(id - 1).to_u64()]
         let (lo, hi) = span(b.kind, b.z, b.z2)
-        let floor = lo.to_f32() * RISE
+        let floor = lo.to_f32() * RISE + footing(w, b.kind, b.x, b.y)
         let top = if b.kind == LIFT {
             hi.to_f32() * RISE + 0.6
-        } else if b.kind == HUB {
+        } else if b.kind == HUB || b.kind == WIND {
             let (_, roof) = bulk(w, b, p.x, p.z)
             roof
         } else {
@@ -348,7 +353,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 54] }
+struct Base { at: [u64; 56] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -406,7 +411,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 54] }
+    let base = Base { at: [0; 56] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -589,7 +594,7 @@ fn draw_item(mut out: [f32], base: Base, item: u32, x: i32, y: i32, z: u32, m: u
 fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
     let b = w.blds[i]
     let (lo, hi) = span(b.kind, b.z, b.z2)
-    let p = center(b.x, b.y).add(math.Vec3.new(0.0, lo.to_f32() * RISE, 0.0))
+    let p = center(b.x, b.y).add(math.Vec3.new(0.0, lo.to_f32() * RISE + footing(w, b.kind, b.x, b.y), 0.0))
     let c = dx(b.dir).to_f32()
     let s = dy(b.dir).to_f32()
     let doomed = w.tool == REMOVE && w.hover == i.to_u32() + 1
@@ -640,6 +645,13 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             smoke(w, i + 7, mut out, base, local(p, c, s, -0.8, 3.7, -0.65), b.busy, 0.8)
         }
         SOLAR => emit(mut out, base, M_SOLAR, body)
+        WIND => {
+            emit(mut out, base, M_TURBINE, body)
+            // `extra` à 6 : `glow` porte l'angle du rotor et `alpha` la hauteur de son axe. Pendant le
+            // chantier et au démontage, il reste immobile avec le mât.
+            let blades = if body.extra == 0.0 { Inst { glow: b.spin, alpha: AXLE, extra: 6.0, ..body } } else { body }
+            emit(mut out, base, M_BLADES, blades)
+        }
         HUB => {
             emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
             let up = 0.45 * w.launch * w.launch
@@ -870,7 +882,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             continue
         }
         let (lo, hi) = span(st.kind, st.z, st.z2)
-        let g = Inst { p: center(st.x, st.y).add(math.Vec3.new(0.0, 0.015 + lo.to_f32() * RISE, 0.0)), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 }
+        let g = Inst { p: center(st.x, st.y).add(math.Vec3.new(0.0, 0.015 + lo.to_f32() * RISE + footing(w, st.kind, st.x, st.y), 0.0)), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 }
         let m = match st.kind {
             MINER => M_MINER,
             SMELTER => M_SMELTER,
@@ -879,11 +891,13 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             ASSEMBLER => M_ASSEMBLER,
             GENERATOR => M_GENERATOR,
             SOLAR => M_SOLAR,
+            WIND => M_TURBINE,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT },
         }
         emit(mut out, base, m, g)
+        if st.kind == WIND { emit(mut out, base, M_BLADES, g) }
         if half(st.kind) == 0 { draw_pole(w, mut out, base, st.x, st.y, lo, g) }
         let h = half(st.kind)
         let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
@@ -896,7 +910,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
     if w.tool == 0 && w.hover != 0 {
         let b = w.blds[(w.hover - 1).to_u64()]
         let (lo, _) = span(b.kind, b.z, b.z2)
-        let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * RISE, 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
+        let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * RISE + footing(w, b.kind, b.x, b.y), 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
         emit(mut out, base, M_MARK, mark)
         if has_exit(b.kind) {
             let c = dx(b.dir).to_f32()
