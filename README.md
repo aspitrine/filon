@@ -24,6 +24,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/migrate.blood` | Conversion des anciennes sauvegardes |
 | `web/render.js` | WebGL 2 : tri de ce qui est visible, matières, ombres, ciel, eau |
 | `web/ui.js` | Interface, clavier, souris, tactile |
+| `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
 | `web/main.js` | Lien avec le module Blood, son, sauvegarde |
 
 ## Commandes
@@ -38,7 +39,9 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | F | Démonter (maintenir le clic) ; dans un véhicule, le ranger |
 | Tab, M, V | Inventaire, carte, drone |
 
-Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » de l'écran de pause permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.
+« Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
+
+Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » des réglages permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.
 
 « Exporter », sur l'écran de pause, écrit la partie dans un fichier `.filon` ; « Importer », au menu principal, la reprend, sur ce navigateur ou un autre.
 

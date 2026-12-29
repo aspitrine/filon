@@ -15,7 +15,7 @@ const fs = require("fs");
 const wasm = fs.readFileSync("dist/filon.wasm");
 const html = fs.readFileSync("web/index.html", "utf8")
   .replace("/*WASM*/", () => `const WASM_BASE64="${wasm.toString("base64")}";`)
-  .replace("/*MAIN*/", () => fs.readFileSync("web/render.js", "utf8") + fs.readFileSync("web/main.js", "utf8").replace("/*INTERFACE*/", () => fs.readFileSync("web/ui.js", "utf8")));
+  .replace("/*MAIN*/", () => fs.readFileSync("web/render.js", "utf8") + fs.readFileSync("web/main.js", "utf8").replace("/*INTERFACE*/", () => fs.readFileSync("web/settings.js", "utf8") + fs.readFileSync("web/ui.js", "utf8")));
 fs.writeFileSync("dist/filon.html", html);
 console.log(`dist/filon.html : ${Math.round(html.length / 1024)} Ko, dont ${Math.round(wasm.length / 1024)} Ko de WebAssembly`);
 JS

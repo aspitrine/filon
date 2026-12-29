@@ -102,11 +102,13 @@ pub struct World {
     queue: [u32; 36864],
     land: [f32; 103041],
     trees: [Tree; 5400],
+    /// Champ de vision choisi par le joueur : un réglage du navigateur, pas de la partie.
+    wide: f32,
 }
 
 /// Nombre d'octets à sauvegarder, au début de `World`.
 pub fn kept() -> u32 {
-    let tail = std.mem.size_of<Step>() * MAX_PATH + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES
+    let tail = std.mem.size_of<Step>() * MAX_PATH + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4
     (std.mem.size_of<World>() - tail).to_u32()
 }
 

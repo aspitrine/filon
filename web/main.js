@@ -55,6 +55,7 @@ async function loadGame() {
     walk: (f, s, flags, dt) => w.g_walk(world, f, s, flags, dt),
     simulate: (dt) => w.g_simulate(world, dt),
     look: (x, y) => w.g_look(world, x, y),
+    fov: (extra) => w.g_fov(world, extra),
     drone: (on) => w.g_drone(world, on ? 1 : 0),
     zoom: (k) => w.g_zoom(world, k),
     pick: (x, y, a) => w.g_pick(world, x, y, a),
@@ -140,12 +141,12 @@ async function readFile(file) {
 
 // ── Son ─────────────────────────────────────────────────────────────────────
 const sound = (() => {
-  let ctx, out, hum, engine, motor, wash, resting = 0, muted = false;
+  let ctx, out, hum, engine, motor, wash, resting = 0, muted = false, volume = 1;
   try { muted = localStorage.getItem("filon.mute") === "1"; } catch {}
   /** Coupé ou en pause, le son n'est plus calculé du tout, une fois les derniers échos éteints. */
   const rest = () => { clearTimeout(resting); resting = setTimeout(() => ctx?.suspend(), 1500); };
   const wake = () => { clearTimeout(resting); if (muted) rest(); else ctx?.resume(); };
-  const level = () => (muted ? 0 : 0.5);
+  const level = () => (muted ? 0 : 0.5 * volume);
   function tone(type, f0, f1, dur, vol, delay = 0) {
     if (!ctx || muted) return;
     const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
@@ -173,6 +174,7 @@ const sound = (() => {
   let hiss;
   return {
     get muted() { return muted; },
+    volume(v) { volume = v; out?.gain.setTargetAtTime(level(), ctx.currentTime, 0.02); },
     unlock() {
       if (!ctx) {
         ctx = new AudioContext();

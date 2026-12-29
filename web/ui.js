@@ -8,16 +8,12 @@ let toastTimer, bannerTimer;
 function toast(text, ms = 2200) { $("toast").textContent = text; $("toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), ms); }
 function banner(over, title, ms = 4200) { $("bannerS").textContent = over; $("bannerT").textContent = title; $("banner").classList.add("on"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => $("banner").classList.remove("on"), ms); }
 
-// Les touches sont repérées par leur position ; on affiche la lettre gravée sur le clavier du joueur.
-const engraved = /^fr/i.test(navigator.language) ? { KeyQ: "A", KeyW: "Z", KeyA: "Q", KeyZ: "W" } : {};
-navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, k] of m) if (code.startsWith("Key")) engraved[code] = k.toUpperCase(); labelKeys(); }).catch(() => {});
-const kb = (code) => engraved[code] ?? code.replace(/^Key/, "");
 function labelKeys() {
-  document.querySelectorAll("[data-key]").forEach((k) => { k.textContent = kb(k.dataset.key); });
-  const move = ["KeyW", "KeyA", "KeyS", "KeyD"].map(kb).join(" ");
+  document.querySelectorAll("[data-act]").forEach((k) => { k.textContent = kk(k.dataset.act); });
+  const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -44,7 +40,7 @@ function buildBar() {
     b.onclick = () => { if (tool) choose(tool); else openBuild(); b.blur(); };
     return b;
   };
-  $("bar").replaceChildren(...slots.map((tool, i) => key(i, String((i + 1) % 10), tool)), key(10, kb("KeyF"), REMOVE));
+  $("bar").replaceChildren(...slots.map((tool, i) => key(i, String((i + 1) % 10), tool)), key(10, kk("remove"), REMOVE));
 }
 function removeIcon() { const s = el("span", "ic"); s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#ff7d5c" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'; return s; }
 function assign(i, tool) { slots = slots.map((k) => (k === tool ? 0 : k)); slots[i] = tool; try { localStorage.setItem("filon.bar", JSON.stringify(slots)); } catch {} buildBar(); sound.act(R.STARTED); }
@@ -72,8 +68,8 @@ function refreshHeld() {
     $("heldT").textContent = KIND[k];
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
     const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
-    if (k === BELT || k === ROUTER) rows.push([kb("KeyT"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kb("KeyR"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
+    if (k === BELT || k === ROUTER) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
+    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
@@ -115,7 +111,7 @@ function hint() {
   if (level === 1 && n(4) && wreck) return "Les traits de lumière à l'horizon signalent des épaves. Chacune cache une amélioration.";
   if (level === 1) return "Le constructeur transforme les lingots en plaques ou en tiges. Le bateau est disponible : l'océan entoure l'île.";
   if (level === 2) return `Le cuivre est au nord, le calcaire à l'est. ${wreck ? "Le buggy vous mènera aux épaves." : "Le câble demande deux étapes : fil, puis câble."}`;
-  if (level === 3) return "Propulseur dorsal reçu : maintenez Espace en l'air. L'assembleuse prend deux ingrédients, chacun sur son convoyeur.";
+  if (level === 3) return `Propulseur dorsal reçu : maintenez ${kk("jump")} en l'air. L'assembleuse prend deux ingrédients, chacun sur son convoyeur.`;
   if (level === 4) return "L'acier se fait à la fonderie avec du fer et du charbon. Réglez sa recette.";
   if (level === 5) return "Le moteur réunit un rotor et un stator. Une grosse usine demande plusieurs centrales.";
   return "";
@@ -125,11 +121,11 @@ function hint() {
 function describe() {
   const tool = f[36], step = f[54], kind = f[38], P = (i) => f[PLAYER + i];
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
-  const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kb("KeyE")}</kbd> ${t}`);
-  if (P(18)) return coarse ? use("descendre") : `<kbd>${kb("KeyE")}</kbd> descendre · <kbd>${kb("KeyF")}</kbd> ranger le véhicule`;
+  const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
+  if (P(18)) return coarse ? use("descendre") : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
-    const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kb("KeyT")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
+    const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
     if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
     if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
@@ -393,7 +389,8 @@ function gain(item, n) {
 let game, renderer, state = "menu", drone = coarse, f, saved = null, won = false, digging = false;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const locked = () => document.pointerLockElement === canvas;
-const keys = new Set();
+/** Touches maintenues : position → action. */
+const keys = new Map();
 const mouse = { x: 0, y: 0, down: false, turning: false, sx: -1, sy: -1, last: 0 };
 const pad = { x: 0, y: 0, jump: false, dive: false };
 /** Dernières valeurs des compteurs du joueur, pour réagir à leurs changements. */
@@ -497,7 +494,9 @@ function ship() {
 }
 
 // ── Entrées ─────────────────────────────────────────────────────────────────
-const MOVE = { KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], ArrowLeft: [0, -1], KeyD: [0, 1], ArrowRight: [0, 1] };
+const MOVE = { up: [1, 0], down: [-1, 0], left: [0, -1], right: [0, 1] };
+const HELD = new Set(["up", "down", "left", "right", "run", "jump", "crouch"]);
+const holds = (action) => { for (const a of keys.values()) if (a === action) return true; return false; };
 let lockedAt = 0;
 const cancel = () => game.tool(f[53] ? f[36] : 0);
 
@@ -515,7 +514,9 @@ function released() {
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
-  const same = { build: e.code === "KeyQ", inv: e.code === "Tab", mapD: e.key.toLowerCase() === "m", mach: e.code === "KeyE", hubD: e.code === "KeyE" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use" }[d.id];
+  // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
+  const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
 }
@@ -525,24 +526,24 @@ function bindKeys() {
     if (panel()) { panelKey(e, panel()); return; }
     if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (f[36]) cancel(); else pause(); } else if (state === "pause") play(); return; }
     if (state !== "play") return;
-    const digit = digitOf(e.code);
-    if (MOVE[e.code] || e.code === "Space" || e.code === "KeyC" || e.code.startsWith("Shift")) keys.add(e.code);
-    else if (e.repeat) { if (e.code === "Tab") e.preventDefault(); return; }
+    const digit = digitOf(e.code), a = actionFor(e);
+    if (HELD.has(a)) keys.set(e.code, a);
+    else if (e.repeat) { if (a) e.preventDefault(); return; }
     else if (digit >= 0) { if (slots[digit]) choose(slots[digit]); }
-    else if (e.code === "KeyQ" || e.code === "KeyB") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
-    else if (e.code === "Tab") open("inv");
-    else if (e.code === "KeyF") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
-    else if (e.code === "KeyR") { game.rotate(); sound.act(R.STARTED); }
-    else if (e.code === "KeyT") changeHeight();
-    else if (e.code === "KeyV") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour lancer le drone"); else setDrone(!drone); }
-    else if (e.code === "KeyE") interact();
-    else if (e.code === "KeyX") cancel();
-    else if (e.code === "Enter") ship();
-    else if (e.key.toLowerCase() === "m") openMap();
+    else if (a === "build") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
+    else if (a === "inv") open("inv");
+    else if (a === "remove") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
+    else if (a === "rotate") { game.rotate(); sound.act(R.STARTED); }
+    else if (a === "height") changeHeight();
+    else if (a === "drone") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour lancer le drone"); else setDrone(!drone); }
+    else if (a === "use") interact();
+    else if (a === "cancel") cancel();
+    else if (a === "ship") ship();
+    else if (a === "map") openMap();
     else return;
     e.preventDefault();
   });
-  addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "KeyE") digging = false; });
+  addEventListener("keyup", (e) => { keys.delete(e.code); if (actionFor(e) === "use") digging = false; });
 }
 function openMap() { open("mapD"); fillMapSide(); refreshMap(); }
 function bindMouse() {
@@ -561,7 +562,7 @@ function bindMouse() {
     if (coarse) return;
     mouse.x = (e.clientX / innerWidth) * 2 - 1;
     mouse.y = 1 - (e.clientY / innerHeight) * 2;
-    if (state === "play" && (locked() || mouse.turning)) game.look(e.movementX * 0.0023, -e.movementY * 0.0023);
+    if (state === "play" && (locked() || mouse.turning)) { const k = 0.000023 * prefs.mouse; game.look(e.movementX * k, -e.movementY * k); };
   });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -682,13 +683,7 @@ function bindButtons() {
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
   $("touch").hidden = !coarse;
-  const mute = $("mute"), sync = () => mute.setAttribute("aria-pressed", String(sound.muted));
-  mute.onclick = () => { sound.toggle(); sync(); mute.textContent = sound.muted ? "Remettre le son" : "Couper le son"; };
-  sync();
-  const rate = $("rate"), showRate = () => { rate.textContent = swift ? "Images : rythme de l'écran" : "Images : 60 par seconde"; };
-  rate.onclick = () => { swift = !swift; try { localStorage.setItem("filon.swift", swift ? "1" : "0"); } catch {} showRate(); };
-  showRate();
-  if (sound.muted) mute.textContent = "Remettre le son";
+  bindSettings();
   labelKeys();
 }
 
@@ -712,9 +707,9 @@ function skip(now) {
 let mapped = 0, drawn = 0, last = 0, debt = 0, slow = 0, sinceSave = 0;
 function movePlayer(elapsed) {
   let fwd = pad.y, side = pad.x;
-  for (const k of keys) if (MOVE[k]) { fwd += MOVE[k][0]; side += MOVE[k][1]; }
+  for (const a of keys.values()) if (MOVE[a]) { fwd += MOVE[a][0]; side += MOVE[a][1]; }
   const l = Math.max(1, Math.hypot(fwd, side));
-  const flags = (keys.has("ShiftLeft") || keys.has("ShiftRight") || pad.run ? RUN : 0) | (keys.has("Space") || pad.jump ? JUMP : 0) | (keys.has("KeyC") || pad.dive ? CROUCH : 0) | (calm.matches ? CALM : 0);
+  const flags = (holds("run") || pad.run ? RUN : 0) | (holds("jump") || pad.jump ? JUMP : 0) | (holds("crouch") || pad.dive ? CROUCH : 0) | (calm.matches ? CALM : 0);
   // Les grands pas de temps sont découpés pour ne rien traverser.
   for (let t = Math.min(elapsed, 0.1); t > 0; t -= 1 / 60) if (!coarse || !drone) game.walk(fwd / l, side / l, flags, Math.min(t, 1 / 60));
 }

@@ -201,10 +201,12 @@ fn camera(w: World, aspect: f32) -> Cam {
     let f = heading(w)
     let r = math.Vec3.new(-w.yaw.sin(), 0.0, w.yaw.cos())
     let eye = eye_of(w, f, r)
-    let half_fov: f32 = if w.drone == 1 { 0.42 } else { 0.60 + 0.055 * w.body.rush }
+    let half_fov: f32 = if w.drone == 1 { 0.42 } else { 0.60 + w.wide + 0.055 * w.body.rush }
     let tan = half_fov.sin() / half_fov.cos()
     Cam { eye, f, r, u: r.cross(f), tan: if aspect < 1.0 { tan * 1.25 } else { tan } }
 }
+
+pub fn set_fov(mut w: World, extra: f32) { w.wide = clampf(extra, -0.13, 0.24) }
 
 /// Lance un rayon depuis l'écran (coordonnées entre -1 et 1) et met à jour la case visée.
 pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
@@ -381,7 +383,9 @@ fn draw_gun(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
     let jab = if digging { 0.10 * (b.hold * std.f32.TAU).sin() } else { 0.0 }
     let side = 0.27 - b.lag_x + 0.014 * b.gait * b.phase.sin()
     let down = 0.25 + 0.40 * (1.0 - b.raise) - b.dip * 0.2 + b.lag_y + 0.012 * b.gait * (b.phase * 2.0).cos()
-    let at = c.eye.add(c.f.scale(0.66 + jab)).add(c.r.scale(side)).sub(c.u.scale(down))
+    // Un champ plus large rapproche l'outil d'autant : il garde sa place et sa taille à l'écran.
+    let narrow = 0.6841 * (0.60 + w.wide).cos() / (0.60 + w.wide).sin()
+    let at = c.eye.add(c.f.scale((0.66 + jab) * narrow)).add(c.r.scale(side)).sub(c.u.scale(down))
     put4(mut out, POSE, c.f.extend(0.0))
     put4(mut out, POSE + 4, c.u.extend(0.0))
     put4(mut out, POSE + 8, c.r.extend(0.0))

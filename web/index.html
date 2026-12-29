@@ -76,7 +76,7 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 #gains { position: absolute; left: var(--l); bottom: calc(var(--b) + 92px); display: grid; gap: 4px; }
 #gains div { display: flex; align-items: center; gap: 8px; padding: 2px 12px 2px 4px; background: var(--panel); border-left: 3px solid var(--gold); } #gains .ic { width: 28px; height: 28px; }
 
-.screen { position: fixed; inset: 0; overflow: auto; display: grid; align-content: end; justify-items: start; gap: 14px; padding: 24px max(var(--l), 6vw) max(6vh, var(--b)); background: linear-gradient(to top, #14171af5, #14171ab8 52%, #14171a00 90%); }
+.screen { position: fixed; inset: 0; overflow: auto; display: grid; align-content: safe end; justify-items: start; gap: 14px; padding: 24px max(var(--l), 6vw) max(6vh, var(--b)); background: linear-gradient(to top, #14171af5, #14171ab8 52%, #14171a00 90%); }
 h1 { font-size: clamp(4.5rem, 17vw, 11rem); line-height: .82; letter-spacing: -.055em; font-weight: 750; margin-left: -.04em; }
 .screen h2 { font-size: clamp(2.2rem, 7vw, 4.2rem); line-height: 1; letter-spacing: -.035em; text-wrap: balance; }
 .screen p { max-width: 56ch; font-size: 1.08rem; line-height: 1.5; color: #dcdad4; text-wrap: pretty; }
@@ -94,6 +94,11 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .in { padding: 18px; } .soft { color: var(--soft); }
 #sure { width: min(440px, 94vw); } #sure .in { display: grid; gap: 10px; }
 
+#prefs { width: min(820px, 96vw); } #prefs .in { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+#prefs label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin-bottom: 12px; } #prefs input { grid-row: 2; grid-column: 1 / -1; width: 100%; accent-color: var(--gold); min-height: 28px; } #prefs output { grid-row: 1; grid-column: 2; color: var(--soft); }
+#binds { list-style: none; padding: 0; margin-top: 8px; display: grid; gap: 4px; } #binds li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#binds button { flex: none; min-width: 92px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 3px; background: var(--cell); font-weight: 650; scroll-margin: 70px 0 48px; } #binds button:hover { background: #ffffff24; }
+#bindNote { position: sticky; bottom: 0; padding: 8px 0; background: var(--solid); color: var(--gold); } #bindNote:empty { display: none; }
 #build { width: min(940px, 96vw); } #build .in { display: grid; grid-template-columns: 1fr 270px; gap: 20px; min-height: 380px; }
 #groups { display: grid; gap: 16px; align-content: start; }
 .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
@@ -126,7 +131,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
   #gauges { bottom: calc(var(--b) + 200px); width: 130px; } #gains { bottom: calc(var(--b) + 250px); }
   .screen dl { grid-template-columns: auto 1fr; } h1 { font-size: 5rem; }
-  #build .in, #mapD .in, #hubD .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
+  #build .in, #mapD .in, #hubD .in, #prefs .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
 }
 /* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
 @media (max-width: 560px) { #order { top: calc(var(--t) + 52px); } }
@@ -150,7 +155,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <section id="order" aria-labelledby="orderT">
     <h2 id="orderT"></h2>
     <ul id="needs"></ul>
-    <button id="ship">Expédier <kbd>Entrée</kbd></button>
+    <button id="ship">Expédier <kbd data-act="ship"></kbd></button>
     <p id="hint"></p>
     <div id="power"><span>Courant</span><span id="mw"></span></div>
   </section>
@@ -175,14 +180,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <p>Votre capsule s'est posée au milieu d'une île inconnue. Bâtissez une usine, fouillez les épaves cachées dans le désert, la forêt, les montagnes et sous la mer, puis faites décoller la fusée.</p>
   <dl id="keys"></dl>
   <p id="note" role="alert" hidden></p>
-  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button><button class="go alt" id="import">Importer</button></div>
+  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button><button class="go alt" id="import">Importer</button><button class="go alt prefsB">Réglages</button></div>
   <input type="file" id="file" accept=".filon" hidden>
 </main>
 <section class="screen" id="pause" hidden aria-labelledby="pauseT">
   <h2 id="pauseT">En pause</h2>
   <p>L'usine est à l'arrêt et la partie est sauvegardée dans ce navigateur.</p>
   <dl id="keys2"></dl>
-  <div class="row"><button class="go" id="resume">Reprendre</button><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button><button class="go alt" id="export">Exporter</button><button class="go alt" id="quit">Menu principal</button></div>
+  <div class="row"><button class="go" id="resume">Reprendre</button><button class="go alt prefsB">Réglages</button><button class="go alt" id="export">Exporter</button><button class="go alt" id="quit">Menu principal</button></div>
 </section>
 <section class="screen" id="win" hidden aria-labelledby="winT">
   <h2 id="winT">La fusée est partie</h2>
@@ -191,17 +196,25 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 </section>
 <section class="screen" id="fail" hidden role="alert"><h2>Impossible de lancer le jeu</h2><p id="failP"></p></section>
 
-<dialog id="build" aria-labelledby="buildT"><header><h2 id="buildT">Construire</h2><button class="x">Fermer <kbd data-key="KeyQ"></kbd></button></header>
+<dialog id="build" aria-labelledby="buildT"><header><h2 id="buildT">Construire</h2><button class="x">Fermer <kbd data-act="build"></kbd></button></header>
   <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
-<dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd>Tab</kbd></button></header>
+<dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
-<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd>M</kbd></button></header>
+<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
   <div class="in"><canvas id="big" width="1024" height="1024" role="img" aria-label="Carte de l'île, nord en haut"></canvas><div><h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>
-<dialog id="mach" aria-labelledby="machT"><header><h2 id="machT"></h2><button class="x">Fermer <kbd data-key="KeyE"></kbd></button></header>
+<dialog id="mach" aria-labelledby="machT"><header><h2 id="machT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><div id="flow"></div><h3 id="recipesT">Recette</h3><div id="recipes"></div></div></dialog>
-<dialog id="hubD" aria-labelledby="hubT"><header><h2 id="hubT">Terminal de la base</h2><button class="x">Fermer <kbd data-key="KeyE"></kbd></button></header>
+<dialog id="hubD" aria-labelledby="hubT"><header><h2 id="hubT">Terminal de la base</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><section><h3 id="hubO"></h3><ul class="costs" id="hubN"></ul><button class="go" id="hubS" style="width:100%;margin-top:14px">Expédier</button><p class="soft" id="hubP" style="margin-top:12px"></p></section>
   <section><h3>Établi</h3><div id="bench"></div><button class="go" id="craft"><i></i><span id="craftT">Maintenir pour fabriquer</span></button></section></div></dialog>
+<dialog id="prefs" aria-labelledby="prefsT"><header><h2 id="prefsT">Réglages</h2><button class="x">Fermer <kbd>Échap</kbd></button></header>
+  <div class="in"><section><h3>Son, souris, image</h3>
+    <label>Volume<input type="range" id="volume" min="0" max="100" step="5"><output></output></label>
+    <label>Sensibilité de la souris<input type="range" id="mouse" min="25" max="300" step="5"><output></output></label>
+    <label>Champ de vision, à pied et au volant<input type="range" id="fov" min="55" max="95" step="1"><output></output></label>
+    <div class="row"><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button></div>
+    <div class="row"><button class="go alt" id="defaults">Valeurs d'origine</button></div></section>
+  <section><h3>Touches</h3><p class="soft">Les flèches déplacent aussi. Échap et les chiffres sont réservés.</p><ul id="binds"></ul><p id="bindNote" role="status"></p></section></div></dialog>
 <dialog id="sure" aria-labelledby="sureT"><header><h2 id="sureT">Effacer la partie en cours ?</h2></header><div class="in"><p id="sureP"></p>
   <div class="row"><button class="go" id="yes"></button><button class="go alt" id="no">Garder ma partie</button></div></div></dialog>
 <script>/*WASM*/</script>

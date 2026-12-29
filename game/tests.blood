@@ -12,7 +12,7 @@ fn blank_world() -> World {
         trees: [Tree { x: 0.0, z: 0.0, scale: 0.0, yaw: 0.0, kind: 0 }; 5400],
         path: [Step { x: 0, y: 0, dir: 0, from: 0, kind: 0, z: 0, z2: 0 }; 120], dist: [0; 36864], queue: [0; 36864],
         body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
-        cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041],
+        cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041], wide: 0.0,
     }
     reset(mut w, 5)
     w
@@ -694,4 +694,25 @@ test "en visant une machine, on choisit le côté d'entrée" {
     rotate(mut w, 1)
     assert w.path[(w.path_n - 1).to_u64()].dir == 3
     assert click(mut w) == PLACED && w.laying == 0
+}
+
+test "un champ de vision élargi garde la visée d'accord avec l'image, sans entrer dans la sauvegarde" {
+    let w = blank_world()
+    w.px = 42.0
+    w.pz = 48.5
+    w.yaw = 0.0
+    w.pitch = -0.2
+    let kept_before = kept()
+    pick(mut w, 0.0, -0.6, 1.6)
+    let near_x = w.hx
+    set_fov(mut w, 0.2)
+    // Le même point bas de l'écran vise plus près des pieds ; le centre, lui, ne bouge pas.
+    pick(mut w, 0.0, -0.6, 1.6)
+    assert w.hx < near_x
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hx == 46
+    set_fov(mut w, 9.0)
+    assert w.wide == 0.24 && kept_before == kept()
+    reset(mut w, 2)
+    assert w.wide == 0.24
 }
