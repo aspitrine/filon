@@ -31,6 +31,10 @@ function defaultKeys() { for (const [a, , code] of ACTIONS) binds[a] = code; }
   for (const [a, , code] of ACTIONS) if (!binds[a]) { binds[a] = ""; give(a, code); }
   for (const [code, n] of Object.entries(s.names ?? {})) if (typeof n === "string" && n.length === 1) names[code] = n;
 })();
+// L'image reste-t-elle en plein jour ? Les règles, elles, suivent toujours l'heure.
+let daylong = false;
+try { daylong = localStorage.getItem("filon.daylong") === "1"; } catch {}
+function setDaylong(on) { daylong = on; game.dayOnly(on); paused = false; try { localStorage.setItem("filon.daylong", on ? "1" : "0"); } catch {} }
 const storePrefs = () => { try { localStorage.setItem("filon.settings", JSON.stringify({ ...prefs, keys: binds, names })); } catch {} };
 
 const hits = (bind, e) => bind === e.code || bind === "@" + e.key.toLowerCase();
@@ -57,6 +61,7 @@ function showPrefs() {
   $("mute").textContent = sound.muted ? "Remettre le son" : "Couper le son";
   $("mute").setAttribute("aria-pressed", String(sound.muted));
   $("rate").textContent = swift ? "Images : rythme de l'écran" : "Images : 60 par seconde";
+  $("daylong").textContent = daylong ? "Jour et nuit : toujours le jour" : "Jour et nuit : oui";
   for (const [a, label] of ACTIONS) {
     const b = $("binds").querySelector(`[data-bind="${a}"]`), text = waiting === a ? "Appuyez…" : kk(a);
     b.textContent = text;
@@ -66,6 +71,7 @@ function showPrefs() {
 function applyPrefs() {
   sound.volume(prefs.volume / 100);
   game.fov(((prefs.fov - DEFAULTS.fov) * Math.PI) / 360);
+  game.dayOnly(daylong);
   paused = false; // L'image figée de la pause est à refaire.
 }
 function showKeys() { showPrefs(); labelKeys(); buildBar(); }
@@ -113,12 +119,14 @@ function bindSettings() {
   $("volume").onchange = () => { sound.unlock(); sound.act(R.STARTED); sound.rest(); };
   $("mute").onclick = () => { sound.unlock(); sound.toggle(); sound.rest(); showPrefs(); };
   $("rate").onclick = () => { setRate(!swift); showPrefs(); };
+  $("daylong").onclick = () => { setDaylong(!daylong); showPrefs(); };
   $("defaults").onclick = () => {
     Object.assign(prefs, DEFAULTS);
     defaultKeys();
     close();
     if (sound.muted) sound.toggle();
     setRate(false);
+    setDaylong(false);
     applyPrefs();
     storePrefs();
     showKeys();

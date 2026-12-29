@@ -91,6 +91,13 @@ function refreshHeld() {
   });
 }
 
+// ── Heure ───────────────────────────────────────────────────────────────────
+/** Heure à dix minutes près, précédée du soleil ou de la lune. */
+function refreshClock() {
+  const tens = Math.floor(f[EXTRA + 44] * 6), dim = f[EXTRA + 45] < 0.5;
+  set("clock", `${tens}|${dim}`, () => { $("clock").textContent = `${dim ? "☾" : "☀"} ${Math.floor(tens / 6)} h ${tens % 6}0`; });
+}
+
 // ── Objectif en cours ───────────────────────────────────────────────────────
 function refreshOrder() {
   const level = f[48];
@@ -137,6 +144,7 @@ function hint() {
   const n = (k) => f[TALLY + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
+  if (starved() && f[EXTRA + 45] < 0.5 && n(SOLAR)) return "Il fait nuit : les panneaux ne produisent plus. Batteries, éoliennes ou centrale doivent prendre le relais.";
   if (starved()) return level >= 3 ? "Le courant manque et tout ralentit. Ravitaillez une centrale, ou ajoutez des panneaux et des éoliennes." : level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
   if (level === 0) {
     if (!n(MINER)) return "Prenez la foreuse et posez-la sur un gisement de fer, à l'ouest de la base.";
@@ -923,9 +931,10 @@ function holdGesture(elapsed) {
 }
 /** Sons et annonces déclenchés par les compteurs du joueur. */
 function react() {
-  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11) };
+  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
+    if (now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
     if (now.swim && !was.swim) sound.step(true);
     if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
@@ -969,7 +978,7 @@ function frame(now) {
   else { drawn = now; f = renderer.render(); }
   if (state === "play") {
     react();
-    refreshBar(); refreshHeld(); refreshOrder(); refreshGauges();
+    refreshBar(); refreshHeld(); refreshOrder(); refreshGauges(); refreshClock();
     set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
     if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();

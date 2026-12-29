@@ -1,0 +1,145 @@
+/// Couleurs du ciel et de la lumière selon l'heure, écrites dans l'en-tête de l'image. Les shaders les
+/// lisent d'un bloc (`Sky` dans `web/render.js`) ; à midi par temps clair ce sont celles d'origine.
+namespace filon
+
+/// Places du bloc, comptées en quadruplets de flottants : le même ordre que dans `web/render.js`.
+/// Chaque couleur laisse un quatrième nombre libre.
+pub const A_KEY: u64 = 0 // direction de l'astre qui éclaire ; exposition
+pub const A_KEY_COLOR: u64 = 1 // sa lumière ; part de lumière pour ce qui a sa propre couleur
+pub const A_SUN: u64 = 2 // direction du soleil ; visibilité de son disque
+pub const A_MOON: u64 = 3 // direction de la lune ; sa visibilité
+pub const A_HORIZON: u64 = 4 // ; étoiles
+pub const A_MIDDLE: u64 = 5 // ; densité de la brume
+pub const A_ZENITH: u64 = 6 // ; couverture nuageuse ajoutée
+pub const A_HALO: u64 = 7 // lueur autour du soleil ; nuit
+pub const A_AMBIENT_UP: u64 = 8 // ; éclat de la planète
+pub const A_AMBIENT_DOWN: u64 = 9 // ; sol mouillé
+pub const A_ENV_UP: u64 = 10 // reflet du ciel ; pluie sur l'eau
+pub const A_ENV_DOWN: u64 = 11
+pub const A_CLOUD_DARK: u64 = 12
+pub const A_CLOUD_LIT: u64 = 13
+pub const A_CLOUD_GLOW: u64 = 14
+pub const A_FALL: u64 = 15 // ce qui tombe : sorte, force
+/// Taille du bloc, en flottants.
+pub const ATMO_FLOATS: u64 = 64
+
+/// Brume d'un temps clair.
+const CLEAR_FOG: f32 = 0.0030
+
+@derive(Copy)
+struct Tint {
+    horizon: math.Vec3, middle: math.Vec3, zenith: math.Vec3, halo: math.Vec3, up: math.Vec3, down: math.Vec3,
+    env_up: math.Vec3, env_down: math.Vec3, dark: math.Vec3, lit: math.Vec3, glow: math.Vec3,
+    level: f32, exposure: f32,
+}
+
+fn c3(r: f32, g: f32, b: f32) -> math.Vec3 { math.Vec3 { x: r, y: g, z: b } }
+
+/// Cinq moments, repérés par la hauteur du soleil (son sinus) : nuit, crépuscule, horizon, doré, jour.
+const HEIGHTS: [f32; 5] = [-0.22, -0.08, 0.05, 0.22, 0.45]
+
+fn moment(k: u64) -> Tint {
+    match k {
+        0 => Tint {
+            horizon: c3(0.040, 0.060, 0.115), middle: c3(0.018, 0.032, 0.082), zenith: c3(0.006, 0.011, 0.034), halo: c3(0.0, 0.0, 0.0),
+            up: c3(0.140, 0.200, 0.380), down: c3(0.085, 0.100, 0.150), env_up: c3(0.085, 0.125, 0.240), env_down: c3(0.024, 0.026, 0.040),
+            dark: c3(0.020, 0.028, 0.052), lit: c3(0.065, 0.085, 0.150), glow: c3(0.0, 0.0, 0.0), level: 0.16, exposure: 1.45,
+        },
+        1 => Tint {
+            horizon: c3(0.40, 0.17, 0.15), middle: c3(0.085, 0.095, 0.215), zenith: c3(0.018, 0.034, 0.110), halo: c3(0.95, 0.34, 0.15),
+            up: c3(0.190, 0.200, 0.370), down: c3(0.105, 0.085, 0.100), env_up: c3(0.160, 0.150, 0.250), env_down: c3(0.050, 0.036, 0.032),
+            dark: c3(0.095, 0.085, 0.160), lit: c3(0.55, 0.24, 0.23), glow: c3(0.80, 0.30, 0.13), level: 0.30, exposure: 1.30,
+        },
+        2 => Tint {
+            horizon: c3(1.00, 0.46, 0.20), middle: c3(0.37, 0.32, 0.49), zenith: c3(0.055, 0.108, 0.300), halo: c3(1.55, 0.62, 0.20),
+            up: c3(0.31, 0.32, 0.52), down: c3(0.22, 0.14, 0.11), env_up: c3(0.35, 0.33, 0.49), env_down: c3(0.12, 0.080, 0.052),
+            dark: c3(0.28, 0.21, 0.31), lit: c3(1.40, 0.66, 0.38), glow: c3(1.25, 0.50, 0.18), level: 0.62, exposure: 1.10,
+        },
+        3 => Tint {
+            horizon: c3(0.93, 0.70, 0.50), middle: c3(0.42, 0.55, 0.74), zenith: c3(0.075, 0.200, 0.470), halo: c3(1.15, 0.70, 0.33),
+            up: c3(0.41, 0.51, 0.73), down: c3(0.26, 0.195, 0.125), env_up: c3(0.42, 0.52, 0.72), env_down: c3(0.17, 0.140, 0.100),
+            dark: c3(0.46, 0.46, 0.58), lit: c3(1.38, 1.08, 0.80), glow: c3(1.05, 0.66, 0.30), level: 0.90, exposure: 1.0,
+        },
+        _ => Tint {
+            horizon: c3(0.80, 0.80, 0.76), middle: c3(0.38, 0.60, 0.80), zenith: c3(0.075, 0.22, 0.50), halo: c3(1.0, 0.72, 0.42),
+            up: c3(0.46, 0.60, 0.80), down: c3(0.25, 0.215, 0.16), env_up: c3(0.42, 0.56, 0.74), env_down: c3(0.17, 0.15, 0.115),
+            dark: c3(0.50, 0.56, 0.66), lit: c3(1.35, 1.27, 1.16), glow: c3(1.0, 0.70, 0.40), level: 1.0, exposure: 1.0,
+        },
+    }
+}
+
+fn mix3(a: math.Vec3, b: math.Vec3, k: f32) -> math.Vec3 { a.add(b.sub(a).scale(k)) }
+
+/// Teintes pour un soleil à la hauteur `s`.
+fn tint_at(s: f32) -> Tint {
+    if s <= HEIGHTS[0] { return moment(0) }
+    for i in 1..5u64 {
+        if s >= HEIGHTS[i] { continue }
+        let k = (s - HEIGHTS[i - 1]) / (HEIGHTS[i] - HEIGHTS[i - 1])
+        let a = moment(i - 1)
+        let b = moment(i)
+        return Tint {
+            horizon: mix3(a.horizon, b.horizon, k), middle: mix3(a.middle, b.middle, k), zenith: mix3(a.zenith, b.zenith, k),
+            halo: mix3(a.halo, b.halo, k), up: mix3(a.up, b.up, k), down: mix3(a.down, b.down, k),
+            env_up: mix3(a.env_up, b.env_up, k), env_down: mix3(a.env_down, b.env_down, k), dark: mix3(a.dark, b.dark, k),
+            lit: mix3(a.lit, b.lit, k), glow: mix3(a.glow, b.glow, k), level: mix(a.level, b.level, k), exposure: mix(a.exposure, b.exposure, k),
+        }
+    }
+    moment(4)
+}
+
+/// L'heure que montre l'image : midi quand le joueur a choisi « toujours le jour ».
+pub fn shown_hour(w: World) -> f32 { if w.noon != 0 { 12.0 } else { notched(w) } }
+
+/// Obscurité de l'image, de 0 (jour) à 1 (nuit) : les phares s'en servent.
+pub fn gloom(h: f32) -> f32 { 1.0 - smooth((sun_at(h).y + 0.02) / 0.30) }
+
+/// Direction de l'astre qui éclaire : le soleil tant qu'il est levé, sinon la lune. Tous deux
+/// s'éteignent à l'horizon, si bien que le changement ne se voit pas. Rasant, le soleil est
+/// relevé à une dizaine de degrés pour que les ombres restent courtes et propres.
+pub fn key_dir(h: f32) -> math.Vec3 {
+    let s = sun_at(h)
+    if s.y < 0.0 { return moon_at(h) }
+    if s.y >= 0.2 { return s }
+    let flat = (0.96 / (s.x * s.x + s.z * s.z)).sqrt()
+    math.Vec3.new(s.x * flat, 0.2, s.z * flat)
+}
+
+fn put3(mut out: [f32], slot: u64, v: math.Vec3, last: f32) {
+    let o = ATMO + slot * 4
+    out[o] = v.x
+    out[o + 1] = v.y
+    out[o + 2] = v.z
+    out[o + 3] = last
+}
+
+/// Écrit le bloc du ciel.
+pub fn atmosphere(w: World, mut out: [f32]) {
+    let h = shown_hour(w)
+    let sun = sun_at(h)
+    let moon = moon_at(h)
+    let s = sun.y
+    let t = tint_at(s)
+    let night = gloom(h)
+    // L'aube tire sur le rose, le soir sur l'orangé.
+    let dawn = if h < 12.0 { smooth((0.30 - s) / 0.25) * smooth((s + 0.2) / 0.2) } else { 0.0 }
+    let horizon = mix3(t.horizon, c3(t.horizon.x, t.horizon.y * 0.90, t.horizon.z * 1.35), dawn)
+    let warm = mix3(c3(3.6, 1.75, 0.70), c3(3.75, 3.15, 2.45), smooth((s - 0.05) / 0.40))
+    let key = if s < 0.0 { c3(0.46, 0.62, 1.0).scale(smooth(-s / 0.15)) } else { warm.scale(smooth(s / 0.20)) }
+    put3(mut out, A_KEY, key_dir(h).normalize_or_zero(), t.exposure)
+    put3(mut out, A_KEY_COLOR, key, t.level)
+    put3(mut out, A_SUN, sun, smooth((s + 0.02) / 0.04))
+    put3(mut out, A_MOON, moon, smooth(-s / 0.12))
+    put3(mut out, A_HORIZON, horizon, smooth((-s - 0.02) / 0.18))
+    put3(mut out, A_MIDDLE, t.middle, CLEAR_FOG)
+    put3(mut out, A_ZENITH, t.zenith, 0.0)
+    put3(mut out, A_HALO, t.halo, night)
+    put3(mut out, A_AMBIENT_UP, t.up, mix(1.0, 0.35, night))
+    put3(mut out, A_AMBIENT_DOWN, t.down, 0.0)
+    put3(mut out, A_ENV_UP, t.env_up, 0.0)
+    put3(mut out, A_ENV_DOWN, t.env_down, 0.0)
+    put3(mut out, A_CLOUD_DARK, t.dark, 0.0)
+    put3(mut out, A_CLOUD_LIT, t.lit, 0.0)
+    put3(mut out, A_CLOUD_GLOW, t.glow, 0.0)
+    put3(mut out, A_FALL, c3(0.0, 0.0, 0.0), 0.0)
+}

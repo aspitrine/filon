@@ -11,7 +11,7 @@ const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin
 const GROUPS = [["Production", [1, 3, 4, 6]], ["Logistique", [2, 5]], ["Énergie", [7, 19, 20, 21]], ["Véhicules", [12, 13]]];
 const SOLAR = 19, WIND = 20, BATTERY = 21, SOURCES = [SOLAR, WIND];
 Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie" });
-Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale. Meilleur au désert, moins bon en forêt et dans les marais.",
+Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale, et rien la nuit. Meilleur au désert, moins bon en forêt et dans les marais.",
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
   21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve." });
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
@@ -68,6 +68,8 @@ async function loadGame() {
     simulate: (dt) => w.g_simulate(world, dt),
     look: (x, y) => w.g_look(world, x, y),
     fov: (extra) => w.g_fov(world, extra),
+    dayOnly: (on) => w.g_noon(world, on ? 1 : 0),
+    time: (clock, t = -1) => w.g_time(world, clock, t),
     drone: (on) => w.g_drone(world, on ? 1 : 0),
     zoom: (k) => w.g_zoom(world, k),
     pick: (x, y, a) => w.g_pick(world, x, y, a),

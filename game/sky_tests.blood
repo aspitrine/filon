@@ -1,0 +1,75 @@
+/// Jour, nuit et couleurs du ciel.
+namespace filon
+
+/// Heure du jour vers `World.clock`.
+fn o_clock(h: f32) -> f32 { h / 24.0 }
+
+test "un jour dure vingt minutes, et la nuit passe deux fois plus vite" {
+    let w = blank_world()
+    w.clock = o_clock(SUNRISE)
+    let day: u64 = 0
+    let night: u64 = 0
+    for _ in 0..1200 {
+        if hour_of(w) >= SUNRISE && hour_of(w) < SUNSET { day += 1 } else { night += 1 }
+        advance_clock(mut w, 1.0)
+    }
+    assert day > 875 && day < 895 && night > 305 && night < 325
+    assert (hour_of(w) - SUNRISE).abs() < 0.05
+}
+
+test "le soleil de midi est celui d'origine, et il se lève à l'est pour se coucher à l'ouest" {
+    let noon = sun_at(12.0)
+    let old = SUN.normalize_or_zero()
+    assert noon.sub(old).length() < 0.0001
+    assert sun_at(SUNRISE + 0.5).x > 0.7 && sun_at(SUNSET - 0.5).x < -0.4
+    assert sun_at(SUNRISE).y.abs() < 0.001 && sun_at(0.0).y < -0.3 && moon_at(0.0).y > 0.4
+    // Aucun saut, du soir au matin.
+    for k in 0..240u64 {
+        let h = k.to_f32() * 0.1
+        assert sun_at(h).sub(sun_at((h + 0.1) % 24.0)).length() < 0.06
+    }
+}
+
+test "la lumière du jour suit le soleil, et les panneaux avec" {
+    let w = blank_world()
+    assert daylight(w) == 1.0
+    w.clock = 0.0
+    assert daylight(w) == 0.0
+    w.clock = o_clock(6.0)
+    let dawn = daylight(w)
+    assert dawn > 0.05 && dawn < 1.0
+    let _ = put_bld(mut w, SOLAR, 20, 20, 0)
+    w.clock = 0.0
+    run(mut w, 1)
+    assert w.supply == HUB_POWER
+    w.clock = 0.5
+    run(mut w, 1)
+    assert (w.supply - HUB_POWER - SOLAR_POWER).abs() < 0.01
+}
+
+fn slot(out: [f32], k: u64, c: u64) -> f32 { out[ATMO + k * 4 + c] }
+
+test "à midi l'image reçoit les couleurs d'origine" {
+    let w = blank_world()
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    let old = SUN.normalize_or_zero()
+    assert slot(out, A_KEY, 0) - old.x < 0.0001 && (slot(out, A_KEY, 1) - old.y).abs() < 0.0001 && slot(out, A_KEY, 3) == 1.0
+    assert slot(out, A_KEY_COLOR, 0) == 3.75 && slot(out, A_KEY_COLOR, 1) == 3.15 && slot(out, A_KEY_COLOR, 2) == 2.45 && slot(out, A_KEY_COLOR, 3) == 1.0
+    assert slot(out, A_HORIZON, 0) == 0.80 && slot(out, A_MIDDLE, 2) == 0.80 && slot(out, A_ZENITH, 1) == 0.22 && slot(out, A_HALO, 1) == 0.72
+    assert slot(out, A_AMBIENT_UP, 2) == 0.80 && slot(out, A_AMBIENT_DOWN, 0) == 0.25 && slot(out, A_ENV_UP, 1) == 0.56
+    assert slot(out, A_HORIZON, 3) == 0.0 && slot(out, A_HALO, 3) == 0.0 && slot(out, A_MOON, 3) == 0.0 && slot(out, A_MIDDLE, 3) == 0.0030
+}
+
+test "la nuit, la lune éclaire et les étoiles paraissent ; « toujours le jour » ne change que l'image" {
+    let w = blank_world()
+    w.clock = 0.0
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert slot(out, A_HORIZON, 3) == 1.0 && slot(out, A_MOON, 3) == 1.0 && slot(out, A_HALO, 3) == 1.0
+    assert slot(out, A_KEY, 1) > 0.4 && slot(out, A_KEY_COLOR, 2) > slot(out, A_KEY_COLOR, 0)
+    assert out[EXTRA + X_HOUR] == 0.0 && out[EXTRA + X_DAYLIGHT] == 0.0
+    w.noon = 1
+    let _ = draw(w, 1.6, mut out)
+    assert slot(out, A_KEY_COLOR, 0) == 3.75 && slot(out, A_HORIZON, 3) == 0.0 && daylight(w) == 0.0
+}

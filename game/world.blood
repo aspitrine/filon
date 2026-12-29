@@ -125,12 +125,14 @@ pub struct World {
     trees: [Tree; 5400],
     /// Champ de vision choisi par le joueur : un réglage du navigateur, pas de la partie.
     wide: f32,
+    /// Réglage du navigateur aussi : à 1, l'image reste en plein midi, sans rien changer aux règles.
+    noon: u32,
     stats: Stats,
 }
 
 /// Nombre d'octets à sauvegarder, au début de `World`.
 pub fn kept() -> u32 {
-    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4 + std.mem.size_of<Stats>()
+    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 8 + std.mem.size_of<Stats>()
     (std.mem.size_of<World>() - tail).to_u32()
 }
 
@@ -375,6 +377,7 @@ fn guess(kind: u32, level: u32, item: u32) -> u32 {
 /// Avance toute l'usine de `dt` secondes.
 pub fn simulate(mut w: World, dt: f32) {
     w.t += dt
+    advance_clock(mut w, dt)
     tick_stats(mut w, dt)
     if w.launch > 0.0 { w.launch += dt }
     w.ratio = balance(mut w, dt)

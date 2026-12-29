@@ -23,7 +23,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
-| `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
+| `game/sky.blood` | Heure du jour, course du soleil et de la lune, lumière du jour |
+| `game/atmosphere.blood` | Couleurs du ciel et de la lumière selon l'heure, pour les shaders |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
 | `game/shapes.blood` | Formes de base : pavés biseautés, tuyaux, coques, rochers, feuillage |
 | `game/models.blood`, `game/nature.blood` | Machines, objets et véhicules ; plantes et animaux |
@@ -50,7 +51,11 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | Tab, M, V | Inventaire, carte, drone |
 | P | Production : objets par minute, produits et consommés ; machines arrêtées, et repère vers la plus proche |
 
-« Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
+## Jour et nuit
+
+Un jour dure vingt minutes de jeu, dont un peu plus de cinq de nuit. Les panneaux solaires ne produisent rien la nuit ; des batteries, des éoliennes ou une centrale prennent le relais. L'heure s'affiche sous la boussole. Le réglage « Jour et nuit : toujours le jour » ne change que l'image.
+
+« Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision, le cycle du jour et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 
 Le jeu affiche 60 images par seconde environ, pour ménager la carte graphique. Le bouton « Images » des réglages permet de suivre le rythme de l'écran (120 Hz par exemple). En pause, rien n'est redessiné.
 
