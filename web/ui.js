@@ -359,6 +359,7 @@ function describe() {
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
   const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
   if (f[EXTRA + 48]) return use(below() ? "revenir à la surface" : "entrer · " + CAVE[f[EXTRA + 48]]);
+  if (f[EXTRA + 51]) return use((f[EXTRA + 51] === 1 ? "maintenir pour extraire la géode" : "maintenir pour fouiller la foreuse") + " · " + f[EXTRA + 59] + " × " + ITEM[f[EXTRA + 58]]);
   if (below()) return "";
   if (P(18)) return coarse ? use("descendre") : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
   // En tactile, le panneau de la zone dit déjà tout, et la place manque.
@@ -1276,9 +1277,10 @@ function movePlayer(elapsed) {
 /** Geste maintenu, et ce qu'il rapporte. */
 function holdGesture(elapsed) {
   const wreck = f[PLAYER + 22], item = f[45];
-  const what = crafting ? CRAFT : digging ? (wreck < game.wrecks.length ? SEARCH : DIG) : mouse.down && f[36] === REMOVE && !panel() ? DISMANTLE : 0;
+  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] || wreck < game.wrecks.length ? SEARCH : DIG) : mouse.down && f[36] === REMOVE && !panel() ? DISMANTLE : 0;
   const r = game.hold(what, bench, elapsed);
-  if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
+  if (r === R.GAINED && below()) { digging = false; gain(f[EXTRA + 58], f[EXTRA + 59]); sound.discover(); save(); }
+  else if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
   if (r === R.REMOVED) sound.act(r);
   if (r === R.FOUND) { digging = false; sound.discover(); banner(`Épave fouillée : ${UPGRADE[wreck][1]}`, UPGRADE[wreck][0], 6000); gain(8, 40); gain(9, 25); gain(10, 60); save(); }
 }

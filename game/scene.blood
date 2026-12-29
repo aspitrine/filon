@@ -24,10 +24,10 @@ pub const ATMO: u64 = STOCK + ITEMS
 pub const LIGHTS: u64 = ATMO + ATMO_FLOATS
 pub const HEADER: u64 = LIGHTS + LIGHTS_FLOATS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 119
+pub const MODELS: u64 = 121
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 119] = [
+pub const CAP: [u32; 121] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -55,7 +55,7 @@ pub const CAP: [u32; 119] = [
     500, 200,
     200, 64, 256, 64, 64,
     // Seuil, salle et rochers.
-    4, 1, 200,
+    4, 1, 200, 1, 1,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -518,7 +518,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 119] }
+struct Base { at: [u64; 121] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -576,7 +576,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 119] }
+    let base = Base { at: [0; 121] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0

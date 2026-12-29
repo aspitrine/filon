@@ -101,6 +101,8 @@ Après le dixième palier, les commandes continuent sans fin : trois objets avan
 
 Dans les monts gelés, cherchez le porche éclairé à flanc de montagne. À moins de 30 m, un point jaune apparaît sur la carte. À pied, appuyez sur E près du porche pour entrer. La lampe frontale s’allume automatiquement. Approchez des trois cristaux pour les ramasser, chacun fournit 3 MW de plus à la base.
 
+Maintenez E près d’une géode violette pour récupérer 60 bauxites ou près d’une foreuse abandonnée pour en tirer 12 circuits. Ces réserves ne se renouvellent pas. Aucune commande ne demande de visiter une grotte.
+
 Sous terre, la boussole indique le porche de sortie à l’ouest. Appuyez sur E pour remonter. L’usine continue de tourner et la partie reprend sur place après sauvegarde. La carte, la construction, le drone, les véhicules et les téléporteurs restent à la surface.
 
 ## Jour et nuit

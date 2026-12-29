@@ -41,3 +41,20 @@ test "les cristaux souterrains alimentent l'usine une seule fois" {
     assert w.cave_gems == 1 && w.gems == 0 && w.supply == HUB_POWER + 3.0
     assert !cross_threshold(mut w)
 }
+
+test "géode et épave de foreuse : geste continu, stock unique, aucune amélioration de surface" {
+    let w = blank_world()
+    w.cave = 1
+    w.px = 1.0
+    w.pz = -5.0
+    assert near_cache(w) == GEODE && hold(mut w, SEARCH, 0, 1.0) == NOTHING
+    w.px = 8.0
+    w.pz = 1.5
+    assert hold(mut w, SEARCH, 0, 1.0) == NOTHING
+    assert hold(mut w, SEARCH, 0, 0.7) == GAINED
+    assert hold(mut w, SEARCH, 0, 2.0) == NOTHING && w.stock[CIRCUIT.to_u64()] == 12 && w.found == 0
+    w.px = 1.0
+    w.pz = -5.0
+    assert hold(mut w, SEARCH, 0, 2.0) == GAINED && w.stock[BAUXITE.to_u64()] == 60
+    assert near_cache(w) == 0 && w.stock[CIRCUIT.to_u64()] == 12
+}

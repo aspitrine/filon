@@ -89,3 +89,35 @@ fn cross_threshold(mut w: World) -> bool {
     }
     true
 }
+
+/// Les bits bas de cave_found marquent les entrées, les suivants les prises définitives.
+const GEODE: u32 = 1
+const BORER: u32 = 2
+
+fn cache_bit(id: u32, kind: u32) -> u32 { 1 << (8 + 2 * (id - 1) + kind) }
+
+fn cache_at(id: u32, kind: u32) -> math.Vec3 {
+    let x: f32 = if kind == GEODE { 1.0 } else { 8.0 }
+    v(x, cave_floor(id, x), if kind == GEODE { -5.0 } else { 1.5 })
+}
+
+fn near_cache(w: World) -> u32 {
+    if w.cave == 0 { return 0 }
+    for kind in GEODE..BORER + 1 {
+        if w.cave_found & cache_bit(w.cave, kind) != 0 { continue }
+        let p = cache_at(w.cave, kind)
+        if far_from(w.px, w.pz, p.x, p.z) < 3.2 && (w.py - p.y).abs() < 1.9 { return kind }
+    }
+    0
+}
+
+fn cache_lot(id: u32, kind: u32) -> Lot {
+    if kind == BORER { lot(CIRCUIT, 12) } else { lot(BAUXITE, 60) }
+}
+
+fn take_cache(mut w: World, kind: u32) -> u32 {
+    let l = cache_lot(w.cave, kind)
+    w.cave_found = w.cave_found | cache_bit(w.cave, kind)
+    w.stock[l.item.to_u64()] += l.n
+    GAINED
+}
