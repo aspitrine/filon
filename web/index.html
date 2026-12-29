@@ -126,6 +126,12 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
 #ups li { grid-template-columns: 1fr; } 
+#big { cursor: crosshair; touch-action: manipulation; }
+#markList { list-style: none; padding: 0; display: grid; gap: 4px; max-height: 190px; overflow-y: auto; } #markList:not(:empty) { margin: 6px 0; }
+#markList button { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 38px; padding: 0 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #markList button[aria-pressed="true"] { border-color: var(--gold); }
+#markList i { width: 12px; height: 12px; border-radius: 50%; }
+#tints { display: flex; gap: 6px; margin-top: 4px; } #tints button { width: 34px; height: 34px; border: 3px solid transparent; border-radius: 50%; } #tints button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #14171a inset; }
+#mapD .row { gap: 6px; margin: 6px 0 14px; } #mapD .go { min-height: 38px; padding: 0 14px; font-size: .95rem; }
 
 #stats { width: min(720px, 96vw); } #stats .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #flows { width: 100%; border-collapse: collapse; } #flows th, #flows td { padding: 4px 8px; text-align: right; white-space: nowrap; } #flows th:first-child, #flows td:first-child { text-align: left; white-space: normal; }
@@ -238,7 +244,11 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 <dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
 <dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
-  <div class="in"><canvas id="big" width="1024" height="1024" role="img" aria-label="Carte de l'île, nord en haut"></canvas><div><h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>
+  <div class="in"><canvas id="big" width="1024" height="1024" tabindex="0" autofocus role="application" aria-label="Carte de l'île, nord en haut. Flèches pour déplacer le curseur, Entrée pour poser un repère."></canvas><div>
+    <h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
+    <div id="markEdit" hidden><div id="tints"></div><div class="row"><button class="go alt" id="markFollow">Suivre</button><button class="go alt" id="markDrop">Supprimer</button></div></div>
+    <div class="row"><button class="go alt" id="markHere">Repère ici</button></div>
+    <h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>
 <dialog id="stats" aria-labelledby="statsT"><header><h2 id="statsT">Production</h2><button class="x">Fermer <kbd data-act="stats"></kbd></button></header>
   <div class="in"><section><h3>Machines arrêtées</h3><div id="halts"></div><p class="soft" id="haltsP"></p></section>
     <p class="soft">Moyenne sur la dernière minute. Machines, foreuses et centrales comptent ; pas l'établi ni l'extraction à la main. Courbe : cinq dernières minutes, produit en trait plein, consommé en pointillés.</p>

@@ -1,0 +1,76 @@
+/// Transport et carte : repères, téléporteurs et ports de fret.
+namespace filon
+
+// ── Repères ─────────────────────────────────────────────────────────────────
+
+/// Couleurs proposées ; leurs teintes sont dans la page.
+pub const MARK_COLORS: u32 = 6
+/// `Mark.used` : libre, posé, ou suivi par la boussole (un seul à la fois).
+pub const MARK_SET: u32 = 1
+pub const MARK_FOLLOWED: u32 = 2
+
+pub const MARK_ADD: u32 = 0
+pub const MARK_TINT: u32 = 1
+pub const MARK_DROP: u32 = 2
+pub const MARK_FOLLOW: u32 = 3
+
+/// Première couleur encore libre, pour que deux voisins se distinguent.
+fn spare_color(w: World) -> u32 {
+    let taken: u32 = 0
+    let n: u32 = 0
+    for i in 0..MARKS {
+        if w.marks[i].used == 0 { continue }
+        taken = taken | (1 << w.marks[i].color)
+        n += 1
+    }
+    for c in 0..MARK_COLORS { if (taken >> c) & 1 == 0 { return c } }
+    n % MARK_COLORS
+}
+
+/// Pose un repère dans le premier emplacement libre : son numéro plus un, ou 0 s'ils sont tous pris.
+pub fn add_mark(mut w: World, x: f32, z: f32) -> u32 {
+    let lo = LOW.to_f32()
+    let hi = (LOW + SIZE).to_f32()
+    for i in 0..MARKS {
+        if w.marks[i].used != 0 { continue }
+        let color = spare_color(w)
+        w.marks[i] = Mark { used: MARK_SET, x: clampf(x, lo, hi), z: clampf(z, lo, hi), color }
+        return i.to_u32() + 1
+    }
+    0
+}
+
+/// Change la couleur d'un repère (`value`), le supprime ou le suit. `id` : numéro plus un.
+/// Renvoie 0 si rien n'a changé.
+pub fn edit_mark(mut w: World, what: u32, id: u32, value: u32) -> u32 {
+    if id == 0 || id.to_u64() > MARKS || w.marks[(id - 1).to_u64()].used == 0 { return 0 }
+    let i = (id - 1).to_u64()
+    if what == MARK_TINT {
+        w.marks[i].color = value % MARK_COLORS
+    } else if what == MARK_DROP {
+        w.marks[i] = NO_MARK
+    } else if what == MARK_FOLLOW {
+        let on = w.marks[i].used != MARK_FOLLOWED
+        for k in 0..MARKS { if w.marks[k].used == MARK_FOLLOWED { w.marks[k].used = MARK_SET } }
+        if on { w.marks[i].used = MARK_FOLLOWED }
+    } else {
+        return 0
+    }
+    id
+}
+
+/// Pour la page : numéro plus un, x, z, couleur et « suivi » de chaque repère posé.
+pub fn mark_list(w: World, mut out: [f32]) -> u64 {
+    let o: u64 = 0
+    for i in 0..MARKS {
+        let m = w.marks[i]
+        if m.used == 0 { continue }
+        out[o] = (i + 1).to_f32()
+        out[o + 1] = m.x
+        out[o + 2] = m.z
+        out[o + 3] = m.color.to_f32()
+        out[o + 4] = if m.used == MARK_FOLLOWED { 1.0 } else { 0.0 }
+        o += 5
+    }
+    o
+}

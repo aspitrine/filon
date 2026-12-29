@@ -23,6 +23,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
+| `game/transport.blood` | Repères de la carte |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Lumière du jour (fixe pour l'instant) |
 | `game/scene.blood` | Visée, caméra, objets à afficher |
@@ -33,6 +34,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `web/render.js` | WebGL 2 : tri de ce qui est visible, matières, ombres, ciel, eau |
 | `web/ui.js` | Interface, clavier, souris, tactile |
 | `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
+| `web/transport.js` | Repères sur la carte et la boussole |
 | `web/main.js` | Lien avec le module Blood, son, sauvegarde |
 
 ## Commandes
@@ -52,9 +54,12 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | H pendant une zone | Reposer la dernière copie ; molette ou R la tourne, clic pour poser |
 | Ctrl+Z ou ⌘Z | Annuler les 20 dernières poses et démontages ; un tracé, une zone ou un démontage maintenu compte pour un |
 | Tab, M, V | Inventaire, carte, drone |
+| Carte ouverte | Cliquer ou toucher pose un repère ; le reprendre permet de le colorer, de le suivre ou de le supprimer. Au clavier : flèches (Maj pour aller vite), Entrée, Suppr |
 | P | Production : objets par minute, produits et consommés ; machines arrêtées, et repère vers la plus proche |
 
 Une zone prend les bâtiments dont la case centrale est dedans, à tous les étages, jamais la base (128 cases de côté et 400 bâtiments au plus). Sa copie garde les recettes et les réglages, pas le contenu. Elle se pose en entier ou pas du tout, contre son coût ; une foreuse qui ne tombe pas au centre d'un gisement est laissée de côté et signalée. En tactile, toucher place la copie et « Poser » la confirme.
+
+16 repères au plus, sauvegardés avec la partie. La boussole montre celui que vous suivez, même hors champ, et les trois plus proches des autres.
 
 Les plans restent dans le navigateur, communs à toutes les parties et hors de la sauvegarde.
 

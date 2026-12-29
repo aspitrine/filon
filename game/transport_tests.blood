@@ -1,0 +1,29 @@
+/// Essais du transport : repères, téléporteurs et ports de fret.
+namespace filon
+
+test "les repères se posent, changent de couleur, se suivent un à la fois et s'effacent" {
+    let w = blank_world()
+    assert add_mark(mut w, 10.0, 20.0) == 1 && add_mark(mut w, 30.0, 40.0) == 2
+    // Deux voisins n'ont pas la même couleur.
+    assert w.marks[0].color != w.marks[1].color
+    assert edit_mark(mut w, MARK_TINT, 1, 4) == 1 && w.marks[0].color == 4
+    assert edit_mark(mut w, MARK_FOLLOW, 1, 0) == 1 && edit_mark(mut w, MARK_FOLLOW, 2, 0) == 2
+    assert w.marks[0].used == MARK_SET && w.marks[1].used == MARK_FOLLOWED
+    assert edit_mark(mut w, MARK_FOLLOW, 2, 0) == 2 && w.marks[1].used == MARK_SET
+    assert edit_mark(mut w, MARK_DROP, 1, 0) == 1 && w.marks[0].used == 0
+    assert edit_mark(mut w, MARK_DROP, 1, 0) == 0 && edit_mark(mut w, MARK_TINT, 99, 1) == 0
+    // L'emplacement libéré ressert.
+    assert add_mark(mut w, 1.0, 2.0) == 1
+}
+
+test "seize repères au plus, toujours sur la carte, et une partie neuve les oublie" {
+    let w = blank_world()
+    for i in 0..16u32 { assert add_mark(mut w, i.to_f32(), 0.0) == i + 1 }
+    assert add_mark(mut w, 1.0, 1.0) == 0
+    assert edit_mark(mut w, MARK_DROP, 16, 0) == 16 && add_mark(mut w, 9999.0, -9999.0) == 16
+    assert w.marks[15].x == (LOW + SIZE).to_f32() && w.marks[15].z == LOW.to_f32()
+    let out = Vec.filled<f32>(80, 0.0)
+    assert mark_list(w, mut out) == 80 && out[0] == 1.0 && out[75] == 16.0
+    reset(mut w, 5)
+    assert mark_list(w, mut out) == 0
+}

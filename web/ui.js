@@ -28,7 +28,7 @@ function labelKeys() {
       ["Clic molette", "pipette"],
       [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
       [kk("inv"), "inventaire"],
-      [kk("map"), "carte"],
+      [kk("map"), "carte, repères"],
       [kk("stats"), "production"],
       [kk("drone"), "vue drone"],
       [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"],
@@ -427,6 +427,7 @@ function drawCompass() {
   let still = `${W}|${f[60]}|${f[62]}|${f[PLAYER + 24]}|${f[PLAYER + 25]}|${f[PLAYER + 12]}`;
   for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
   if (sought) still += `|${sought.id},${sought.why}`;
+  still += `|${markRev}`;
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -461,6 +462,7 @@ function drawCompass() {
   let best = null;
   game.wrecks.forEach((w, i) => { const d = Math.hypot(w.x - px, w.z - pz); if (!((f[PLAYER + 12] >> i) & 1) && d < 210 && (!best || d < best.d)) best = { ...w, d }; });
   if (best) mark(best.x, best.z, "#5ff0d6");
+  compassMarks(c, at, wrap, W, half, facing);
   if (sought) {
     // Hors du champ, le repère reste au bord, du côté où tourner.
     const d = wrap(Math.atan2(sought.x - px, pz - sought.z) * deg - facing), x = Math.min(W - 24, Math.max(24, W / 2 + (d / half) * (W / 2)));
@@ -520,6 +522,7 @@ function refreshMap() {
   c.beginPath(); c.moveTo(19, 0); c.lineTo(-12, 13); c.lineTo(-6, 0); c.lineTo(-12, -13); c.closePath();
   c.fillStyle = "#fff"; c.lineWidth = 4; c.stroke(); c.fill();
   c.restore();
+  drawMarks(c, X);
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
@@ -746,7 +749,7 @@ function showDrone() {
   $("hud").classList.toggle("walk", !drone);
   for (const id of ["tUse", "tJump", "tDive"]) $(id).hidden = drone;
 }
-function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); }
+function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
 function fresh() {
   won = false;
   game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -907,7 +910,7 @@ function bindKeys() {
   });
   addEventListener("keyup", (e) => { keys.delete(e.code); if (actionFor(e) === "use") digging = false; });
 }
-function openMap() { open("mapD"); fillMapSide(); refreshMap(); }
+function openMap() { open("mapD"); fillMapSide(); openMapSide(); refreshMap(); }
 function bindMouse() {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousedown", (e) => {

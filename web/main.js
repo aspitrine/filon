@@ -109,6 +109,9 @@ async function loadGame() {
       const all = view(scratch, w.g_halts(world, scratch, scratchFloats) >>> 0), count = Array.from(all.subarray(0, 6));
       return { count, list: Array.from({ length: (all.length - 6) / 4 }, (_, i) => ({ id: all[6 + 4 * i], x: all[7 + 4 * i], z: all[8 + 4 * i], why: all[9 + 4 * i] })) };
     },
+    /** Repères de la carte (voir `g_mark`) : la liste, puis les actions. */
+    marks() { const n = w.g_marks(world, scratch, scratchFloats) >>> 0, v = view(scratch, n); return Array.from({ length: n / 5 }, (_, i) => ({ id: v[5 * i], x: v[5 * i + 1], z: v[5 * i + 2], color: v[5 * i + 3], followed: v[5 * i + 4] === 1 })); },
+    mark: (what, id = 0, value = 0, x = 0, z = 0) => w.g_mark(world, what, id, value, x, z) >>> 0,
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
     model(id) { return view(scratch, (w.g_model(id, scratch, scratchFloats) >>> 0) * 8); },
     base: (id) => w.g_base(id) >>> 0,
@@ -282,7 +285,7 @@ try {
   saved = await readSave();
   $("cont").hidden = !saved;
   renderer = makeRenderer(canvas, game);
-  makeIcons(); paintMap(); bindPanels(); bindPlans(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
+  makeIcons(); paintMap(); bindPanels(); bindPlans(); bindMarks(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
   addEventListener("blur", () => keys.clear());
   document.addEventListener("visibilitychange", () => { if (document.hidden) { panel()?.close(); pause(); } });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); save().then(() => location.reload()); });
