@@ -79,6 +79,9 @@ pub fn g_recipe(mut w: World, id: u32, r: u32) -> u32 { if set_recipe(mut w, id,
 /// Verse le contenu d'un coffre dans l'inventaire ; renvoie le nombre d'objets pris.
 @export("g_empty")
 pub fn g_empty(mut w: World, id: u32) -> u32 { empty_chest(mut w, id) }
+/// Réglage d'un côté (0 gauche, 1 devant, 2 droite) d'un répartiteur à filtre.
+@export("g_filter")
+pub fn g_filter(mut w: World, id: u32, side: u32, value: u32) -> u32 { if set_filter(mut w, id, side, value) { 1 } else { 0 } }
 @export("g_ship")
 pub fn g_ship(mut w: World) -> u32 { if ship(mut w) { 1 } else { 0 } }
 
@@ -206,6 +209,6 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     g_warp(mut w, 0.0, 0.0)
     g_texture(0, mut pixels)
     g_seen(w, mut out)
-    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size_v3() + g_from_v3(last, mut w) + g_layout(mut out) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_empty(mut w, 0) + g_ship(mut w) +
+    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size_v3() + g_from_v3(last, mut w) + g_layout(mut out) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_empty(mut w, 0) + g_filter(mut w, 0, 0, 0) + g_ship(mut w) +
         g_draw(w, 1.0, mut out) + g_terrain(w, mut out) + g_model(0, mut out) + g_base(0) + g_tables(mut out)
 }

@@ -8,19 +8,20 @@ const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", 
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
 const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
-const GROUPS = [["Production", [1, 3, 4, 6]], ["Logistique", [2, 5, 14]], ["Énergie", [7]], ["Véhicules", [12, 13]]];
+const GROUPS = [["Production", [1, 3, 4, 6]], ["Logistique", [2, 5, 15, 14]], ["Énergie", [7]], ["Véhicules", [12, 13]]];
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
 const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Décollage"];
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse débloquée", "Acier, tubes et châssis débloqués", "Stator et moteur débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
-const CHEST = 14;
+const CHEST = 14, SORTER = 15, SORT_ANY = 255;
+const SIDES = ["Gauche", "Devant", "Droite"];
 // Logistique : ce qui s'ajoute aux noms, aux textes et au menu de construction.
-Object.assign(KIND, { [CHEST]: "Coffre" });
-Object.assign(ABOUT, { [CHEST]: "Garde jusqu'à 200 objets d'un seul type, entrés par trois côtés, et les ressort par l'avant." });
+Object.assign(KIND, { [CHEST]: "Coffre", [SORTER]: "Répartiteur à filtre" });
+Object.assign(ABOUT, { [CHEST]: "Garde jusqu'à 200 objets d'un seul type, entrés par trois côtés, et les ressort par l'avant.", [SORTER]: "Reçoit par l'arrière et trie : à gauche, devant et à droite, un objet choisi, tout le reste, ou rien." });
 /** Ce qui se pose à l'étage choisi. */
-const RAISED = [BELT, ROUTER, CHEST];
+const RAISED = [BELT, ROUTER, CHEST, SORTER];
 const RUN = 1, JUMP = 2, CROUCH = 4, CALM = 8, DIG = 1, DISMANTLE = 2, CRAFT = 3, SEARCH = 4, JET_TIER = 3;
 const R = { NOTHING: 0, PLACED: 1, BLOCKED: 2, LACKING: 3, STARTED: 4, REMOVED: 5, OPENED: 6, GAINED: 7, FOUND: 8 };
 const SAVE = "filon.save";
@@ -78,6 +79,7 @@ async function loadGame() {
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     empty: (id) => w.g_empty(world, id) >>> 0,
+    filter: (id, side, value) => w.g_filter(world, id, side, value) === 1,
     ship: () => w.g_ship(world) === 1,
     draw(a) { w.g_draw(world, a, frame, frameFloats); return view(frame, frameFloats); },
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },

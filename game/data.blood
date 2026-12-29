@@ -45,11 +45,16 @@ pub const BOAT: u32 = 13
 /// Logistique : réserve d'un seul type d'objet, posée sur une ligne.
 pub const CHEST: u32 = 14
 pub const CHEST_CAP: u32 = 200
+/// Répartiteur à filtre. Son réglage tient 8 bits par côté (gauche, devant, droite) : 0 rien, un objet, ou le reste.
+pub const SORTER: u32 = 15
+pub const SORT_ANY: u32 = 255
+/// Posé, il laisse tout passer tout droit.
+pub const SORT_DEFAULT: u32 = 65280
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST | SORTER => true,
         _ => false,
     }
 }
@@ -112,6 +117,7 @@ pub fn cost(kind: u32) -> Three {
         BOAT => Three { a: lot(PLATE, 40), b: lot(ROD, 16), c: NIL },
         LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL },
         CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL },
+        SORTER => Three { a: lot(PLATE, 4), b: lot(SCREW, 8), c: lot(CABLE, 2) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -120,7 +126,7 @@ pub fn cost(kind: u32) -> Three {
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
         MAKER | ROUTER | BOAT | CHEST => 1,
-        GENERATOR | BUGGY => 2,
+        GENERATOR | BUGGY | SORTER => 2,
         ASSEMBLER => 3,
         _ => 0,
     }

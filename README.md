@@ -15,7 +15,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/world.blood` | État de la partie, convoyeurs, machines, courant |
 | `game/inputs.blood` | Ingrédients des recettes, jusqu'à quatre : réserves des machines et établi |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
-| `game/logistics.blood` | Coffres et ce qui se pose sur une ligne |
+| `game/logistics.blood` | Coffre et répartiteur à filtre |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
@@ -43,6 +43,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | Tab, M, V | Inventaire, carte, drone |
 
 Un coffre garde jusqu'à 200 objets d'un seul type : il les reçoit par trois côtés et les ressort par l'avant. Ouvrez-le pour tout prendre ; le démonter rend aussi son contenu.
+
+Le répartiteur à filtre reçoit par l'arrière. À gauche, devant et à droite, on choisit un objet, « tout le reste » ou « rien » ; un objet sans sortie attend et bloque la ligne. Pour tracer depuis l'une de ses sorties, tournez l'outil vers elle avant de cliquer dessus.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

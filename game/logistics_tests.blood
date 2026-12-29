@@ -78,3 +78,92 @@ test "un tracé part de la bouche d'un coffre et peut y arriver, mais pas par la
     run(mut w, 10)
     assert w.blds[(at_level(w, 30, 20, 1) - 1).to_u64()].a == 1
 }
+
+/// Un répartiteur à filtre en (20, 20), tourné vers +x, avec un convoyeur sur chaque sortie.
+fn sorting(mut w: World, left: u32, front: u32, right: u32) -> u32 {
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 20, 19, 3)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    let _ = put_bld(mut w, BELT, 20, 21, 1)
+    let id = at(w, 20, 20)
+    assert set_filter(mut w, id, 0, left) && set_filter(mut w, id, 1, front) && set_filter(mut w, id, 2, right)
+    id
+}
+fn send(mut w: World, item: u32) {
+    assert push(mut w, 20, 20, 0, item)
+    run(mut w, 1)
+}
+
+test "le répartiteur à filtre n'a qu'une entrée et laisse tout passer par défaut" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    assert bld(w, 20, 20).opt == SORT_DEFAULT && side_filter(SORT_DEFAULT, 1) == SORT_ANY && side_filter(SORT_DEFAULT, 0) == 0
+    assert !push(mut w, 20, 20, 1, IRON) && !push(mut w, 20, 20, 2, IRON)
+    send(mut w, IRON)
+    assert bld(w, 21, 20).item0 == IRON
+}
+
+test "chaque filtre envoie son objet de son côté, le reste ailleurs" {
+    let w = blank_world()
+    let _ = sorting(mut w, IRON, SORT_ANY, COPPER)
+    send(mut w, IRON)
+    send(mut w, COPPER)
+    send(mut w, COAL)
+    assert bld(w, 20, 19).item0 == IRON && bld(w, 20, 21).item0 == COPPER && bld(w, 21, 20).item0 == COAL
+}
+
+test "un objet qui a son filtre n'emprunte pas « tout le reste », même bouché" {
+    let w = blank_world()
+    let _ = sorting(mut w, IRON, SORT_ANY, 0)
+    // Deux fois plein : la sortie de gauche n'a plus de place, le fer attend devant elle.
+    for _ in 0..3u64 { send(mut w, IRON) }
+    assert bld(w, 20, 20).item0 == IRON && bld(w, 21, 20).item0 == 0
+    assert !push(mut w, 20, 20, 0, COAL)
+}
+
+test "sans sortie possible, l'objet bloque jusqu'à ce qu'on règle" {
+    let w = blank_world()
+    let id = sorting(mut w, IRON, 0, COPPER)
+    send(mut w, COAL)
+    run(mut w, 3)
+    assert bld(w, 20, 20).item0 == COAL && !routable(bld(w, 20, 20).opt, COAL) && !push(mut w, 20, 20, 0, IRON)
+    assert set_filter(mut w, id, 1, SORT_ANY)
+    run(mut w, 1)
+    assert bld(w, 21, 20).item0 == COAL && bld(w, 20, 20).item0 == 0
+}
+
+test "deux côtés de même réglage se partagent les objets" {
+    let w = blank_world()
+    let _ = sorting(mut w, SORT_ANY, 0, SORT_ANY)
+    send(mut w, IRON)
+    send(mut w, COPPER)
+    assert bld(w, 20, 19).item0 == IRON && bld(w, 20, 21).item0 == COPPER
+}
+
+test "les réglages refusés ne changent rien" {
+    let w = blank_world()
+    let id = sorting(mut w, IRON, COPPER, COAL)
+    let before = bld(w, 20, 20).opt
+    assert !set_filter(mut w, id, 3, IRON) && !set_filter(mut w, id, 0, ITEMS.to_u32()) && !set_filter(mut w, 0, 0, IRON)
+    assert !set_filter(mut w, at(w, 21, 20), 0, IRON)
+    assert bld(w, 20, 20).opt == before && set_filter(mut w, id, 0, 0) && side_filter(bld(w, 20, 20).opt, 0) == 0
+    assert side_filter(bld(w, 20, 20).opt, 1) == COPPER && side_filter(bld(w, 20, 20).opt, 2) == COAL
+}
+
+test "un tracé part de la sortie choisie et n'arrive que par l'arrière" {
+    let w = blank_world()
+    w.level = 2
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let _ = put_bld(mut w, SORTER, 30, 30, 0)
+    take(mut w, BELT)
+    // Outil tourné vers la droite du répartiteur : c'est de là qu'on part.
+    w.dir = 1
+    assert click_at(mut w, 20, 20) == STARTED && w.sx == 20 && w.sy == 21
+    w.hx = 30
+    w.hy = 30
+    w.hover = at(w, 30, 30)
+    aim(mut w)
+    let e = w.path[(w.path_n - 1).to_u64()]
+    assert w.path_state == 1 && e.x == 29 && e.y == 30 && e.dir == 0
+}

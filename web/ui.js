@@ -29,7 +29,7 @@ const itemIcon = (i) => img(icons.item[i]);
 // ── Barre de raccourcis ─────────────────────────────────────────────────────
 let slots = [1, 2, 3, 4, 5, 6, 7, 12, 13, 0];
 try { const s = JSON.parse(localStorage.getItem("filon.bar")); if (Array.isArray(s) && s.length === 10) slots = s.map((k) => (ABOUT[k] ? k : 0)); } catch {}
-const shortName = (k) => (k === GENERATOR ? "Centrale" : KIND[k]);
+const shortName = (k) => ({ [GENERATOR]: "Centrale", [SORTER]: "Filtre" })[k] ?? KIND[k];
 function buildBar() {
   forget("bar");
   const key = (k, label, tool) => {
@@ -137,6 +137,7 @@ function describe() {
   const name = `<strong>${KIND[kind]}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
   if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
+  if (kind === SORTER) return `${name} · ${f[EXTRA + 2] ? bad(sortText()) : sortText()} · ${use("régler")}`;
   if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
@@ -299,6 +300,7 @@ function openMachine() {
   const kind = f[38];
   if (kind === HUB) { openHub(); return; }
   if (kind === CHEST) { openChest(); return; }
+  if (kind === SORTER) { openSorter(); return; }
   if (kind !== MINER && kind !== GENERATOR && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
@@ -354,6 +356,39 @@ function takeAll() {
   if (!n) return;
   gain(item, n);
   sound.act(R.REMOVED);
+}
+
+// ── Répartiteur à filtre ────────────────────────────────────────────────────
+const sortText = () => (f[56] ? (f[EXTRA + 2] ? `bloqué : aucune sortie pour ${ITEM[f[56]].toLowerCase()}` : ITEM[f[56]].toLowerCase()) : "vide");
+function openSorter() {
+  machine = f[55];
+  if (!$("sides").children.length) {
+    const choices = [[0, "Rien"], [SORT_ANY, "Tout le reste"], ...ITEM.map((name, i) => [i, name]).filter(([i, name]) => i && name)];
+    $("sides").replaceChildren(...SIDES.map((side, s) => {
+      const list = el("select", "", ...choices.map(([value, name]) => { const o = el("option", "", name); o.value = value; return o; }));
+      list.onchange = () => { game.filter(machine, s, Number(list.value)); sound.act(R.STARTED); };
+      return el("label", "", el("span", "", side), el("span", "ic"), list);
+    }));
+  }
+  forget("sort");
+  open("sortD");
+  refreshSorter();
+  $("sides").querySelector("select").focus();
+}
+function refreshSorter() {
+  if (f[55] !== machine || f[38] !== SORTER) { $("sortD").close(); return; }
+  const opt = f[EXTRA];
+  set("sort", opt, () => {
+    [...$("sides").children].forEach((row, s) => {
+      const value = (opt >> (8 * s)) & 255;
+      row.querySelector("select").value = value;
+      row.children[1].replaceWith(value && value !== SORT_ANY ? itemIcon(value) : el("span", "ic"));
+    });
+  });
+  set("sortNow", `${f[56]}|${f[EXTRA + 2]}`, () => {
+    $("sortS").className = f[EXTRA + 2] ? "bad" : "soft";
+    $("sortS").textContent = f[EXTRA + 2] ? `${sortText()[0].toUpperCase()}${sortText().slice(1)}. Donnez-lui un côté.` : "L'entrée est à l'arrière. Un objet sans sortie attend et bloque la ligne.";
+  });
 }
 
 let bench = 1, crafting = false;
@@ -538,9 +573,10 @@ function released() {
 const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
 /** Touches quand un panneau est ouvert : la même touche le referme. */
 function panelKey(e, d) {
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", chestD: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", chestD: "use", sortD: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
-  const same = toggle && actionFor(e) === toggle && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
+  // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
+  const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
 }
@@ -800,6 +836,7 @@ function frame(now) {
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "chestD") refreshChest();
+    if (d?.id === "sortD") refreshSorter();
     if (d?.id === "hubD") refreshHub();
     if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
     sound.hum(Math.min(0.12, f[47] * 0.0012));

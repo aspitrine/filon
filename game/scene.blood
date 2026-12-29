@@ -20,15 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 54
+pub const MODELS: u64 = 55
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 54] = [
+pub const CAP: [u32; 55] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
-    600,
+    600, 600,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -84,6 +84,7 @@ const M_PINE_FAR: u64 = 50
 const M_FERN: u64 = 51
 const M_KELP: u64 = 52
 const M_CHEST: u64 = 53
+const M_SORTER: u64 = 54
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -96,7 +97,7 @@ fn family(m: u64) -> u32 {
     match m {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
-        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST => ON_LINE,
+        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST | M_SORTER => ON_LINE,
         M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
@@ -117,6 +118,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         CHEST => (M_CHEST, MODELS),
+        SORTER => (M_SORTER, MODELS),
         _ => (MODELS, MODELS),
     }
 }
@@ -180,6 +182,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         GENERATOR => math.Vec3.new(0.80, 0.52, 0.06),
         BOAT => math.Vec3.new(0.80, 0.80, 0.76),
         CHEST => math.Vec3.new(0.34, 0.44, 0.13),
+        SORTER => math.Vec3.new(0.20, 0.07, 0.36),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -191,6 +194,7 @@ fn tall(kind: u32) -> f32 {
         BELT | CROSS | LIFT => 0.6,
         ROUTER => 0.9,
         CHEST => 1.25,
+        SORTER => 1.1,
         MINER => 3.4,
         SMELTER => 2.4,
         _ => 2.3,
@@ -348,7 +352,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 54] }
+struct Base { at: [u64; 55] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -406,7 +410,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 54] }
+    let base = Base { at: [0; 55] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -530,6 +534,7 @@ fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
     if b.kind == BELT || b.kind == LIFT { return b.dir == m && b.z2 == z }
     if b.kind == ROUTER || b.kind == CROSS { return true }
     if b.kind == CHEST { return b.dir == m }
+    if b.kind == SORTER { return m != back(b.dir) }
     z == 0 && has_exit(b.kind) && b.dir == m && exit_x(b) == x && exit_y(b) == y
 }
 
@@ -610,6 +615,7 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
         }
         ROUTER => emit(mut out, base, M_ROUTER, body)
         CHEST => draw_chest(mut out, base, b, p, body)
+        SORTER => draw_sorter(mut out, base, b, p, body, w.t)
         CROSS => {
             emit(mut out, base, M_CROSS, body)
             if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.from0, b.pos0) }
@@ -668,6 +674,30 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
 fn draw_chest(mut out: [f32], base: Base, b: Bld, p: math.Vec3, body: Inst) {
     emit(mut out, base, M_CHEST, Inst { glow: b.a.to_f32() / CHEST_CAP.to_f32(), ..body })
     if b.a > 0 { emit(mut out, base, item_model(b.opt), Inst { p: p.add(v(0.0, 1.13, 0.0)), scale: 1.15, c: body.c, s: body.s, color: item_color(b.opt) }) }
+}
+
+/// Répartiteur à filtre : sur chaque sortie, l'objet choisi (ou une flèche pour « le reste ») ;
+/// dessous, l'objet en attente. Bloqué faute de sortie, il clignote et montre l'objet en cause.
+fn draw_sorter(mut out: [f32], base: Base, b: Bld, p: math.Vec3, body: Inst, t: f32) {
+    let stuck = b.item0 != 0 && !routable(b.opt, b.item0)
+    // Le rouge du démontage garde la priorité.
+    let red = stuck && body.extra != 2.0 && (t * 6.0).sin() > 0.0
+    emit(mut out, base, M_SORTER, Inst { color: if red { math.Vec3.new(0.85, 0.05, 0.02) } else { body.color }, ..body })
+    if stuck { emit(mut out, base, item_model(b.item0), Inst { p: p.add(v(0.0, 1.38 + 0.05 * (t * 3.0).sin(), 0.0)), color: item_color(b.item0) }) }
+    for s in 0..3u32 {
+        let value = side_filter(b.opt, s)
+        if value == 0 { continue }
+        let d = side_dir(b, s)
+        let c = dx(d).to_f32()
+        let k = dy(d).to_f32()
+        let at = p.add(v(0.31 * c, 0.975, 0.31 * k))
+        if value == SORT_ANY {
+            emit(mut out, base, M_ARROW, Inst { p: at.add(v(0.0, 0.04, 0.0)), scale: 0.5, c, s: k, color: math.Vec3.new(0.85, 0.85, 0.80) })
+        } else {
+            emit(mut out, base, item_model(value), Inst { p: at, scale: 0.7, c, s: k, color: item_color(value) })
+        }
+    }
+    if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.from0, 0.5 * b.pos0) }
 }
 
 /// Point du repère d'un bâtiment vers le monde.
@@ -884,6 +914,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             MAKER => M_MAKER,
             ROUTER => M_ROUTER,
             CHEST => M_CHEST,
+            SORTER => M_SORTER,
             ASSEMBLER => M_ASSEMBLER,
             GENERATOR => M_GENERATOR,
             CROSS => M_CROSS,
@@ -894,7 +925,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         if half(st.kind) == 0 { draw_pole(w, mut out, base, st.x, st.y, lo, g) }
         let h = half(st.kind)
         let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
-        if has_exit(st.kind) || lone {
+        if has_exit(st.kind) || st.kind == SORTER || lone {
             let up: f32 = if h == 0 { 0.75 } else { 0.5 }
             let far = if h > 0 { h.to_f32() + 1.0 } else if st.kind == BELT { 0.0 } else { 0.8 }
             emit(mut out, base, M_ARROW, Inst { p: local(g.p, g.c, g.s, far, up, 0.0), c: g.c, s: g.s, color, alpha: 0.95, extra: 2.0 })
@@ -905,7 +936,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         let (lo, _) = span(b.kind, b.z, b.z2)
         let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * RISE, 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
         emit(mut out, base, M_MARK, mark)
-        if has_exit(b.kind) {
+        if has_exit(b.kind) || b.kind == SORTER {
             let c = dx(b.dir).to_f32()
             let s = dy(b.dir).to_f32()
             emit(mut out, base, M_ARROW, Inst { p: local(mark.p, c, s, half(b.kind).to_f32() + 1.0, 1.25, 0.0), c, s, color: mark.color, extra: 2.0 })

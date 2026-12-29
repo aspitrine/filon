@@ -139,6 +139,11 @@ fn belt_start(w: World) -> (i32, i32, u32, u32) {
     if w.hover != 0 {
         let b = w.blds[(w.hover - 1).to_u64()]
         if has_exit(b.kind) || b.kind == BELT || b.kind == LIFT { return (exit_x(b), exit_y(b), b.dir, b.z2) }
+        if b.kind == SORTER {
+            // Trois sorties : on part de celle vers laquelle l'outil est tourné.
+            let d = if w.dir == back(b.dir) { b.dir } else { w.dir }
+            return (b.x + dx(d), b.y + dy(d), d, b.z)
+        }
     }
     (w.hx, w.hy, w.dir, w.height)
 }
@@ -150,7 +155,7 @@ fn crossable(w: World, id: u32, d: u32) -> bool {
     let p = at_level(w, b.x - dx(b.dir), b.y - dy(b.dir), b.z)
     if p == 0 { return false }
     let q = w.blds[(p - 1).to_u64()]
-    q.kind == CROSS || q.kind == ROUTER || (q.kind == BELT || q.kind == LIFT || has_exit(q.kind)) && q.dir == b.dir && q.z2 == b.z
+    q.kind == CROSS || q.kind == ROUTER || q.kind == SORTER || (q.kind == BELT || q.kind == LIFT || has_exit(q.kind)) && q.dir == b.dir && q.z2 == b.z
 }
 
 /// Tracé en L, selon x puis y (`order` 0) ou y puis x. Remplit `path` ; faux si bloqué.
@@ -188,6 +193,8 @@ fn settle(mut w: World) -> bool {
         // Arriver sur la sortie d'une machine ou à contresens bloquerait la ligne.
         if has_exit(g.kind) && exit_x(g) == e.x && exit_y(g) == e.y { ok = false }
         if g.kind == BELT && g.dir == back(e.dir) { ok = false }
+        // Un répartiteur à filtre ne reçoit que par l'arrière.
+        if g.kind == SORTER && g.dir != e.dir { ok = false }
     }
     w.path[0].z = w.sz
     w.path[n - 1].z2 = end_z
@@ -231,7 +238,7 @@ fn detour(mut w: World) -> bool {
                 let x = b.x + dx(d) * (h + 1) + dy(d) * (k - h)
                 let y = b.y + dy(d) * (h + 1) + dx(d) * (k - h)
                 let out = has_exit(b.kind) && exit_x(b) == x && exit_y(b) == y
-                if out || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !clear(w, x, y, lo, hi) || b.kind == BELT && b.dir == d { continue }
+                if out || b.kind == SORTER && d != back(b.dir) || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !clear(w, x, y, lo, hi) || b.kind == BELT && b.dir == d { continue }
                 w.dist[near(w, x, y)] = 1
                 w.queue[tail] = near(w, x, y).to_u32()
                 tail += 1
