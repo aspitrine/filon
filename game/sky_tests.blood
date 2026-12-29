@@ -86,6 +86,8 @@ test "une lampe se pose dès le palier 1, hors des gisements, et ne consomme que
     assert click_at(mut w, NODE[0].x + 1, NODE[0].y) == BLOCKED
     assert click_at(mut w, 20, 20) == PLACED && have(w, PLATE) == plates - 2
     assert at_level(w, 20, 20, 1) != 0 && at_level(w, 20, 20, 2) == 0 && blocked(w, 20.5, 20.5, 0.0) == LAMPPOST
+    // Une seule case : une machine ou un convoyeur peut la toucher.
+    assert half(LAMPPOST) == 0 && at(w, 21, 20) == 0 && at(w, 20, 19) == 0
     run(mut w, 2)
     assert w.demand == 0.0 && lamp(w, 20, 20).busy == 0.0
     w.clock = 0.0

@@ -126,6 +126,7 @@ pub fn shape(mut w: World) {
     w.seed = seed
     wipe(mut w)
     for i in 0..w.top.to_u64() { if w.blds[i].kind != 0 { fell(mut w, w.blds[i].x, w.blds[i].y, half(w.blds[i].kind).to_f32() + 0.9) } }
+    fell_floors(mut w)
 }
 
 /// Abat la végétation sous un chantier.

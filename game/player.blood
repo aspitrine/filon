@@ -24,6 +24,8 @@ const BREATH: f32 = 28.0
 /// Marche franchie sans sauter, et taille du joueur.
 const STEP: f32 = 0.5
 const TALL: f32 = 1.68
+/// Un escalier se gravit sans sauter, même raide.
+const CLIMB: f32 = 1.0
 
 /// Volume plein d'un bâtiment au point (x, z) : bas et haut. Vide si les deux sont égaux.
 pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
@@ -36,6 +38,16 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
         BELT | FAST_BELT | CROSS => (under, base + DECK),
         ROUTER | SORTER => (under, base + 0.92),
         CHEST => (under, base + 1.1),
+        WALKWAY => {
+            let top = b.z.to_f32() * STOREY
+            (top - 0.12, top)
+        }
+        STAIRS => {
+            let top = tread(w, b, x, z)
+            (top - 0.35, top)
+        }
+        WALL => (0.0, if walled(w, b, x, z) { WALL_HIGH } else { 0.0 }),
+        SIGN => (0.0, if boarded(b, x, z) { SIGN_HIGH } else { 0.0 }),
         LIFT => (under, hi.to_f32() * RISE + 1.2),
         MINER => (0.0, if px.abs() < 0.75 && pz.abs() < 0.65 { 3.27 } else { 2.65 }),
         // Les réservoirs de la foreuse avancée débordent la cabine.
@@ -75,8 +87,10 @@ pub fn blocked(w: World, x: f32, z: f32, y: f32) -> u32 {
             let id = at_level(w, (x + rx).floor().to_i32(), (z + rz).floor().to_i32(), level)
             if id == 0 { continue }
             let b = w.blds[(id - 1).to_u64()]
+            // Passerelles et escaliers ne portent et n'arrêtent que par le milieu du corps.
+            if k < 4 && walked(b.kind) { continue }
             let (lo, hi) = bulk(w, b, x + rx, z + rz)
-            if hi > y + STEP + 0.01 && lo < y + TALL { return b.kind }
+            if hi > y + stride(b.kind) + 0.01 && lo < y + TALL { return b.kind }
         }
     }
     0
@@ -90,11 +104,29 @@ pub fn floor_at(w: World, x: f32, z: f32, y: f32) -> f32 {
         for level in 0..LEVELS {
             let id = at_level(w, (x + rx).floor().to_i32(), (z + rz).floor().to_i32(), level)
             if id == 0 { continue }
-            let (_, hi) = bulk(w, w.blds[(id - 1).to_u64()], x + rx, z + rz)
-            if hi <= y + STEP + 0.01 && hi > best { best = hi }
+            let b = w.blds[(id - 1).to_u64()]
+            if k < 4 && walked(b.kind) { continue }
+            let (_, hi) = bulk(w, b, x + rx, z + rz)
+            if hi <= y + stride(b.kind) + 0.01 && hi > best { best = hi }
         }
     }
     best
+}
+
+fn walked(kind: u32) -> bool { kind == WALKWAY || kind == STAIRS }
+fn stride(kind: u32) -> f32 { if kind == STAIRS { CLIMB } else { STEP } }
+
+/// Le pied est-il sur un escalier ?
+fn on_tread(w: World, x: f32, z: f32, y: f32) -> bool {
+    for level in 0..LEVELS {
+        let id = at_level(w, x.floor().to_i32(), z.floor().to_i32(), level)
+        if id == 0 { continue }
+        let b = w.blds[(id - 1).to_u64()]
+        if b.kind != STAIRS { continue }
+        let h = tread(w, b, x, z)
+        if y > h - CLIMB && y < h + 0.8 { return true }
+    }
+    false
 }
 
 /// Vitesse du convoyeur sur lequel on se tient.
@@ -152,6 +184,7 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
     let under = floor_at(w, w.px, w.pz, w.py)
     let grounded = w.py <= under + 0.03 && w.vy <= 0.0
     let speed = (b.vx * b.vx + b.vz * b.vz).sqrt()
+    let stairs = on_tread(w, w.px, w.pz, w.py)
 
     // S'accroupir en pleine course lance une glissade ; un saut en garde l'élan.
     if crouch && b.crouch == 0 && grounded && speed > 6.5 {
@@ -159,10 +192,11 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
         b.vx *= 13.0 / speed
         b.vz *= 13.0 / speed
     }
-    if !crouch || speed < 3.5 { b.slide = 0 }
+    if !crouch || speed < 3.5 || stairs { b.slide = 0 }
     b.crouch = if crouch { 1 } else { 0 }
     let boots: f32 = if has_up(w, UP_BOOTS) { 1.25 } else { 1.0 }
     let pace: f32 = if b.slide == 1 { 0.0 } else if crouch { 2.8 } else if flags & RUN != 0 { 9.5 * boots } else { 5.5 }
+    if stairs { pace *= 0.65 }
     let grip: f32 = if !grounded { if pushing { 2.0 } else { 0.3 } } else if b.slide == 1 { 0.9 } else { 12.0 }
     b.vx = toward(b.vx, ux * pace, dt * grip)
     b.vz = toward(b.vz, uz * pace, dt * grip)
@@ -175,9 +209,13 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
     }
     let (bx, bz): (f32, f32) = if grounded { carry(w, w.py) } else { (0.0, 0.0) }
     let stuck = blocked(w, w.px, w.pz, w.py) != 0 || wooded(w, w.px, w.pz)
-    let nx = clampf(w.px + (b.vx + bx) * dt, -265.0, 361.0)
+    let mx = clampf(w.px + (b.vx + bx) * dt, -265.0, 361.0)
+    let nx = fence(w, w.px, w.pz, mx, w.py, 0)
+    if nx != mx { b.vx = 0.0 }
     if stuck || blocked(w, nx, w.pz, w.py) == 0 && !wooded(w, nx, w.pz) && !cliff(w, nx, w.pz) { w.px = nx } else { b.vx = 0.0 }
-    let nz = clampf(w.pz + (b.vz + bz) * dt, -265.0, 361.0)
+    let mz = clampf(w.pz + (b.vz + bz) * dt, -265.0, 361.0)
+    let nz = fence(w, w.px, w.pz, mz, w.py, 1)
+    if nz != mz { b.vz = 0.0 }
     if stuck || blocked(w, w.px, nz, w.py) == 0 && !wooded(w, w.px, nz) && !cliff(w, w.px, nz) { w.pz = nz } else { b.vz = 0.0 }
 
     // Les barreaux d'un élévateur servent d'échelle.
@@ -203,14 +241,15 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
         w.vy = 0.0
     }
     let base = floor_at(w, w.px, w.pz, w.py)
-    // Dans une descente, on garde le pied au sol au lieu de sautiller.
-    if grounded && w.vy <= 0.0 && ny > base && ny - base < 0.30 { ny = base }
+    // Dans une descente, on garde le pied au sol au lieu de sautiller. Sur un escalier, il suit les marches.
+    let treading = on_tread(w, w.px, w.pz, w.py)
+    if grounded && w.vy <= 0.0 && ny > base && ny - base < (if treading { 0.8 } else { 0.30 }) { ny = base }
     if ny <= base {
         if w.vy < -4.0 {
             b.dip = std.f32.min(-w.vy * 0.03, 0.4)
             b.lands += 1
         }
-        w.py = if w.py >= base { base } else { toward(w.py, base, dt * 16.0) }
+        w.py = if w.py >= base || treading { base } else { toward(w.py, base, dt * 16.0) }
         w.vy = 0.0
         b.air = 0.0
         b.fuel = std.f32.min(b.fuel + dt / 1.2, 1.0)
@@ -319,7 +358,7 @@ pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
     let r = recipe(arg)
     let target: u32 = match what {
         DIG => if can_dig(w) { node_at(w.hx, w.hy).to_u32() + 1 } else { 0 },
-        DISMANTLE => if w.tool == REMOVE && w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind != HUB { w.hover } else { 0 },
+        DISMANTLE => if w.tool != REMOVE { 0 } else if w.hover == 0 { floor_target(w) } else if w.blds[(w.hover - 1).to_u64()].kind != HUB { w.hover } else { 0 },
         CRAFT => if by_hand(w, arg) { arg } else { 0 },
         SEARCH => if near_wreck(w) < WRECKS { near_wreck(w).to_u32() + 1 } else { 0 },
         _ => 0,

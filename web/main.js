@@ -20,6 +20,15 @@ Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centr
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
   21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve.",
   23: "S'allume seule à la tombée du jour et ne consomme qu'alors. Éclaire une dizaine de mètres." });
+// Décoration et circulation ; `SLABS` est la place, dans l'image, des dalles du rectangle visé.
+const FLOOR = 24, WALKWAY = 25, STAIRS = 26, WALL = 27, SIGN = 28, SLABS = 56, SHOWN = 57, ALOFT = [WALKWAY, STAIRS];
+Object.assign(KIND, { 24: "Fondation", 25: "Passerelle", 26: "Escalier", 27: "Mur", 28: "Panneau" });
+Object.assign(ABOUT, { 24: "Dalle de béton au sol : les bâtiments se posent dessus. Choisissez deux coins, ou glissez : tout le rectangle est dallé, jusqu'à 32 cases de côté.",
+  25: "Plancher à un ou deux étages, par-dessus convoyeurs et machines. Les garde-corps se posent seuls sur les bords libres.",
+  26: "Monte d'un étage. Posez-en une à trois à la file, dans le même sens : plus la volée est longue, plus elle est douce.",
+  27: "Un pan de béton qui se raccorde à ses voisins : droit, en angle, en T ou en croix. Il arrête les piétons et les véhicules.",
+  28: "Affiche l'objet de votre choix, des deux côtés : pour repérer une ligne ou un stock. Ouvrez-le pour choisir." });
+GROUPS.push(["Décoration", [FLOOR, WALKWAY, STAIRS, WALL, SIGN]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
@@ -112,13 +121,14 @@ async function loadGame() {
     planRead: (d) => d.length <= PLAN_WORDS && w.g_plan_read(world, words(d), d.length) === 1,
     zoneInfo() {
       w.g_zone_info(world, scratch, scratchFloats);
-      const v = view(scratch, 7 + sizes[0]);
-      return { mode: v[0], count: v[1], skipped: v[2], blocked: v[3], unset: v[4], n: v[5], tier: v[6], cost: Array.from(v.subarray(7), (n, item) => [item, n]).filter(([, n]) => n > 0) };
+      const v = view(scratch, 8 + sizes[0]);
+      return { mode: v[0], count: v[1], skipped: v[2], blocked: v[3], unset: v[4], n: v[5], tier: v[6], slabs: v[7 + sizes[0]], cost: Array.from(v.subarray(7, 7 + sizes[0]), (n, item) => [item, n]).filter(([, n]) => n > 0) };
     },
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     empty: (id) => w.g_empty(world, id) >>> 0,
     filter: (id, side, value) => w.g_filter(world, id, side, value) === 1,
+    setSign: (id, item) => w.g_sign(world, id, item) === 1,
     ship: () => w.g_ship(world) === 1,
     improve: (k) => w.g_improve(world, k) === 1,
     draw(a) { w.g_draw(world, a, frame, frameFloats); return view(frame, frameFloats); },

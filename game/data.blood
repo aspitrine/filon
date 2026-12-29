@@ -87,11 +87,17 @@ pub const MIXER: u32 = 18
 pub const FUEL_GEN: u32 = 22
 /// Lampe à poser (règles et lumière dans `lights.blood`). `LAMP` seul désigne la matière des modèles.
 pub const LAMPPOST: u32 = 23
+/// Décoration et circulation (règles dans `decor.blood`).
+pub const FLOOR: u32 = 24
+pub const WALKWAY: u32 = 25
+pub const STAIRS: u32 = 26
+pub const WALL: u32 = 27
+pub const SIGN: u32 = 28
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | CHEST | SORTER | FAST_BELT | MINER2 | MIXER | FUEL_GEN | LAMPPOST => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | CHEST | SORTER | FAST_BELT | MINER2 | MIXER | FUEL_GEN | LAMPPOST | FLOOR | WALKWAY | STAIRS | WALL | SIGN => true,
         _ => false,
     }
 }
@@ -181,6 +187,11 @@ pub fn cost(kind: u32) -> Three {
         MIXER => Three { a: lot(PLATE, 30), b: lot(REINFORCED, 10), c: lot(CIRCUIT, 8) },
         FUEL_GEN => Three { a: lot(STEEL, 20), b: lot(PIPE, 12), c: lot(CIRCUIT, 6) },
         LAMPPOST => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL },
+        FLOOR => Three { a: lot(CONCRETE, 1), b: NIL, c: NIL },
+        WALKWAY => Three { a: lot(PLATE, 1), b: lot(ROD, 1), c: NIL },
+        STAIRS => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL },
+        WALL => Three { a: lot(CONCRETE, 2), b: NIL, c: NIL },
+        SIGN => Three { a: lot(PLATE, 2), b: lot(ROD, 1), c: NIL },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -188,8 +199,8 @@ pub fn cost(kind: u32) -> Three {
 /// Niveau (nombre de commandes expédiées) qui débloque un bâtiment.
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
-        MAKER | ROUTER | BOAT | CHEST | LAMPPOST => 1,
-        GENERATOR | BUGGY | SORTER => 2,
+        MAKER | ROUTER | BOAT | CHEST | LAMPPOST | WALKWAY | STAIRS | SIGN => 1,
+        GENERATOR | BUGGY | SORTER | FLOOR | WALL => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,
         FAST_BELT | MINER2 => 5,

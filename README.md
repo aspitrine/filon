@@ -26,6 +26,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
+| `game/decor.blood`, `game/decor_view.blood` | Décoration et circulation : fondations ; règles, puis affichage et modèles |
 | `game/power.blood` | Panneaux solaires, éoliennes et batteries : rendement du lieu, pose en altitude, réserve |
 | `game/sky.blood` | Heure du jour, course du soleil et de la lune, lumière du jour |
 | `game/atmosphere.blood` | Couleurs du ciel et de la lumière selon l'heure, pour les shaders |
@@ -92,6 +93,16 @@ Les lampes (palier 1, deux plaques et deux tiges) s'allument seules à la tombé
 ## Météo
 
 Il pleut parfois sur le marais, il neige sur les montagnes et le sable se lève dans le désert. Chaque biome a ses épisodes, réglés sur l'heure de jeu : un par tranche de cinq minutes, d'une à deux minutes et demie, qui s'installe en douceur. Sous le mauvais temps, un panneau solaire donne jusqu'à moitié moins et une éolienne jusqu'à un tiers de plus. Le réglage « mouvements réduits » du système montre moins de particules, et plus lentes.
+
+## Décoration et circulation
+
+Le menu de construction (A) les réunit sous « Décoration ».
+
+- **Fondation** (palier 2, 1 béton la dalle) : choisir deux coins, ou glisser, pour daller un rectangle de 32 cases de côté au plus. Les bâtiments se posent dessus. Les gisements, l'eau et les pentes restent nus. F sur une dalle nue l'enlève, et la pipette la reprend. Les fondations ne comptent pas dans la limite de 4 000 bâtiments, et les zones et les plans les emportent.
+- **Passerelle** (palier 1, une plaque et une tige la case) : un plancher au premier ou au deuxième étage, choisi avec la touche de hauteur. Au premier, elle passe au-dessus des convoyeurs ; au deuxième, au-dessus des machines. Les garde-corps se posent seuls sur les bords sans voisin ; on les franchit d'un saut.
+- **Escalier** (palier 1, deux plaques et deux tiges la marche) : monte d'un étage dans le sens de l'outil. Une, deux ou trois marches à la file forment une même volée, de plus en plus douce. Les véhicules s'y arrêtent.
+- **Mur** (palier 2, 2 bétons la case) : se raccorde à ses voisins, droit, en angle, en T ou en croix ; isolé, il se tourne comme une machine. Il arrête le marcheur et les véhicules, et une passerelle du premier étage peut passer au-dessus.
+- **Panneau** (palier 1, deux plaques et une tige) : affiche des deux côtés l'objet choisi en l'ouvrant (E). La pipette, C / V, les zones et les plans reprennent ce choix.
 
 ## Réglages et sauvegarde
 

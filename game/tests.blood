@@ -14,7 +14,7 @@ fn blank_world() -> World {
         body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
         cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041], wide: 0.0, noon: 0, memo: NO_MEMO,
         cycles: 0, bonus: [0; 8], charge: 0.0, clock: 0.5, marks: [NO_MARK; 16], cave: 0, cave_found: 0, cave_gems: 0, launches: 0,
-        stats: NO_STATS,
+        stats: NO_STATS, floor: [0; 8192],
     }
     reset(mut w, 5)
     w

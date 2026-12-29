@@ -134,6 +134,8 @@ pub fn g_empty(mut w: World, id: u32) -> u32 { empty_chest(mut w, id) }
 /// Réglage d'un côté (0 gauche, 1 devant, 2 droite) d'un répartiteur à filtre.
 @export("g_filter")
 pub fn g_filter(mut w: World, id: u32, side: u32, value: u32) -> u32 { if set_filter(mut w, id, side, value) { 1 } else { 0 } }
+@export("g_sign")
+pub fn g_sign(mut w: World, id: u32, item: u32) -> u32 { if set_sign(mut w, id, item) { 1 } else { 0 } }
 @export("g_ship")
 pub fn g_ship(mut w: World) -> u32 { if ship(mut w) { 1 } else { 0 } }
 /// Choisit une amélioration gagnée par les commandes sans fin.
@@ -297,6 +299,7 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_filter(mut w, 0, 0, 0)
     n += g_ship(mut w)
     n += g_improve(mut w, 0)
+    n += g_sign(mut w, 0, 0)
     n += g_sample(mut w)
     n += g_setup(mut w, 0)
     n += g_undo(mut w)

@@ -54,26 +54,29 @@ fn standing(w: World, b: Bld) -> u32 {
 
 /// La place est-elle libre pour ce bâtiment ? Mêmes règles qu'à la pose.
 fn room(w: World, b: Bld) -> bool {
+    if b.kind == FLOOR { return vacant(w, b) > 0 }
     if b.z == b.z2 { return fits(w, b.kind, b.x, b.y, b.z) }
     // Un élévateur occupe tous les étages qu'il relie.
     let (lo, hi) = span(b.kind, b.z, b.z2)
     clear(w, b.x, b.y, lo, hi)
 }
 
-fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { standing(w, c.put) != 0 } else { room(w, c.was) } }
+fn present(w: World, b: Bld) -> bool { if b.kind == FLOOR { laid(w, b) > 0 } else { standing(w, b) != 0 } }
+fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { present(w, c.put) } else { room(w, c.was) } }
 
 /// Le stock, plus ce que rendent les démontages de l'action, paie-t-il tout ce qu'il faut reposer ?
 fn affordable(mut w: World, from: u64, len: u64) -> bool {
     let stock = w.stock
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
-        if applies(w, c) { refund(mut w, price(c.put)) }
+        if applies(w, c) { refund(mut w, price_back(w, c.put)) }
     }
     let ok: bool = true
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
         if c.was.kind == 0 || !applies(w, c) { continue }
-        if can_pay(w, price(c.was), 1) { pay(mut w, price(c.was)) } else { ok = false }
+        let due = price_again(w, c.was)
+        if can_pay(w, due, 1) { pay(mut w, due) } else { ok = false }
     }
     w.stock = stock
     ok
@@ -81,6 +84,11 @@ fn affordable(mut w: World, from: u64, len: u64) -> bool {
 
 /// Repose un bâtiment tel qu'il était, sans ce qu'il contenait.
 fn rebuild(mut w: World, b: Bld) -> bool {
+    if b.kind == FLOOR {
+        pay(mut w, price_again(w, b))
+        pave(mut w, b)
+        return true
+    }
     if !put_at(mut w, b.kind, b.x, b.y, b.dir, b.z, b.z2) { return false }
     pay(mut w, price(b))
     let id = at_level(w, b.x, b.y, b.z)
@@ -103,7 +111,10 @@ pub fn undo(mut w: World) -> u32 {
     for k in 0..len {
         let c = w.memo.hist.log[(from + len - 1 - k) % LOG]
         if !applies(w, c) { continue }
-        if c.put.kind != 0 {
+        if c.put.kind == FLOOR {
+            refund(mut w, price_back(w, c.put))
+            unpave(mut w, c.put)
+        } else if c.put.kind != 0 {
             let id = standing(w, c.put)
             salvage(mut w, (id - 1).to_u64())
             // Une amélioration sur place garde les objets présents, même s'ils ont changé depuis la pose.

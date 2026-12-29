@@ -45,6 +45,8 @@ pub struct Zone {
     rot: u32, n: u32, tier: u32,
     /// Bilan à la case visée : foreuses écartées, pièces bloquées, limite atteinte, recettes encore verrouillées.
     skipped: u32, blocked: u32, full: u32, unset: u32,
+    /// Dalles prises par la zone, ou que poserait la copie.
+    slabs: u32,
     need: [u32; 48],
     state: [u32; 400],
     /// La copie : places relatives à sa case centrale, contenu vidé. `from0` est le côté d'arrivée
@@ -52,7 +54,7 @@ pub struct Zone {
     piece: [Bld; 400],
 }
 pub const NO_ZONE: Zone = Zone {
-    mode: 0, x1: 0, y1: 0, x2: 0, y2: 0, rev: 0, count: 0, rot: 0, n: 0, tier: 0, skipped: 0, blocked: 0, full: 0, unset: 0,
+    mode: 0, x1: 0, y1: 0, x2: 0, y2: 0, rev: 0, count: 0, rot: 0, n: 0, tier: 0, skipped: 0, blocked: 0, full: 0, unset: 0, slabs: 0,
     need: [0; 48], state: [0; 400], piece: [NO_BLD; 400],
 }
 
@@ -64,6 +66,7 @@ pub fn aimed(w: World) -> bool { inside(w.hx, w.hy) && (w.hx != -1 || w.hy != -1
 pub fn zone_off(mut w: World) {
     w.memo.zone.mode = ZONE_OFF
     w.memo.zone.count = 0
+    w.memo.zone.slabs = 0
 }
 
 /// Lâche l'outil et attend le premier coin.
@@ -105,6 +108,31 @@ fn taken(w: World) -> u32 {
     n
 }
 
+/// Dalles dans la zone fixée ou en cours de tracé.
+fn slabs_in(w: World) -> u32 {
+    if w.memo.zone.mode != ZONE_END && w.memo.zone.mode != ZONE_SET { return 0 }
+    let (lx, ly, hx, hy) = zone_rect(w)
+    laid(w, slab_piece(lx, ly, (hx - lx + 1).to_u32(), (hy - ly + 1).to_u32()))
+}
+
+/// Marque les dalles de la zone, pour les découper en rectangles.
+fn mark_slabs(mut w: World) {
+    let (lx, ly, hx, hy) = zone_rect(w)
+    clear_marks(mut w)
+    for y in ly..hy + 1 {
+        for x in lx..hx + 1 { if floored(w, x, y) { mark_cell(mut w, x - lx, y - ly) } }
+    }
+}
+
+/// Nombre de rectangles qu'il faut pour noter les dalles de la zone.
+fn slab_rects(mut w: World) -> u32 {
+    mark_slabs(mut w)
+    let (lx, ly, _, _) = zone_rect(w)
+    let n: u32 = 0
+    while pull_rect(mut w, lx, ly).kind != 0 { n += 1 }
+    n
+}
+
 /// Le second coin suit la case visée, sans dépasser le côté maximal.
 fn stretch(from: i32, to: i32) -> i32 {
     if to - from >= ZONE_SIDE { from + ZONE_SIDE - 1 } else if from - to >= ZONE_SIDE { from - ZONE_SIDE + 1 } else { to }
@@ -116,7 +144,12 @@ pub fn zone_aim(mut w: World) {
         w.memo.zone.x2 = stretch(w.memo.zone.x1, w.hx)
         w.memo.zone.y2 = stretch(w.memo.zone.y1, w.hy)
     }
-    if w.memo.zone.mode == ZONE_STAMP { check(mut w) } else { w.memo.zone.count = taken(w) }
+    if w.memo.zone.mode == ZONE_STAMP {
+        check(mut w)
+    } else {
+        w.memo.zone.count = taken(w)
+        w.memo.zone.slabs = slabs_in(w)
+    }
     w.memo.zone.rev = (w.memo.zone.rev + 1) % 1000000
 }
 
@@ -143,9 +176,21 @@ pub fn zone_click(mut w: World) -> u32 {
 pub fn zone_remove(mut w: World) -> u32 {
     if w.memo.zone.mode != ZONE_SET || w.riding != 0 { return NOTHING }
     let n = taken(w)
-    if n == 0 { return NOTHING }
-    if n.to_u64() > MAX_PLAN { return BLOCKED }
+    let rects = slab_rects(mut w)
+    if n + rects == 0 { return NOTHING }
+    // Au-delà, l'action ne s'annulerait plus d'un coup.
+    if (n + rects).to_u64() > MAX_PLAN { return BLOCKED }
     let done: u32 = 0
+    mark_slabs(mut w)
+    let (lx, ly, _, _) = zone_rect(w)
+    while true {
+        let r = pull_rect(mut w, lx, ly)
+        if r.kind == 0 { break }
+        refund(mut w, price_back(w, r))
+        unpave(mut w, r)
+        note(mut w, NO_BLD, r, done > 0)
+        done += 1
+    }
     for i in 0..w.top.to_u64() {
         let b = w.blds[i]
         if !zone_takes(w, b) { continue }
@@ -184,6 +229,12 @@ fn turn(x: i32, y: i32, rot: u32) -> (i32, i32) {
 pub fn placed(w: World, i: u64) -> Bld {
     let p = w.memo.zone.piece[i]
     let rot = w.memo.zone.rot
+    if p.kind == FLOOR {
+        // Un rectangle tourne par ses deux coins opposés.
+        let (ax, ay) = turn(p.x, p.y, rot)
+        let (bx, by) = turn(p.x + p.recipe.to_i32() - 1, p.y + p.opt.to_i32() - 1, rot)
+        return slab_piece(w.hx + (if ax < bx { ax } else { bx }), w.hy + (if ay < by { ay } else { by }), ((bx - ax).abs() + 1).to_u32(), ((by - ay).abs() + 1).to_u32())
+    }
     let (x, y) = turn(p.x, p.y, rot)
     // Les deux vitesses sont liées aux axes du monde. Les filtres suivent déjà le bâtiment.
     let opt = if p.kind == CROSS && rot % 2 == 1 { ((p.opt & 1) << 1) | (p.opt >> 1) } else { p.opt }
@@ -195,9 +246,20 @@ pub fn placed(w: World, i: u64) -> Bld {
 pub fn zone_copy(mut w: World) -> u32 {
     if w.memo.zone.mode != ZONE_SET || w.riding != 0 { return NOTHING }
     let n = taken(w)
-    if n == 0 { return NOTHING }
-    if n.to_u64() > MAX_PLAN { return BLOCKED }
+    let all = n + slab_rects(mut w)
+    if all == 0 { return NOTHING }
+    if all.to_u64() > MAX_PLAN { return BLOCKED }
     let (lx, ly, hx, hy) = (LOW + SIZE, LOW + SIZE, LOW, LOW)
+    let (zx, zy, fx, fy) = zone_rect(w)
+    for y in zy..fy + 1 {
+        for x in zx..fx + 1 {
+            if !floored(w, x, y) { continue }
+            if x < lx { lx = x }
+            if y < ly { ly = y }
+            if x > hx { hx = x }
+            if y > hy { hy = y }
+        }
+    }
     for i in 0..w.top.to_u64() {
         let b = w.blds[i]
         if !zone_takes(w, b) { continue }
@@ -218,7 +280,14 @@ pub fn zone_copy(mut w: World) -> u32 {
         }
         k += 1
     }
-    adopt(mut w, n)
+    mark_slabs(mut w)
+    while true {
+        let r = pull_rect(mut w, zx, zy)
+        if r.kind == 0 { break }
+        w.memo.zone.piece[k] = Bld { x: r.x - (lx + hx) / 2, y: r.y - (ly + hy) / 2, ..r }
+        k += 1
+    }
+    adopt(mut w, all)
     STARTED
 }
 
@@ -233,6 +302,7 @@ fn adopt(mut w: World, n: u32) {
         let level = tier_of(if any_quick(p) { FAST_BELT } else { p.kind })
         if level > tier { tier = level }
         w.memo.zone.piece[i].from0 = arrival(w, p)
+        w.memo.zone.piece[i].turn = plan_shape(w, p)
     }
     w.memo.zone.tier = tier
     w.memo.zone.mode = ZONE_STAMP
@@ -274,33 +344,46 @@ pub fn zone_paste(mut w: World) -> u32 {
     STARTED
 }
 
+/// Le rectangle de dalles trouve-t-il partout un sol qui le porte ?
+pub fn pavable_all(w: World, b: Bld) -> bool {
+    for j in 0..b.opt.to_i32() {
+        for i in 0..b.recipe.to_i32() { if !floored(w, b.x + i, b.y + j) && !paveable(w, b.x + i, b.y + j) { return false } }
+    }
+    true
+}
+
 /// Vérifie la copie à la case visée : état de chaque pièce, coût total et empêchements.
 fn check(mut w: World) {
     let count: u32 = 0
     let skipped: u32 = 0
     let blocked: u32 = 0
     let unset: u32 = 0
+    let slabs: u32 = 0
     for k in 0..ITEMS { w.memo.zone.need[k] = 0 }
     let seen = aimed(w)
     for i in 0..w.memo.zone.n.to_u64() {
         let b = placed(w, i)
         // Tant que rien n'est visé, on annonce le coût de la copie entière.
-        let state = if !seen { FREE } else if is_miner(b.kind) && !on_deposit(b.x, b.y) { SKIPPED } else if room(w, b) { FREE } else { TAKEN }
+        let floor = b.kind == FLOOR
+        let state = if !seen { FREE } else if is_miner(b.kind) && !on_deposit(b.x, b.y) { SKIPPED } else if floor { if pavable_all(w, b) { FREE } else { TAKEN } } else if room(w, b) { FREE } else { TAKEN }
         w.memo.zone.state[i] = state
         if state == SKIPPED {
             skipped += 1
             continue
         }
         if state == TAKEN { blocked += 1 }
-        count += 1
-        let c = price(b)
+        let times: u32 = if !floor { 1 } else if seen { vacant(w, b) } else { b.recipe * b.opt }
+        if floor { slabs += times } else { count += 1 }
+        let c = scaled(if floor { cost(FLOOR) } else { price(b) }, times)
         for l in [c.a, c.b, c.c] { if l.n > 0 { w.memo.zone.need[l.item.to_u64()] += l.n } }
+        if floor { continue }
         let q = recipe(b.recipe)
         if q.machine == b.kind && q.tier > w.level { unset += 1 }
     }
     let used: u64 = 0
     for i in 0..w.top.to_u64() { if w.blds[i].kind != 0 { used += 1 } }
     w.memo.zone.count = count
+    w.memo.zone.slabs = slabs
     w.memo.zone.skipped = skipped
     w.memo.zone.blocked = blocked
     w.memo.zone.unset = unset
@@ -312,7 +395,7 @@ pub fn stamp_state(w: World) -> u32 {
     if w.memo.zone.mode != ZONE_STAMP || !aimed(w) { return STAMP_NONE }
     if w.memo.zone.tier > w.level { return STAMP_LOCKED }
     if w.memo.zone.blocked > 0 { return STAMP_BLOCKED }
-    if w.memo.zone.count == 0 { return STAMP_NONE }
+    if w.memo.zone.count + w.memo.zone.slabs == 0 { return STAMP_NONE }
     if w.memo.zone.full == 1 { return STAMP_FULL }
     for k in 0..ITEMS { if w.memo.zone.need[k] > w.stock[k] { return STAMP_LACKING } }
     STAMP_OK
@@ -329,6 +412,11 @@ fn stamp(mut w: World) -> u32 {
     for i in 0..w.memo.zone.n.to_u64() {
         if w.memo.zone.state[i] != FREE { continue }
         let b = placed(w, i)
+        if b.kind == FLOOR {
+            pay(mut w, price_again(w, b))
+            done = lay_floor(mut w, b, done)
+            continue
+        }
         if !rebuild(mut w, b) { continue }
         let new = at_level(w, b.x, b.y, b.z)
         let put = w.blds[(new - 1).to_u64()]
@@ -368,13 +456,17 @@ fn plannable(kind: u32) -> bool { kind < KINDS.to_u32() && kind != HUB && !is_ca
 fn read_piece(data: [u32], i: u64) -> Bld {
     let o = i * WORDS
     let kind = data[o]
+    let side = ZONE_SIDE.to_u32()
     let far = (ZONE_SIDE * 2).to_u32()
     let s = data[o + 3]
     if !plannable(kind) || data[o + 1] > far || data[o + 2] > far || s >= 64 { return NO_BLD }
     let z = (s >> 2) & 3
     let z2 = (s >> 4) & 3
-    // Seul l'élévateur relie deux étages ; une machine reste au sol.
-    if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT) || half(kind) > 0 && z != 0 { return NO_BLD }
+    if kind == FLOOR && (s != 0 || data[o + 4] == 0 || data[o + 4] > side || data[o + 5] == 0 || data[o + 5] > side) { return NO_BLD }
+    // Seuls élévateur et escalier relient deux étages ; une machine reste au sol, une passerelle jamais.
+    if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT || kind == STAIRS) || half(kind) > 0 && z != 0 { return NO_BLD }
+    if kind == STAIRS && z2 != z + 1 || kind == WALKWAY && z == 0 || (kind == WALL || kind == SIGN) && z != 0 { return NO_BLD }
+    if kind == SIGN && data[o + 5].to_u64() >= ITEMS { return NO_BLD }
     let opt = if is_source(kind) { 0 } else { data[o + 5] }
     if kind == CHEST && opt != 0 || kind == LIFT && opt > 1 || kind == CROSS && opt > 3 { return NO_BLD }
     if kind == SORTER {
@@ -386,6 +478,10 @@ fn read_piece(data: [u32], i: u64) -> Bld {
 
 /// Deux pièces occupent-elles une même case ?
 fn overlap(a: Bld, b: Bld) -> bool {
+    // Les dalles passent sous les bâtiments ; entre elles, deux rectangles ne se recouvrent pas.
+    if a.kind == FLOOR || b.kind == FLOOR {
+        return a.kind == b.kind && a.x < b.x + b.recipe.to_i32() && b.x < a.x + a.recipe.to_i32() && a.y < b.y + b.opt.to_i32() && b.y < a.y + a.opt.to_i32()
+    }
     let h = half(a.kind) + half(b.kind)
     let (lo, hi) = span(a.kind, a.z, a.z2)
     let (low, high) = span(b.kind, b.z, b.z2)
@@ -422,8 +518,9 @@ pub fn zone_status(w: World, mut out: [f32]) {
 }
 
 /// Détail pour le panneau : mode, bâtiments, foreuses écartées, pièces bloquées, recettes encore
-/// verrouillées, taille de la copie, palier qu'elle demande, puis son coût en chaque objet.
+/// verrouillées, taille de la copie, palier qu'elle demande, son coût en chaque objet, puis ses dalles.
 pub fn zone_info(w: World, mut out: [f32]) {
+    out[7 + ITEMS] = w.memo.zone.slabs.to_f32()
     out[0] = w.memo.zone.mode.to_f32()
     out[1] = w.memo.zone.count.to_f32()
     out[2] = w.memo.zone.skipped.to_f32()
