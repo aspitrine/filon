@@ -88,3 +88,213 @@ test "le journal garde les grosses actions entières et oublie les plus ancienne
     for _ in 0..DEPTH { note(mut w, b, NO_BLD, false) }
     assert w.memo.hist.n.to_u64() == DEPTH && w.memo.hist.used.to_u64() == DEPTH
 }
+
+/// Choisit une zone et la copie.
+fn take_copy(mut w: World, x1: i32, y1: i32, x2: i32, y2: i32) {
+    select(mut w, x1, y1, x2, y2)
+    assert zone_copy(mut w) == STARTED && w.memo.zone.mode == ZONE_STAMP
+}
+fn click_on(mut w: World, x: i32, y: i32) -> u32 {
+    face(mut w, x, y)
+    click(mut w)
+}
+fn layer(w: World, x: i32, y: i32, z: u32) -> Bld { w.blds[(at_level(w, x, y, z) - 1).to_u64()] }
+
+test "la copie reprend les réglages, jamais le contenu, se paie en entier et s'annule d'un coup" {
+    let w = blank_world()
+    w.level = 4
+    put_bld(mut w, SMELTER, 20, 20, 1)
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].a = 3
+    w.blds[i].opt = 0x80000007
+    put_bld(mut w, BELT, 20, 22, 1)
+    w.blds[(at(w, 20, 22) - 1).to_u64()].item0 = IRON
+    take_copy(mut w, 15, 15, 25, 25)
+    assert w.memo.zone.n == 2 && w.tool == 0
+    let stock = w.stock
+    // La copie est centrée sur la case visée : le milieu de ce qu'elle recouvre, ici la fonderie.
+    assert click_on(mut w, 40, 20) == PLACED
+    let a = bld_at(w, 40, 20)
+    assert a.kind == SMELTER && a.recipe == 3 && a.opt == 0x80000007 && a.dir == 1 && a.a == 0
+    let b = bld_at(w, 40, 22)
+    assert b.kind == BELT && b.dir == 1 && b.item0 == 0
+    assert have(w, PLATE) == stock[PLATE.to_u64()] - 9 && have(w, ROD) == stock[ROD.to_u64()] - 4
+    // La copie reste en main, et la place est prise.
+    assert w.memo.zone.mode == ZONE_STAMP && click(mut w) == BLOCKED
+    assert undo(mut w) == REMOVED && at(w, 40, 20) == 0 && at(w, 40, 22) == 0 && same_stock(stock, w) && undo(mut w) == NOTHING
+}
+
+test "tourner de quart en quart déplace et oriente tout : étages, élévateurs et croisements compris" {
+    let w = blank_world()
+    w.stock[PLATE.to_u64()] = 500
+    take(mut w, BELT)
+    set_height(mut w, 1)
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 26, 20) == PLACED
+    let _ = put_at(mut w, LIFT, 19, 20, 0, 0, 1)
+    take(mut w, BELT)
+    assert click_at(mut w, 23, 17) == STARTED && click_at(mut w, 23, 23) == PLACED
+    let _ = put_at(mut w, CROSS, 30, 20, 3, 0, 0)
+    take_copy(mut w, 15, 15, 30, 25)
+    let n = w.memo.zone.n
+    for rot in 0..4u32 {
+        assert w.memo.zone.rot == rot
+        rotate(mut w, 1)
+    }
+    assert w.memo.zone.rot == 0
+    rotate(mut w, 1)
+    let belts = count(w, BELT)
+    let stock = w.stock
+    assert click_on(mut w, 60, 60) == PLACED
+    assert count(w, BELT) == 2 * belts && count(w, LIFT) == 2 && count(w, CROSS) == 2
+    // Le centre de la zone copiée est (24, 20) : +x devient +y.
+    let lift = layer(w, 60, 55, 0)
+    assert lift.kind == LIFT && lift.dir == 1 && lift.z == 0 && lift.z2 == 1
+    assert layer(w, 60, 59, 1).dir == 1 && layer(w, 60, 59, 0).dir == 2
+    assert layer(w, 60, 66, 0).kind == CROSS && layer(w, 60, 66, 0).dir == 0
+    // La ligne collée transporte comme l'originale.
+    assert push_at(mut w, 60, 55, 0, 1, IRON)
+    run(mut w, 12)
+    assert layer(w, 60, 62, 1).item0 == IRON
+    assert undo(mut w) == REMOVED && count(w, BELT) == belts && same_stock(stock, w) && n > 0
+}
+
+test "une pose est tout ou rien : case occupée ou matériaux manquants, rien ne bouge" {
+    let w = blank_world()
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    put_bld(mut w, SMELTER, 24, 20, 0)
+    take_copy(mut w, 18, 18, 26, 22)
+    put_bld(mut w, BELT, 43, 21, 0)
+    let stock = w.stock
+    face(mut w, 40, 20)
+    assert w.memo.zone.blocked == 1 && stamp_state(w) == STAMP_BLOCKED && click(mut w) == BLOCKED
+    w.stock[PLATE.to_u64()] = 15
+    face(mut w, 60, 20)
+    assert stamp_state(w) == STAMP_LACKING && click(mut w) == LACKING && count(w, SMELTER) == 2
+    w.stock[PLATE.to_u64()] = 16
+    assert stamp_state(w) == STAMP_OK && click(mut w) == PLACED && count(w, SMELTER) == 4 && have(w, PLATE) == 0
+    assert have(w, ROD) == stock[ROD.to_u64()] - 8
+}
+
+test "une foreuse sans gisement est laissée de côté et signalée, le reste se pose" {
+    let w = blank_world()
+    put_bld(mut w, MINER, 33, 46, 0)
+    put_bld(mut w, BELT, 35, 46, 0)
+    take_copy(mut w, 30, 44, 37, 48)
+    let plates = have(w, PLATE)
+    face(mut w, 20, 20)
+    assert w.memo.zone.skipped == 1 && w.memo.zone.count == 1 && stamp_state(w) == STAMP_OK
+    assert click(mut w) == PLACED && count(w, MINER) == 1 && have(w, PLATE) == plates - 1
+    // La copie est centrée sur la foreuse : visée sur le charbon, elle y tombe.
+    face(mut w, NODE[12].x, NODE[12].y)
+    assert w.memo.zone.skipped == 0 && click(mut w) == PLACED
+    assert count(w, MINER) == 2 && bld_at(w, NODE[12].x, NODE[12].y).recipe == COAL
+}
+
+test "les paliers sont respectés : bâtiment verrouillé refusé, recette verrouillée non reprise" {
+    let w = blank_world()
+    w.level = 3
+    put_bld(mut w, ASSEMBLER, 20, 20, 0)
+    take_copy(mut w, 18, 18, 22, 22)
+    w.level = 2
+    for i in 0..ITEMS { w.stock[i] = 100 }
+    face(mut w, 40, 20)
+    assert stamp_state(w) == STAMP_LOCKED && click(mut w) == BLOCKED && count(w, ASSEMBLER) == 1
+    w.level = 4
+    put_bld(mut w, SMELTER, 60, 20, 0)
+    assert set_recipe(mut w, at(w, 60, 20), 3)
+    take_copy(mut w, 58, 18, 62, 22)
+    w.level = 0
+    face(mut w, 70, 20)
+    assert w.memo.zone.unset == 1 && click(mut w) == PLACED && bld_at(w, 70, 20).recipe == 0
+}
+
+test "la limite de 4 000 bâtiments et celle d'un plan refusent sans rien poser" {
+    let w = blank_world()
+    for x in 0..10i32 { let _ = put_bld(mut w, BELT, x, 0, 0) }
+    take_copy(mut w, 0, 0, 9, 0)
+    for i in 0..MAX_BLDS - 16 { let _ = put_bld(mut w, BELT, 100 + (i % 100).to_i32(), 100 + (i / 100).to_i32(), 0) }
+    let stock = w.stock
+    face(mut w, 30, 30)
+    assert stamp_state(w) == STAMP_FULL && click(mut w) == BLOCKED && same_stock(stock, w) && at(w, 30, 30) == 0
+    select(mut w, 100, 100, 199, 110)
+    assert zone_copy(mut w) == BLOCKED && w.memo.zone.n == 10
+}
+
+test "la copie survit au changement d'outil, pas à la nouvelle partie" {
+    let w = blank_world()
+    assert zone_paste(mut w) == NOTHING
+    put_bld(mut w, BELT, 20, 20, 0)
+    take_copy(mut w, 20, 20, 20, 20)
+    take(mut w, BELT)
+    assert !zoning(w) && zone_paste(mut w) == STARTED && w.memo.zone.mode == ZONE_STAMP && w.tool == 0
+    reset(mut w, 5)
+    assert !zoning(w) && zone_paste(mut w) == NOTHING
+}
+
+test "le plus grand plan se pose, s'annule et ne sature pas l'aperçu" {
+    let w = blank_world()
+    for i in 0..ITEMS { w.stock[i] = 50000 }
+    w.level = ORDERS
+    for y in 0..16i32 { for x in 0..25i32 { let _ = put_bld(mut w, BELT, 100 + x, 100 + y, 0) } }
+    take_copy(mut w, 100, 100, 124, 115)
+    assert w.memo.zone.n == 400
+    let stock = w.stock
+    face(mut w, 20, 20)
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[COUNTS + M_STRAIGHT] == 800.0
+    assert click(mut w) == PLACED && count(w, BELT) == 800
+    assert undo(mut w) == REMOVED && count(w, BELT) == 400 && same_stock(stock, w)
+}
+
+test "des zones et des copies au hasard ne créent ni ne détruisent de matériaux" (seed: u64, mut random: std.Tape) {
+    let w = blank_world()
+    w.level = 5
+    w.seed = seed.to_u32() | 1
+    for i in 0..ITEMS { w.stock[i] = 600 }
+    for _ in 0..50u64 {
+        let kept: [u32; 5] = [owned(w, PLATE), owned(w, ROD), owned(w, SCREW), owned(w, CABLE), owned(w, CONCRETE)]
+        let x = 26 + random.pick(30).to_i32()
+        let y = 34 + random.pick(30).to_i32()
+        match random.pick(8) {
+            0 => {
+                take(mut w, 1 + random.pick(7).to_u32())
+                let _ = click_at(mut w, x, y)
+            }
+            1 => {
+                take(mut w, BELT)
+                set_height(mut w, random.pick(3).to_u32())
+                let _ = click_at(mut w, x, y)
+                let _ = click_at(mut w, x + random.pick(9).to_i32() - 4, y + random.pick(9).to_i32() - 4)
+            }
+            2 => {
+                select(mut w, x, y, x + random.pick(16).to_i32(), y + random.pick(16).to_i32())
+                let _ = zone_remove(mut w)
+            }
+            3 => {
+                select(mut w, x, y, x + random.pick(16).to_i32(), y + random.pick(16).to_i32())
+                let _ = zone_copy(mut w)
+            }
+            4 => { let _ = zone_paste(mut w) }
+            5 => { rotate(mut w, 1 + random.pick(3).to_u32()) }
+            6 => { let _ = undo(mut w) }
+            _ => { let _ = click_on(mut w, x, y) }
+        }
+        assert owned(w, PLATE) == kept[0] && owned(w, ROD) == kept[1] && owned(w, SCREW) == kept[2] && owned(w, CABLE) == kept[3] && owned(w, CONCRETE) == kept[4]
+        for _ in 0..3u64 { simulate(mut w, DT) }
+    }
+    while undo(mut w) != NOTHING {}
+    // La grille et les bâtiments se répondent toujours, à tous les étages.
+    for i in 0..CELLS * 3 {
+        let id = w.grid[i].to_u32()
+        assert id == 0 || w.blds[(id - 1).to_u64()].kind != 0
+    }
+    for i in 0..MAX_BLDS {
+        let b = w.blds[i]
+        if b.kind == 0 { continue }
+        let (lo, hi) = span(b.kind, b.z, b.z2)
+        let h = half(b.kind)
+        for z in lo..hi + 1 { for q in 0..2 * h + 1 { for p in 0..2 * h + 1 { assert at_level(w, b.x - h + p, b.y - h + q, z) == i.to_u32() + 1 } } }
+    }
+}

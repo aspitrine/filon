@@ -17,7 +17,8 @@ const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câb
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const RUN = 1, JUMP = 2, CROUCH = 4, CALM = 8, DIG = 1, DISMANTLE = 2, CRAFT = 3, SEARCH = 4, JET_TIER = 3;
 // Zones : places dans l'image (à partir de `EXTRA`), modes et commandes de `g_zone`.
-const Z = { START: 1, END: 2, SET: 3, OFF: 0, REMOVE: 2 }, PLAN_MAX = 400;
+const Z = { START: 1, END: 2, SET: 3, STAMP: 4, OFF: 0, REMOVE: 2, COPY: 3, PASTE: 4 }, PLAN_MAX = 400;
+const STAMP = { NONE: 0, OK: 1, BLOCKED: 2, LACKING: 3, LOCKED: 4, FULL: 5 };
 let ZONE;
 const R = { NOTHING: 0, PLACED: 1, BLOCKED: 2, LACKING: 3, STARTED: 4, REMOVED: 5, OPENED: 6, GAINED: 7, FOUND: 8 };
 const SAVE = "filon.save";
@@ -77,6 +78,11 @@ async function loadGame() {
     setup: (paste) => w.g_setup(world, paste ? 1 : 0) >>> 0,
     undo: () => w.g_undo(world) >>> 0,
     zone: (what) => w.g_zone(world, what) >>> 0,
+    zoneInfo() {
+      w.g_zone_info(world, scratch, scratchFloats);
+      const v = view(scratch, 7 + sizes[0]);
+      return { mode: v[0], count: v[1], skipped: v[2], blocked: v[3], unset: v[4], n: v[5], tier: v[6], cost: Array.from(v.subarray(7), (n, item) => [item, n]).filter(([, n]) => n > 0) };
+    },
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     ship: () => w.g_ship(world) === 1,

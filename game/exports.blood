@@ -45,19 +45,22 @@ pub fn g_setup(mut w: World, paste: u32) -> u32 { if paste == 0 { copy_setup(mut
 /// Annule la dernière pose ou le dernier démontage.
 @export("g_undo")
 pub fn g_undo(mut w: World) -> u32 { undo(mut w) }
-/// Zone rectangulaire : 0 arrêter, 1 en choisir une, 2 démonter ce qu'elle contient.
+/// Zone rectangulaire : 0 arrêter, 1 en choisir une, 2 démonter ce qu'elle contient, 3 le copier,
+/// 4 reprendre la dernière copie.
 @export("g_zone")
 pub fn g_zone(mut w: World, what: u32) -> u32 {
     match what {
         1 => zone_start(mut w),
         2 => zone_remove(mut w),
+        3 => zone_copy(mut w),
+        4 => zone_paste(mut w),
         _ => {
             zone_stop(mut w)
             NOTHING
         }
     }
 }
-/// Détail de la zone, à la demande : mode, nombre de bâtiments.
+/// Détail de la zone ou de la copie, à la demande.
 @export("g_zone_info")
 pub fn g_zone_info(w: World, mut out: [f32]) { zone_info(w, mut out) }
 @export("g_height")

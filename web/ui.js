@@ -13,7 +13,7 @@ function labelKeys() {
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
   const help = coarse
     ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
-    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("zone"), "démonter une zone"], ["Clic molette", "pipette"], [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
+    : [[move, "marcher, conduire"], [kk("run"), "courir"], [kk("jump"), "sauter, propulseur"], [kk("crouch"), "glisser, plonger"], [kk("use"), "utiliser, extraire"], [kk("build"), "construire"], [`Molette, ${kk("rotate")}`, "tourner"], [kk("height"), "hauteur des convoyeurs"], [kk("remove"), "démonter"], [kk("zone"), "zone : démonter, copier"], ["Clic molette", "pipette"], [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"], [kk("inv"), "inventaire"], [kk("map"), "carte"], [kk("drone"), "vue drone"], [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"], ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -119,19 +119,37 @@ function hint() {
 // ── Zones ───────────────────────────────────────────────────────────────────
 const zoneMode = () => f[ZONE];
 const many = (n, one) => `${n} ${one}${n > 1 ? "s" : ""}`;
-/** Panneau de la zone : ce qu'elle prend et ce qu'on peut en faire. */
+/** Détail de la zone, relu seulement quand Blood l'a recalculé. */
+let zone = null;
+const readZone = () => { set("zoneRev", `${f[ZONE]}|${f[ZONE + 1]}`, () => { zone = game.zoneInfo(); }); return zone; };
+/** Ce qui empêche de poser la copie. */
+function zoneWhy(verdict, z) {
+  if (verdict === STAMP.BLOCKED) return `${many(z.blocked, "bâtiment")} sur une case occupée ou impraticable`;
+  if (verdict === STAMP.LACKING) return "Matériaux insuffisants";
+  if (verdict === STAMP.LOCKED) return `Débloqué après le palier ${z.tier}`;
+  if (verdict === STAMP.FULL) return "Limite de 4 000 bâtiments atteinte";
+  return "";
+}
+const drills = (n) => (n > 1 ? `${n} foreuses sans gisement ignorées` : "1 foreuse sans gisement ignorée");
+/** Panneau de la zone : ce qu'elle prend, ce que coûte la copie et ce qu'on peut en faire. */
 function refreshZone() {
   const mode = zoneMode();
-  set("zone", mode ? `${mode}|${f[ZONE + 2]}|${f[ZONE + 3]}` : "", () => {
-    $("zone").hidden = !mode;
-    $("bZone").setAttribute("aria-pressed", String(mode > 0));
-    if (!mode) return;
-    const n = f[ZONE + 2], act = coarse ? "Touchez" : "Cliquez";
-    $("zoneT").textContent = mode === Z.START ? "Zone" : `Zone : ${many(n, "bâtiment")}`;
-    $("zoneS").textContent = mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.`
-      : n > PLAN_MAX ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : n ? "La base n'est jamais prise." : "Aucun bâtiment ici.";
-    $("zDel").hidden = mode !== Z.SET;
-    $("zDel").disabled = !n || n > PLAN_MAX;
+  set("bZone", mode > 0, (v) => $("bZone").setAttribute("aria-pressed", String(v)));
+  if (!mode) { set("zone", "", () => { $("zone").hidden = true; }); return; }
+  const z = readZone(), verdict = f[ZONE + 3], stamp = mode === Z.STAMP;
+  set("zone", [mode, z.count, z.skipped, z.blocked, z.unset, z.n, verdict, ...z.cost.flatMap(([i, n]) => [i, n, f[STOCK + i]])].join(), () => {
+    const act = coarse ? "Touchez" : "Cliquez", many400 = !stamp && z.count > PLAN_MAX;
+    $("zone").hidden = false;
+    $("zoneT").textContent = stamp ? `Copie : ${many(z.count, "bâtiment")}` : mode === Z.START ? "Zone" : `Zone : ${many(z.count, "bâtiment")}`;
+    const lines = stamp
+      ? [zoneWhy(verdict, z), z.skipped ? drills(z.skipped) : "", z.unset ? `${many(z.unset, "recette")} pas encore débloquée${z.unset > 1 ? "s" : ""}` : "", !verdict && coarse ? "Touchez l'emplacement." : ""]
+      : [mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.` : many400 ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : z.count ? "La base n'est jamais prise." : "Aucun bâtiment ici."];
+    $("zoneS").textContent = lines.filter(Boolean).join(" · ");
+    $("zoneC").replaceChildren(...(stamp ? costList(z.cost) : []));
+    for (const id of ["zDel", "zCopy"]) { $(id).hidden = mode !== Z.SET; $(id).disabled = !z.count || many400; }
+    $("zPaste").hidden = mode !== Z.START || !z.n;
+    $("zPut").hidden = !stamp || !coarse;
+    $("zPut").disabled = verdict !== STAMP.OK;
   });
 }
 /** Démonte la zone fixée. */
@@ -141,6 +159,13 @@ function zoneRemove() {
   if (r === R.REMOVED) toast(`${many(n, "bâtiment")} démonté${n > 1 ? "s" : ""}`);
   else toast(r === R.BLOCKED ? `Trop de bâtiments : ${PLAN_MAX} au plus` : "Aucun bâtiment dans la zone");
 }
+/** Copie la zone fixée et la prend en main. */
+function zoneCopy() {
+  const r = game.zone(Z.COPY);
+  sound.act(r);
+  if (r !== R.STARTED) toast(r === R.BLOCKED ? `Trop de bâtiments : ${PLAN_MAX} au plus` : "Aucun bâtiment à copier");
+}
+function zonePaste() { sound.act(game.zone(Z.PASTE)); }
 /** Entre dans la sélection d'une zone, ou la quitte. */
 function toggleZone() {
   if (state !== "play") return;
@@ -148,10 +173,12 @@ function toggleZone() {
   sound.act(game.zone(zoneMode() ? Z.OFF : Z.START));
 }
 function zoneLine() {
-  const mode = zoneMode(), n = f[ZONE + 2], act = coarse ? "touchez" : "cliquez", name = "<strong>Zone</strong>";
+  const mode = zoneMode(), n = f[ZONE + 2], act = coarse ? "touchez" : "cliquez", name = "<strong>Zone</strong>", key = (a, t) => (coarse ? "" : ` · <kbd>${kk(a)}</kbd> ${t}`);
   if (mode === Z.START) return `${name} · ${act} le premier coin`;
   if (mode === Z.END) return `${name} · ${act} le coin opposé · ${many(n, "bâtiment")}`;
-  return `${name} · ${many(n, "bâtiment")}${coarse || !n ? "" : ` · <kbd>${kk("remove")}</kbd> démonter`}`;
+  if (mode === Z.SET) return `${name} · ${many(n, "bâtiment")}${n ? key("remove", "démonter") + key("copy", "copier") : ""}`;
+  const why = zoneWhy(f[ZONE + 3], readZone()), tail = key("rotate", "tourner");
+  return `<strong>Copie</strong> · ${why ? `<span class="bad">${why.toLowerCase()}</span>` : coarse ? "choisissez l'emplacement" : "cliquez pour poser"}${tail}`;
 }
 
 // ── Invite sous le viseur ───────────────────────────────────────────────────
@@ -496,9 +523,12 @@ function changeHeight(by = 1) {
   sound.act(R.STARTED);
 }
 function act() {
+  const stamp = zoneMode() === Z.STAMP ? game.zoneInfo() : null, verdict = f[ZONE + 3];
   const r = game.click();
   sound.act(r);
   if (r === R.LACKING) toast("Matériaux insuffisants");
+  if (stamp && r === R.PLACED) toast(`${many(stamp.count, "bâtiment")} posé${stamp.count > 1 ? "s" : ""}${stamp.skipped ? ` · ${drills(stamp.skipped)}` : ""}`);
+  if (stamp && r === R.BLOCKED) toast(zoneWhy(verdict, stamp));
   if (r === R.OPENED && (drone || coarse)) openMachine();
   return r;
 }
@@ -596,6 +626,8 @@ function bindKeys() {
     else if (a === "build") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
     else if (a === "inv") open("inv");
     else if (a === "remove" && zoneMode() === Z.SET) zoneRemove();
+    else if (a === "copy" && zoneMode() === Z.SET) zoneCopy();
+    else if (a === "paste" && zoneMode()) zonePaste();
     else if (a === "zone") toggleZone();
     else if (a === "remove") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
     else if (a === "rotate") { game.rotate(); sound.act(R.STARTED); }
@@ -635,7 +667,7 @@ function bindMouse() {
     if (state !== "play") return;
     if (drone) { game.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003)); return; }
     // À pied, la molette tourne l'hologramme. La hauteur a sa propre touche : un effleurement du pavé tactile la changeait.
-    if (e.timeStamp - mouse.last < 110 || Math.abs(e.deltaY) < 4 || !f[36] || f[36] === REMOVE) return;
+    if (e.timeStamp - mouse.last < 110 || Math.abs(e.deltaY) < 4 || ((!f[36] || f[36] === REMOVE) && zoneMode() !== Z.STAMP)) return;
     mouse.last = e.timeStamp;
     game.rotate(e.deltaY < 0 ? 3 : 1);
     sound.act(R.STARTED);
@@ -683,6 +715,8 @@ function bindTouch() {
     if (e.type === "pointerup" && travel <= 9 && state === "play") {
       place(t);
       f = game.draw(innerWidth / innerHeight);
+      // En vue drone, toucher déplace seulement la copie : « Poser » la confirme.
+      if (drone && zoneMode() === Z.STAMP) return;
       // Le doigt est levé : sans ça, l'aperçu resterait en rouge sur ce qu'on vient de poser.
       if (act() === R.PLACED && drone) mouse.y = 50;
     }
@@ -749,7 +783,7 @@ function bindButtons() {
   $("tHeight").onclick = () => changeHeight();
   $("tCancel").onclick = cancel;
   $("bZone").onclick = () => { toggleZone(); $("bZone").blur(); };
-  $("zDel").onclick = () => { zoneRemove(); $("zDel").blur(); };
+  for (const [id, go] of [["zDel", zoneRemove], ["zCopy", zoneCopy], ["zPaste", zonePaste], ["zPut", () => act()]]) $(id).onclick = () => { go(); $(id).blur(); };
   $("zStop").onclick = () => { game.tool(0); $("zStop").blur(); };
   $("tUndo").onclick = undo;
   for (const [id, paste] of [["mCopy", false], ["mPaste", true]]) $(id).onclick = () => { setup(paste); $("mach").close(); };

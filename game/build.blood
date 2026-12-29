@@ -390,8 +390,11 @@ fn rotate_end(mut w: World, turn: u32) {
 
 /// Tourne l'outil, l'arrivée du convoyeur en cours, ou la machine visée si les mains sont libres.
 pub fn rotate(mut w: World, turn: u32) {
-    // En zone, rien à tourner : surtout pas la machine visée.
-    if zoning(w) { return }
+    // En zone, seule la copie tourne : surtout pas la machine visée.
+    if zoning(w) {
+        zone_rotate(mut w, turn)
+        return
+    }
     if w.tool == BELT && w.laying != 0 {
         rotate_end(mut w, turn)
         return

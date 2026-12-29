@@ -22,10 +22,11 @@ pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
 pub const MODELS: u64 = 53
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
+/// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
 pub const CAP: [u32; 53] = [
-    3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
-    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 700, 900,
-    1800, 1800, 500, 500, 1,
+    4000, 1300, 1300, 900, 900, 440, 40, 700, 700, 300, 600, 200, 560, 160,
+    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
+    2200, 2200, 900, 900, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
 ]
@@ -858,8 +859,13 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         3 => math.Vec3.new(1.0, 0.60, 0.05),
         _ => math.Vec3.new(1.0, 0.08, 0.05),
     }
-    for i in 0..w.path_n.to_u64() {
-        let st = w.path[i]
+    // La copie d'une zone réutilise l'aperçu du tracé, avec ses propres couleurs.
+    let stamping = w.memo.zone.mode == ZONE_STAMP && aimed(w)
+    let n = if stamping { w.memo.zone.n.to_u64() } else { w.path_n.to_u64() }
+    let verdict = stamp_state(w)
+    for i in 0..n {
+        let st = if stamping { ghost_step(w, i) } else { w.path[i] }
+        let color = if stamping { ghost_color(w, i, verdict) } else { color }
         if is_car(st.kind) {
             let p = center(st.x, st.y)
             emit(mut out, base, if st.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(p.x, car_floor(w, st.kind, p.x, p.z) + 0.03, p.z), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 })
@@ -881,7 +887,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         emit(mut out, base, m, g)
         if half(st.kind) == 0 { draw_pole(w, mut out, base, st.x, st.y, lo, g) }
         let h = half(st.kind)
-        let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
+        let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == n)
         if has_exit(st.kind) || lone {
             let up: f32 = if h == 0 { 0.75 } else { 0.5 }
             let far = if h == 0 { 0.0 } else { h.to_f32() + 1.0 }
@@ -905,6 +911,10 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
 fn draw_zone(w: World, mut out: [f32], base: Base) {
     let z = w.memo.zone
     if z.mode == ZONE_OFF { return }
+    if z.mode == ZONE_STAMP {
+        if aimed(w) { draw_blocked(w, mut out, base) }
+        return
+    }
     let color = if z.count.to_u64() > MAX_PLAN { math.Vec3.new(1.0, 0.08, 0.05) } else { math.Vec3.new(1.0, 0.75, 0.20) }
     if z.mode == ZONE_START {
         if aimed(w) { flag(w, mut out, base, w.hx, w.hy, color) }
@@ -925,4 +935,31 @@ fn flag(w: World, mut out: [f32], base: Base, x: i32, y: i32, color: math.Vec3) 
     let p = center(x, y)
     let h = std.f32.max(ground(w, p.x, p.z), 0.0) + 0.05
     emit(mut out, base, M_MARK, Inst { p: math.Vec3.new(p.x, h, p.z), scale: 0.9, color, extra: 2.0 })
+}
+
+fn ghost_step(w: World, i: u64) -> Step {
+    let b = placed(w, i)
+    Step { x: b.x, y: b.y, dir: b.dir, from: b.from0, kind: b.kind, z: b.z, z2: b.z2 }
+}
+
+/// Rouge : bloqué. Gris : foreuse écartée. Ambre : le reste irait, mais pas le stock ou le palier.
+fn ghost_color(w: World, i: u64, verdict: u32) -> math.Vec3 {
+    let state = w.memo.zone.state[i]
+    if state == TAKEN { math.Vec3.new(1.0, 0.08, 0.05) }
+    else if state == SKIPPED { math.Vec3.new(0.45, 0.45, 0.50) }
+    else if verdict == STAMP_OK || verdict == STAMP_BLOCKED { math.Vec3.new(0.10, 0.85, 0.75) }
+    else { math.Vec3.new(1.0, 0.60, 0.05) }
+}
+
+/// Cadre rouge sur chaque case occupée ou impraticable sous la copie.
+fn draw_blocked(w: World, mut out: [f32], base: Base) {
+    for i in 0..w.memo.zone.n.to_u64() {
+        if w.memo.zone.state[i] != TAKEN { continue }
+        let b = placed(w, i)
+        let h = half(b.kind)
+        let (lo, _) = span(b.kind, b.z, b.z2)
+        let p = center(b.x, b.y)
+        let y = std.f32.max(ground(w, p.x, p.z), 0.0) + 0.06 + lo.to_f32() * RISE
+        emit(mut out, base, M_MARK, Inst { p: math.Vec3.new(p.x, y, p.z), scale: 2.0 * h.to_f32() + 1.0, color: math.Vec3.new(1.0, 0.08, 0.05), extra: 2.0 })
+    }
 }

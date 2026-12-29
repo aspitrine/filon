@@ -7,7 +7,7 @@ const ACTIONS = [
   ["run", "Courir", "ShiftLeft"], ["jump", "Sauter, propulseur", "Space"], ["crouch", "Glisser, plonger", "KeyC"],
   ["use", "Utiliser, extraire", "KeyE"], ["build", "Construire", "KeyQ"], ["rotate", "Tourner", "KeyR"], ["height", "Hauteur des convoyeurs", "KeyT"],
   ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyX"], ["ship", "Expédier la commande", "Enter"],
-  ["zone", "Zone : démonter", "KeyN"],
+  ["zone", "Zone : démonter, copier", "KeyN"],
   ["inv", "Inventaire", "Tab"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
 ];
 /** Secondes touches, valables tant qu'aucune action ne les a prises. */

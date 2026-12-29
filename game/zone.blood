@@ -1,4 +1,5 @@
-/// Zones rectangulaires : choisir deux coins, puis démonter tout ce qui s'y trouve. Rien n'est sauvegardé.
+/// Zones rectangulaires : choisir deux coins, démonter tout ce qui s'y trouve, ou le copier pour le
+/// reposer ailleurs, tourné par quarts de tour. Rien n'est sauvegardé.
 namespace filon
 
 /// Bâtiments d'une zone démontée ou d'un plan.
@@ -11,6 +12,22 @@ pub const ZONE_OFF: u32 = 0
 pub const ZONE_START: u32 = 1
 pub const ZONE_END: u32 = 2
 pub const ZONE_SET: u32 = 3
+/// La copie suit la case visée et se pose au clic.
+pub const ZONE_STAMP: u32 = 4
+
+// Une pièce de la copie, à la case visée.
+pub const FREE: u32 = 0
+pub const TAKEN: u32 = 1
+/// Foreuse sans gisement : elle reste de côté, le reste se pose.
+pub const SKIPPED: u32 = 2
+
+// Ce que donnerait un clic sur la copie : rien à montrer, pose possible, ou ce qui l'empêche.
+pub const STAMP_NONE: u32 = 0
+pub const STAMP_OK: u32 = 1
+pub const STAMP_BLOCKED: u32 = 2
+pub const STAMP_LACKING: u32 = 3
+pub const STAMP_LOCKED: u32 = 4
+pub const STAMP_FULL: u32 = 5
 
 /// Vit dans `Memo`. `rev` change à chaque recalcul : la page sait alors qu'il faut relire `zone_info`.
 @repr(C) @derive(Copy)
@@ -18,10 +35,22 @@ pub struct Zone {
     mode: u32,
     x1: i32, y1: i32, x2: i32, y2: i32,
     rev: u32,
-    /// Bâtiments pris par la zone.
+    /// Bâtiments pris par la zone, ou que poserait la copie.
     count: u32,
+    /// Copie : quarts de tour, nombre de pièces et plus haut palier demandé.
+    rot: u32, n: u32, tier: u32,
+    /// Bilan à la case visée : foreuses écartées, pièces bloquées, limite atteinte, recettes encore verrouillées.
+    skipped: u32, blocked: u32, full: u32, unset: u32,
+    need: [u32; 48],
+    state: [u32; 400],
+    /// La copie : places relatives à sa case centrale, contenu vidé. `from0` est le côté d'arrivée
+    /// d'un convoyeur, pour l'aperçu.
+    piece: [Bld; 400],
 }
-pub const NO_ZONE: Zone = Zone { mode: 0, x1: 0, y1: 0, x2: 0, y2: 0, rev: 0, count: 0 }
+pub const NO_ZONE: Zone = Zone {
+    mode: 0, x1: 0, y1: 0, x2: 0, y2: 0, rev: 0, count: 0, rot: 0, n: 0, tier: 0, skipped: 0, blocked: 0, full: 0, unset: 0,
+    need: [0; 48], state: [0; 400], piece: [NO_BLD; 400],
+}
 
 pub fn zoning(w: World) -> bool { w.memo.zone.mode != ZONE_OFF }
 
@@ -43,6 +72,12 @@ pub fn zone_start(mut w: World) -> u32 {
 }
 
 pub fn zone_stop(mut w: World) { take(mut w, 0) }
+
+pub fn zone_rotate(mut w: World, turn: u32) {
+    if w.memo.zone.mode != ZONE_STAMP { return }
+    w.memo.zone.rot = (w.memo.zone.rot + turn) % 4
+    aim(mut w)
+}
 
 /// Coins de la zone, du plus petit au plus grand.
 pub fn zone_rect(w: World) -> (i32, i32, i32, i32) {
@@ -76,12 +111,13 @@ pub fn zone_aim(mut w: World) {
         w.memo.zone.x2 = stretch(w.memo.zone.x1, w.hx)
         w.memo.zone.y2 = stretch(w.memo.zone.y1, w.hy)
     }
-    w.memo.zone.count = taken(w)
+    if w.memo.zone.mode == ZONE_STAMP { check(mut w) } else { w.memo.zone.count = taken(w) }
     w.memo.zone.rev = (w.memo.zone.rev + 1) % 1000000
 }
 
 pub fn zone_click(mut w: World) -> u32 {
     if w.riding != 0 || !aimed(w) { return NOTHING }
+    if w.memo.zone.mode == ZONE_STAMP { return stamp(mut w) }
     if w.memo.zone.mode == ZONE_END {
         aim(mut w)
         w.memo.zone.mode = ZONE_SET
@@ -121,14 +157,203 @@ pub fn zone_remove(mut w: World) -> u32 {
     REMOVED
 }
 
-pub fn zone_status(w: World, mut out: [f32]) {
-    out[EXTRA + 32] = w.memo.zone.mode.to_f32()
-    out[EXTRA + 33] = w.memo.zone.rev.to_f32()
-    out[EXTRA + 34] = w.memo.zone.count.to_f32()
-    out[EXTRA + 35] = (if w.memo.zone.count.to_u64() > MAX_PLAN { 2.0 } else { 0.0 })
+// ── Copie ───────────────────────────────────────────────────────────────────
+
+fn mines(kind: u32) -> bool { kind == MINER }
+
+/// La foreuse tombe-t-elle au centre d'un gisement ?
+fn on_deposit(x: i32, y: i32) -> bool {
+    let n = node_at(x, y)
+    n < NODES && NODE[n].x == x && NODE[n].y == y
 }
 
+/// Un point du plan après `rot` quarts de tour, dans le sens des directions.
+fn turn(x: i32, y: i32, rot: u32) -> (i32, i32) {
+    match rot {
+        1 => (-y, x),
+        2 => (-x, -y),
+        3 => (y, -x),
+        _ => (x, y),
+    }
+}
+
+/// La pièce `i` de la copie, à la case visée.
+pub fn placed(w: World, i: u64) -> Bld {
+    let p = w.memo.zone.piece[i]
+    let rot = w.memo.zone.rot
+    let (x, y) = turn(p.x, p.y, rot)
+    Bld { x: w.hx + x, y: w.hy + y, dir: (p.dir + rot) % 4, from0: (p.from0 + rot) % 4, ..p }
+}
+
+/// Copie les bâtiments de la zone fixée, sans leur contenu, et les prend en main.
+/// `STARTED`, `NOTHING` si la zone est vide, `BLOCKED` au-delà de `MAX_PLAN` bâtiments.
+pub fn zone_copy(mut w: World) -> u32 {
+    if w.memo.zone.mode != ZONE_SET || w.riding != 0 { return NOTHING }
+    let n = taken(w)
+    if n == 0 { return NOTHING }
+    if n.to_u64() > MAX_PLAN { return BLOCKED }
+    let (lx, ly, hx, hy) = (LOW + SIZE, LOW + SIZE, LOW, LOW)
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if !zone_takes(w, b) { continue }
+        let h = half(b.kind)
+        if b.x - h < lx { lx = b.x - h }
+        if b.y - h < ly { ly = b.y - h }
+        if b.x + h > hx { hx = b.x + h }
+        if b.y + h > hy { hy = b.y + h }
+    }
+    let k: u64 = 0
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if !zone_takes(w, b) { continue }
+        // Une foreuse tire son minerai du gisement où on la pose.
+        w.memo.zone.piece[k] = Bld {
+            kind: b.kind, x: b.x - (lx + hx) / 2, y: b.y - (ly + hy) / 2, dir: b.dir, z: b.z, z2: b.z2,
+            recipe: if mines(b.kind) { 0 } else { b.recipe }, opt: b.opt, ..NO_BLD
+        }
+        k += 1
+    }
+    adopt(mut w, n)
+    STARTED
+}
+
+/// Termine une copie de `n` pièces déjà écrites, et la prend en main.
+fn adopt(mut w: World, n: u32) {
+    take(mut w, 0)
+    w.memo.zone.n = n
+    w.memo.zone.rot = 0
+    let tier: u32 = 0
+    for i in 0..n.to_u64() {
+        let p = w.memo.zone.piece[i]
+        if tier_of(p.kind) > tier { tier = tier_of(p.kind) }
+        w.memo.zone.piece[i].from0 = arrival(w, p)
+    }
+    w.memo.zone.tier = tier
+    w.memo.zone.mode = ZONE_STAMP
+    aim(mut w)
+}
+
+/// Une pièce de la copie verse-t-elle dans la case de `b` en allant vers `m` ?
+fn fed(w: World, b: Bld, m: u32) -> bool {
+    let x = b.x - dx(m)
+    let y = b.y - dy(m)
+    for j in 0..w.memo.zone.n.to_u64() {
+        let p = w.memo.zone.piece[j]
+        let here = p.x == x && p.y == y
+        if p.kind == BELT || p.kind == LIFT {
+            if here && p.dir == m && p.z2 == b.z { return true }
+        } else if p.kind == ROUTER || p.kind == CROSS {
+            if here && p.z == b.z { return true }
+        } else if b.z == 0 && has_exit(p.kind) && p.dir == m && exit_x(p) == b.x && exit_y(p) == b.y {
+            return true
+        }
+    }
+    false
+}
+
+/// Direction dans laquelle les objets arrivent sur un convoyeur de la copie : droit, ou par un côté.
+fn arrival(w: World, b: Bld) -> u32 {
+    if b.kind != BELT || fed(w, b, b.dir) { return b.dir }
+    let left = fed(w, b, (b.dir + 1) % 4)
+    let right = fed(w, b, (b.dir + 3) % 4)
+    if left == right { b.dir } else if left { (b.dir + 1) % 4 } else { (b.dir + 3) % 4 }
+}
+
+/// Reprend la dernière copie.
+pub fn zone_paste(mut w: World) -> u32 {
+    if w.memo.zone.n == 0 || w.riding != 0 { return NOTHING }
+    take(mut w, 0)
+    w.memo.zone.mode = ZONE_STAMP
+    aim(mut w)
+    STARTED
+}
+
+/// Vérifie la copie à la case visée : état de chaque pièce, coût total et empêchements.
+fn check(mut w: World) {
+    let count: u32 = 0
+    let skipped: u32 = 0
+    let blocked: u32 = 0
+    let unset: u32 = 0
+    for k in 0..ITEMS { w.memo.zone.need[k] = 0 }
+    let seen = aimed(w)
+    for i in 0..w.memo.zone.n.to_u64() {
+        let b = placed(w, i)
+        // Tant que rien n'est visé, on annonce le coût de la copie entière.
+        let state = if !seen { FREE } else if mines(b.kind) && !on_deposit(b.x, b.y) { SKIPPED } else if room(w, b) { FREE } else { TAKEN }
+        w.memo.zone.state[i] = state
+        if state == SKIPPED {
+            skipped += 1
+            continue
+        }
+        if state == TAKEN { blocked += 1 }
+        count += 1
+        let c = cost(b.kind)
+        for l in [c.a, c.b, c.c] { if l.n > 0 { w.memo.zone.need[l.item.to_u64()] += l.n } }
+        let q = recipe(b.recipe)
+        if q.machine == b.kind && q.tier > w.level { unset += 1 }
+    }
+    let used: u64 = 0
+    for i in 0..w.top.to_u64() { if w.blds[i].kind != 0 { used += 1 } }
+    w.memo.zone.count = count
+    w.memo.zone.skipped = skipped
+    w.memo.zone.blocked = blocked
+    w.memo.zone.unset = unset
+    w.memo.zone.full = if used + count.to_u64() > MAX_BLDS { 1 } else { 0 }
+}
+
+/// Le bilan, avec le stock et le palier du moment : ils changent sans que la case visée bouge.
+pub fn stamp_state(w: World) -> u32 {
+    if w.memo.zone.mode != ZONE_STAMP || !aimed(w) { return STAMP_NONE }
+    if w.memo.zone.tier > w.level { return STAMP_LOCKED }
+    if w.memo.zone.blocked > 0 { return STAMP_BLOCKED }
+    if w.memo.zone.count == 0 { return STAMP_NONE }
+    if w.memo.zone.full == 1 { return STAMP_FULL }
+    for k in 0..ITEMS { if w.memo.zone.need[k] > w.stock[k] { return STAMP_LACKING } }
+    STAMP_OK
+}
+
+/// Pose toute la copie, ou rien. Une seule action à annuler.
+fn stamp(mut w: World) -> u32 {
+    aim(mut w)
+    let state = stamp_state(w)
+    if state == STAMP_NONE { return NOTHING }
+    if state == STAMP_LACKING { return LACKING }
+    if state != STAMP_OK { return BLOCKED }
+    let done: u32 = 0
+    for i in 0..w.memo.zone.n.to_u64() {
+        if w.memo.zone.state[i] != FREE { continue }
+        let b = placed(w, i)
+        if !rebuild(mut w, b) { continue }
+        let new = at_level(w, b.x, b.y, b.z)
+        let put = w.blds[(new - 1).to_u64()]
+        note(mut w, put, NO_BLD, done > 0)
+        // La copie se matérialise de proche en proche, en une seconde et demie au plus.
+        w.age[(new - 1).to_u64()] = -0.004 * done.to_f32()
+        done += 1
+    }
+    w.hover = 0
+    w.body.chain = 0
+    aim(mut w)
+    PLACED
+}
+
+pub fn zone_status(w: World, mut out: [f32]) {
+    let z = w.memo.zone
+    out[EXTRA + 32] = z.mode.to_f32()
+    out[EXTRA + 33] = z.rev.to_f32()
+    out[EXTRA + 34] = z.count.to_f32()
+    out[EXTRA + 35] = stamp_state(w).to_f32()
+}
+
+/// Détail pour le panneau : mode, bâtiments, foreuses écartées, pièces bloquées, recettes encore
+/// verrouillées, taille de la copie, palier qu'elle demande, puis son coût en chaque objet.
 pub fn zone_info(w: World, mut out: [f32]) {
     out[0] = w.memo.zone.mode.to_f32()
     out[1] = w.memo.zone.count.to_f32()
+    out[2] = w.memo.zone.skipped.to_f32()
+    out[3] = w.memo.zone.blocked.to_f32()
+    out[4] = w.memo.zone.unset.to_f32()
+    out[5] = w.memo.zone.n.to_f32()
+    out[6] = w.memo.zone.tier.to_f32()
+    for k in 0..ITEMS { out[7 + k] = w.memo.zone.need[k].to_f32() }
 }
