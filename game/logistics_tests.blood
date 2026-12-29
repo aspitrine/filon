@@ -412,3 +412,38 @@ test "la foreuse avancée se pose sur un gisement, ou à la place d'une foreuse 
     assert click_at(mut w, 33, 46) == REMOVED
     assert same_stock(w.stock, start)
 }
+
+test "une boucle fermée de convoyeurs continue de tourner sans rien perdre" {
+    for kind in [BELT, FAST_BELT] {
+        let w = blank_world()
+        let _ = put_bld(mut w, kind, 20, 20, 0)
+        let _ = put_bld(mut w, kind, 21, 20, 1)
+        let _ = put_bld(mut w, kind, 21, 21, 2)
+        let _ = put_bld(mut w, kind, 20, 21, 3)
+        // Cinq objets glissés un à un dès que la place se présente.
+        let sent: u32 = 0
+        for _ in 0..600u64 {
+            if sent < 5 && push(mut w, 20, 20, 0, IRON) { sent += 1 }
+            simulate(mut w, DT)
+        }
+        assert sent == 5
+        let visits: u32 = 0
+        let before: f32 = bld(w, 20, 20).pos0
+        for _ in 0..300u64 {
+            simulate(mut w, DT)
+            // La position repart en arrière quand l'objet de tête est passé à la case suivante.
+            let now = bld(w, 20, 20).pos0
+            if now < before - 0.2 { visits += 1 }
+            before = now
+        }
+        let held: u32 = 0
+        for x in 20..22i32 {
+            for y in 20..22i32 {
+                let b = bld(w, x, y)
+                if b.item0 != 0 { held += 1 }
+                if b.item1 != 0 { held += 1 }
+            }
+        }
+        assert held == 5 && visits > 4
+    }
+}
