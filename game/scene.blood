@@ -20,9 +20,9 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 80
+pub const MODELS: u64 = 88
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 80] = [
+pub const CAP: [u32; 88] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
@@ -36,6 +36,9 @@ pub const CAP: [u32; 80] = [
     600,
     // Tôles, ordinateurs, moteurs de fusée ; façonneuse et son plateau.
     600, 600, 600, 200, 200,
+    // Coques, voiles et habitats ; les cinq modules de la station.
+    600, 600, 600,
+    1, 1, 1, 1, 1,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -116,6 +119,11 @@ const M_COMPUTER: u64 = 76
 const M_NOZZLE: u64 = 77
 const M_MIXER: u64 = 78
 const M_TABLE: u64 = 79
+const M_HULL: u64 = 80
+const M_SAIL: u64 = 81
+const M_HABITAT: u64 = 82
+/// Et les quatre suivants : un module par lancement.
+const M_STATION: u64 = 83
 
 /// Chaque minerai a son allure au sol.
 fn patch_model(item: u32) -> u64 { match item { QUARTZ => M_QUARTZ_PATCH, OIL => M_SEEP, RESIN => M_AMBER, _ => M_PATCH } }
@@ -207,6 +215,9 @@ pub fn item_color(item: u32) -> math.Vec3 {
         SHEET => math.Vec3.new(0.70, 0.80, 0.92),
         COMPUTER => math.Vec3.new(0.66, 0.66, 0.70),
         THRUSTER => math.Vec3.new(0.92, 0.34, 0.10),
+        HULL => math.Vec3.new(0.78, 0.66, 0.46),
+        SAIL => math.Vec3.new(0.05, 0.10, 0.45),
+        HABITAT => math.Vec3.new(0.96, 0.96, 0.98),
         _ => math.Vec3.ONE,
     }
 }
@@ -228,6 +239,9 @@ pub fn item_model(item: u32) -> u64 {
             SHEET => M_SHEET,
             COMPUTER => M_COMPUTER,
             THRUSTER => M_NOZZLE,
+            HULL => M_HULL,
+            SAIL => M_SAIL,
+            HABITAT => M_HABITAT,
             PLATE | REINFORCED => M_PLATE,
             ROD | SCREW | PIPE => M_ROD,
             WIRE | CABLE => M_COIL,
@@ -419,7 +433,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 80] }
+struct Base { at: [u64; 88] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -477,7 +491,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 80] }
+    let base = Base { at: [0; 88] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -505,9 +519,19 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     }
     draw_signs(w, c, mut out, base)
     draw_cars(w, mut out, base)
+    draw_station(w, c, mut out, base)
     draw_ghost(w, mut out, base)
     if w.drone == 0 && w.riding == 0 && w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
     HEADER + base_of(MODELS) * STRIDE
+}
+
+/// La station : toujours au même endroit du ciel, comme un astre, et plus grande à chaque lancement.
+fn draw_station(w: World, c: Cam, mut out: [f32], base: Base) {
+    let p = c.eye.add(math.Vec3.new(0.60, 0.44, -0.80).normalize_or_zero().scale(430.0))
+    let (s, k) = (0.6435 + 0.12 * (w.t * 0.05).sin()).sin_cos()
+    for i in 0..std.num.min(orbited(w), 5).to_u64() {
+        emit(mut out, base, M_STATION + i, Inst { p, c: k, s, color: math.Vec3.new(0.92, 0.55, 0.12) })
+    }
 }
 
 /// L'outil tenu en main, dans le repère de la caméra : x devant, y en haut, z à droite.
@@ -752,11 +776,11 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
         }
         HUB => {
             emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
-            let up = 0.45 * w.launch * w.launch
+            let up = altitude(w.launch)
             if up < 260.0 {
                 emit(mut out, base, M_ROCKET, Inst { p: math.Vec3.new(p.x + 0.9, 0.55 + up, p.z + 0.9), color, glow: if w.launch > 0.0 { 3.0 } else { 0.0 } })
             }
-            if w.launch > 0.0 && w.launch < 14.0 {
+            if w.launch > 0.0 && (w.launch < 14.0 || w.launch > FLIGHT - 7.0) {
                 for k in 0..60u64 {
                     let a = k.to_f32() * 2.4
                     let age = ((w.launch * 0.7 + k.to_f32() * 0.137) % 1.0)

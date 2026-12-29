@@ -7,7 +7,7 @@ const coarse = matchMedia("(pointer: coarse)").matches;
 const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", "Lingot de fer", "Lingot de cuivre", "Lingot d'acier", "Plaque de fer", "Tige de fer", "Vis",
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
   "Quartz", "Pétrole", "Bauxite", "Résine", "Silice", "Verre", "Circuit", "Plastique", "Carburant", "Lingot d'aluminium", "Caoutchouc",
-  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée"];
+  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
 const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 3, 4, 6, 18]], ["Logistique", [2, 5]], ["Énergie", [7, 19, 20, 21]], ["Véhicules", [12, 13]]];
@@ -22,8 +22,9 @@ Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centr
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
-const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Décollage"];
-const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués"];
+const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Premier lancement", "Électronique", "Informatique", "Voiles solaires", "Station habitée"];
+const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués",
+  "Quartz, verre et circuits débloqués", "Façonneuse, plastique et carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const RUN = 1, JUMP = 2, CROUCH = 4, CALM = 8, DIG = 1, DISMANTLE = 2, CRAFT = 3, SEARCH = 4, JET_TIER = 3;
 const R = { NOTHING: 0, PLACED: 1, BLOCKED: 2, LACKING: 3, STARTED: 4, REMOVED: 5, OPENED: 6, GAINED: 7, FOUND: 8 };

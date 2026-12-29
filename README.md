@@ -17,7 +17,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/stats.blood` | Production et consommation par minute, raison d'arrêt des machines ; hors sauvegarde |
 | `game/signs.blood` | Signaux au-dessus des machines arrêtées |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
-| `game/story_models.blood`, `game/story_tests.blood` | La suite de l'histoire : modèles des minerais de biome, des machines et de la station |
+| `game/story.blood` | La suite de l'histoire : expéditions, vols de la fusée, station |
+| `game/story_models.blood`, `game/story_tests.blood` | Modèles des minerais de biome, des machines et de la station ; leurs règles |
 | `game/setup.blood` | Pipette et réglages repris d'une machine à l'autre |
 | `game/undo.blood` | Annulation des poses et des démontages |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
@@ -54,6 +55,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Chaque biome a son minerai, sur des gisements riches : quartz au désert (silice, verre, puis circuits avec du câble), pétrole au marais (plastique, carburant), bauxite en montagne (aluminium), résine en forêt géante (caoutchouc).
 
 La façonneuse réunit jusqu'à quatre ingrédients (ordinateur, moteur de fusée). Tant qu'il lui manque quelque chose, elle garde le surplus des autres (999 au plus), pour qu'un convoyeur mélangé ne se bloque pas.
+
+La sixième commande fait partir la fusée et ouvre la suite : les paliers 7 à 10 assemblent une station en orbite, un lancement par palier. La fusée revient se poser après 40 secondes, et la station grandit dans le ciel, visible depuis le sol. Une partie d'avant, déjà arrivée au sixième palier, reprend au septième.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

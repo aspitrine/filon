@@ -376,7 +376,7 @@ fn guess(kind: u32, level: u32, item: u32) -> u32 {
 pub fn simulate(mut w: World, dt: f32) {
     w.t += dt
     tick_stats(mut w, dt)
-    if w.launch > 0.0 { w.launch += dt }
+    fly(mut w, dt)
     w.ratio = balance(mut w, dt)
     let demand: f32 = 0.0
     let supply: f32 = hub_power(w)

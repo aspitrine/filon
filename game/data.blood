@@ -39,6 +39,9 @@ pub const LATEX: u32 = 30
 pub const SHEET: u32 = 31
 pub const COMPUTER: u32 = 32
 pub const THRUSTER: u32 = 33
+pub const HULL: u32 = 34
+pub const SAIL: u32 = 35
+pub const HABITAT: u32 = 36
 
 /// Sort-il d'un gisement ? Tout le reste se fabrique.
 pub fn is_raw(item: u32) -> bool { item >= IRON_ORE && item <= COAL || item >= QUARTZ && item <= RESIN }
@@ -86,7 +89,7 @@ const NIL: Lot = Lot { item: 0, n: 0 }
 @derive(Copy)
 pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, c: Lot, d: Lot, out: Lot }
 
-pub const RECIPES: u32 = 25
+pub const RECIPES: u32 = 28
 /// Numéros de recettes exposés à la page ; `RECIPES` reste en dessous.
 pub const MAX_RECIPES: u32 = 48
 
@@ -120,6 +123,9 @@ pub fn recipe(id: u32) -> Recipe {
         23 => r(MAKER, 8, 4.0, lot(ALUMINIUM, 2), NIL, lot(SHEET, 1)),
         24 => Recipe { c: lot(WIRE, 4), d: lot(SCREW, 6), ..r(MIXER, 7, 16.0, lot(CIRCUIT, 2), lot(PLASTIC, 2), lot(COMPUTER, 1)) },
         25 => Recipe { c: lot(PIPE, 4), d: lot(LATEX, 2), ..r(MIXER, 9, 20.0, lot(MOTOR, 1), lot(SHEET, 3), lot(THRUSTER, 1)) },
+        26 => r(ASSEMBLER, 8, 10.0, lot(PANE, 2), lot(SHEET, 2), lot(SAIL, 1)),
+        27 => r(ASSEMBLER, 9, 10.0, lot(SHEET, 3), lot(LATEX, 2), lot(HULL, 1)),
+        28 => Recipe { c: lot(PANE, 4), ..r(MIXER, 9, 24.0, lot(HULL, 2), lot(COMPUTER, 1), lot(HABITAT, 1)) },
         _ => r(0, 99, 1.0, NIL, NIL, NIL),
     }
 }
@@ -195,7 +201,7 @@ pub fn rating(kind: u32) -> f32 {
     }
 }
 
-pub const ORDERS: u32 = 6
+pub const ORDERS: u32 = 10
 
 /// Commande numéro `i`, à réunir dans le stock de la base.
 pub fn order(i: u32) -> Three {
@@ -206,6 +212,11 @@ pub fn order(i: u32) -> Three {
         3 => Three { a: lot(REINFORCED, 15), b: lot(ROTOR, 10), c: NIL },
         4 => Three { a: lot(PIPE, 60), b: lot(FRAME, 10), c: NIL },
         5 => Three { a: lot(MOTOR, 10), b: lot(FRAME, 20), c: lot(CONCRETE, 100) },
+        // La station : un palier par biome.
+        6 => Three { a: lot(PANE, 80), b: lot(CIRCUIT, 50), c: lot(FRAME, 10) },
+        7 => Three { a: lot(PLASTIC, 100), b: lot(COMPUTER, 20), c: lot(FUEL, 80) },
+        8 => Three { a: lot(SHEET, 80), b: lot(SAIL, 30), c: lot(COMPUTER, 15) },
+        9 => Three { a: lot(HABITAT, 12), b: lot(THRUSTER, 12), c: lot(FUEL, 200) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }

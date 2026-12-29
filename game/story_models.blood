@@ -21,6 +21,14 @@ pub fn story_model(id: u64, mut out: [f32]) -> u64 {
         M_NOZZLE => nozzle(mut out),
         M_MIXER => mixer(mut out),
         M_TABLE => carousel(mut out),
+        M_HULL => hull_piece(mut out),
+        M_SAIL => sail(mut out),
+        M_HABITAT => capsule(mut out),
+        M_STATION => station_core(mut out),
+        84 => station_wings(mut out),
+        85 => station_lab(mut out),
+        86 => station_ring(mut out),
+        87 => station_crown(mut out),
         _ => 0,
     }
 }
@@ -228,6 +236,102 @@ fn carousel(mut out: [f32]) -> u64 {
         let (s, c) = (i.to_f32() * std.f32.HALF_PI).sin_cos()
         n = block(mut out, n, 0.55 * c, 1.11, 0.55 * s, 0.11, 0.09, 0.11, 0.03, PAINT)
         n = hose(mut out, n, v(0.12 * c, 1.22, 0.12 * s), v(0.40 * c, 1.62, 0.40 * s), v(0.55 * c, 1.22, 0.55 * s), 0.045, 0.030, 8, 8, 0.0, METAL)
+    }
+    n
+}
+/// Segment de coque cintré, nervuré.
+fn hull_piece(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..5u64 {
+        let a = -0.9 + 0.45 * i.to_f32()
+        let (s, c) = a.sin_cos()
+        n = hose(mut out, n, v(-0.22, 0.02 + 0.20 * c, 0.24 * s), v(0.0, 0.02 + 0.20 * c, 0.24 * s), v(0.22, 0.02 + 0.20 * c, 0.24 * s), 0.055, 0.055, 1, 8, 0.0, PAINT)
+    }
+    for k in 0..2u64 { n = hose(mut out, n, v(sign(k) * 0.23, 0.14, -0.20), v(sign(k) * 0.23, 0.40, 0.0), v(sign(k) * 0.23, 0.14, 0.20), 0.028, 0.028, 8, 7, 0.0, METAL) }
+    n
+}
+/// Panneau de voile replié à demi, sur son mât.
+fn sail(mut out: [f32]) -> u64 {
+    let n = bar(mut out, 0, v(0.0, 0.0, 0.0), v(0.0, 0.40, 0.0), 0.022, METAL)
+    for k in 0..2u64 {
+        n = block(mut out, n, 0.0, 0.25, sign(k) * 0.135, 0.016, 0.14, 0.11, 0.004, ALLOY)
+        n = block(mut out, n, 0.0, 0.25, sign(k) * 0.135, 0.022, 0.006, 0.11, 0.0, CREAM)
+    }
+    cone(mut out, n, 1, v(0.0, 0.0, 0.0), 0.09, 0.07, 0.03, 10, DARK)
+}
+/// Capsule couchée et ses hublots.
+fn capsule(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 0, v(-0.17, 0.17, 0.0), 0.16, 0.16, 0.34, 18, PAINT)
+    n = cone(mut out, n, 0, v(0.17, 0.17, 0.0), 0.16, 0.07, 0.08, 18, METAL)
+    n = cone(mut out, n, 0, v(-0.25, 0.17, 0.0), 0.07, 0.16, 0.08, 18, METAL)
+    for i in 0..3u64 { n = cone(mut out, n, 2, v(-0.10 + 0.10 * i.to_f32(), 0.20, 0.145), 0.032, 0.032, 0.025, 10, LAMP) }
+    n
+}
+
+// ── Station ─────────────────────────────────────────────────────────────────
+// En mètres, vue de très loin, face au spectateur (+z). Chaque module complète les précédents.
+
+/// Grand panneau de cellules, debout face à la vue.
+fn array_of(mut out: [f32], n0: u64, x: f32, y: f32, a: f32, b: f32) -> u64 {
+    let n = block(mut out, n0, x, y, 0.0, a, b, 0.6, 0.2, METAL)
+    for i in 0..3u64 {
+        for k in 0..2u64 {
+            n = block(mut out, n, x + (i.to_f32() - 1.0) * a * 0.64, y + sign(k) * b * 0.48, 0.8, a * 0.29, b * 0.42, 0.3, 0.1, GLASS)
+        }
+    }
+    n
+}
+/// Premier lancement : le module central, couché, et ses feux.
+fn station_core(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 0, v(-13.0, 30.0, 0.0), 4.6, 4.6, 26.0, 20, CREAM)
+    n = cone(mut out, n, 0, v(13.0, 30.0, 0.0), 4.6, 2.2, 4.0, 20, PAINT)
+    n = cone(mut out, n, 0, v(-17.0, 30.0, 0.0), 2.2, 4.6, 4.0, 20, PAINT)
+    for i in 0..3u64 { n = ring(mut out, n, 0, v(-9.0 + 9.0 * i.to_f32(), 30.0, 0.0), 4.7, 0.5, 20, DARK) }
+    for i in 0..5u64 { n = block(mut out, n, -8.0 + 4.0 * i.to_f32(), 31.0, 4.6, 1.0, 0.9, 0.3, 0.1, LAMP) }
+    n
+}
+/// Deuxième : les deux ailes solaires.
+fn station_wings(mut out: [f32]) -> u64 {
+    let n = bar(mut out, 0, v(-40.0, 30.0, 0.0), v(-17.0, 30.0, 0.0), 0.9, METAL)
+    n = bar(mut out, n, v(17.0, 30.0, 0.0), v(40.0, 30.0, 0.0), 0.9, METAL)
+    n = array_of(mut out, n, -32.0, 30.0, 11.0, 9.0)
+    array_of(mut out, n, 32.0, 30.0, 11.0, 9.0)
+}
+/// Troisième : le nœud et les deux laboratoires, au-dessus et au-dessous.
+fn station_lab(mut out: [f32]) -> u64 {
+    let n = lump(mut out, 0, v(0.0, 30.0, 0.0), v(6.4, 6.4, 6.4), 0.0, 20, 14, PAINT)
+    for k in 0..2u64 {
+        let y = 30.0 + sign(k) * 5.0
+        n = cone(mut out, n, 1, v(0.0, if k == 0 { y - 13.0 } else { y }, 0.0), 3.4, 3.4, 13.0, 16, CREAM)
+        for i in 0..3u64 { n = block(mut out, n, 0.0, 30.0 + sign(k) * (8.0 + 3.6 * i.to_f32()), 3.4, 1.1, 0.9, 0.3, 0.1, LAMP) }
+    }
+    n
+}
+/// Quatrième : l'anneau d'habitation et ses rayons.
+fn station_ring(mut out: [f32]) -> u64 {
+    let n = ring(mut out, 0, 2, v(0.0, 30.0, 0.0), 23.0, 2.0, 48, CREAM)
+    n = ring(mut out, n, 2, v(0.0, 30.0, 0.0), 23.0, 2.2, 8, PAINT)
+    for i in 0..4u64 {
+        let (s, c) = (i.to_f32() * std.f32.HALF_PI + 0.785).sin_cos()
+        n = bar(mut out, n, v(4.0 * c, 30.0 + 4.0 * s, 0.0), v(23.0 * c, 30.0 + 23.0 * s, 0.0), 0.8, METAL)
+    }
+    for i in 0..16u64 {
+        let (s, c) = (i.to_f32() * 0.3927).sin_cos()
+        n = lump(mut out, n, v(23.0 * c, 30.0 + 23.0 * s, 2.1), v(0.8, 0.8, 0.8), 0.0, 8, 6, LAMP)
+    }
+    n
+}
+/// Cinquième : la parabole, les ailes hautes et les grands feux : la station est habitée.
+fn station_crown(mut out: [f32]) -> u64 {
+    let n = bar(mut out, 0, v(0.0, 48.0, 0.0), v(0.0, 62.0, 0.0), 0.8, METAL)
+    n = cone(mut out, n, 2, v(0.0, 62.0, -1.5), 7.0, 8.0, 1.5, 24, CREAM)
+    n = ring(mut out, n, 2, v(0.0, 62.0, 0.0), 8.0, 0.7, 24, PAINT)
+    n = lump(mut out, n, v(0.0, 62.0, 2.5), v(1.5, 1.5, 1.5), 0.0, 10, 8, LAMP)
+    for k in 0..2u64 {
+        let x = sign(k) * 24.0
+        n = bar(mut out, n, v(0.0, 55.0, 0.0), v(x, 55.0, 0.0), 0.6, METAL)
+        n = array_of(mut out, n, x, 55.0, 9.0, 4.5)
+        n = lump(mut out, n, v(sign(k) * 45.0, 30.0, 0.0), v(1.6, 1.6, 1.6), 0.0, 10, 8, LAMP)
     }
     n
 }

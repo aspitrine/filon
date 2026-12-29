@@ -143,3 +143,112 @@ test "la façonneuse se copie et se colle comme les autres machines" {
     w.hover = at(w, 30, 20)
     assert paste_setup(mut w) == STARTED && w.blds[(w.hover - 1).to_u64()].recipe == 25
 }
+
+/// Minutes pour réunir la commande `level` avec une usine de référence : deux machines par recette (une
+/// seule façonneuse), trois foreuses sur les minerais de la plaine, deux sur ceux des biomes. Renvoie
+/// aussi la puissance que demande cette usine, en MW.
+fn pace(level: u32) -> (f32, f32) {
+    let need: [f32; 48] = [0.0; 48]
+    let o = order(level)
+    for l in [o.a, o.b, o.c] { need[l.item.to_u64()] += l.n.to_f32() }
+    let slowest: f32 = 0.0
+    let power: f32 = 0.0
+    for k in 0..RECIPES {
+        // Des plus complexes aux plus simples : chaque ingrédient vient d'une recette d'avant.
+        let r = recipe(RECIPES - k)
+        let wanted = need[r.out.item.to_u64()]
+        if wanted <= 0.0 { continue }
+        let machines: f32 = if r.machine == MIXER { 1.0 } else { 2.0 }
+        let batches = wanted / r.out.n.to_f32()
+        slowest = std.f32.max(slowest, batches * r.time / machines)
+        power += machines * watts(r.machine)
+        for l in [r.a, r.b, r.c, r.d] { need[l.item.to_u64()] += batches * l.n.to_f32() }
+    }
+    for i in 1..ITEMS.to_u32() {
+        if !is_raw(i) || need[i.to_u64()] <= 0.0 { continue }
+        let biome_ore = i >= QUARTZ
+        let miners: f32 = if biome_ore { 2.0 } else { 3.0 }
+        let per_second: f32 = if biome_ore { 2.0 / 1.5 } else { 1.0 / 1.5 }
+        slowest = std.f32.max(slowest, need[i.to_u64()] / (miners * per_second))
+        power += miners * watts(MINER)
+    }
+    (slowest / 60.0, power)
+}
+
+test "chaque palier de la station tient en quelques minutes pour une usine raisonnable" {
+    for id in 1..RECIPES + 1 {
+        let r = recipe(id)
+        for l in [r.a, r.b, r.c, r.d] {
+            if l.n == 0 || is_raw(l.item) { continue }
+            let before: bool = false
+            for k in 1..id { if recipe(k).out.item == l.item { before = true } }
+            assert before
+        }
+    }
+    for level in FIRST_ORBIT..ORDERS {
+        let (minutes, mw) = pace(level)
+        assert minutes > 2.0 && minutes < 12.0
+        // Trois centrales à charbon et la base y suffisent, sans compter les sources gratuites.
+        assert mw <= HUB_POWER + 6.0 * COAL_POWER
+    }
+}
+
+test "après le premier lancement la fusée revient, et la station grandit d'un module par palier" {
+    let w = blank_world()
+    w.level = FIRST_ORBIT - 1
+    for i in 0..ITEMS { w.stock[i] = 9000 }
+    assert ship(mut w) && w.level == FIRST_ORBIT && w.launches == 1 && w.drone == 1
+    // En vol : rien à expédier, le module n'est pas encore là.
+    assert w.launch > 0.0 && orbited(w) == 0 && !ready(w) && !ship(mut w)
+    run(mut w, 25)
+    assert orbited(w) == 1 && altitude(w.launch) > 200.0
+    run(mut w, 20)
+    assert w.launch == 0.0 && altitude(0.0) == 0.0 && ready(w)
+    for k in 2..6u32 {
+        assert ship(mut w) && w.launches == k
+        run(mut w, 45)
+        assert orbited(w) == k
+    }
+    assert w.level == ORDERS && !ready(w) && !ship(mut w)
+}
+
+test "la station n'apparaît dans le ciel qu'après son premier lancement" {
+    let w = blank_world()
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    for i in 0..5u64 { assert out[COUNTS + M_STATION + i] == 0.0 }
+    w.launches = 3
+    let _ = draw(w, 1.6, mut out)
+    for i in 0..5u64 { assert out[COUNTS + M_STATION + i] == if i < 3 { 1.0 } else { 0.0 } }
+}
+
+test "une partie de la version 3 à la fusée partie continue vers la station" {
+    let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+    let body = BodyV3 {
+        vx: 0.0, vz: 0.0, air: 0.0, fuel: 1.0, thrust: 0, slide: 0, crouch: 0, jump: 0,
+        phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+        steps: 0, lands: 0, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+    }
+    let o = WorldV3 {
+        version: 3, seed: 9, t: 3000.0, level: 6, launch: 700.0, supply: 50.0, demand: 0.0, ratio: 1.0,
+        px: 48.9, pz: 48.9, py: 0.0, vy: 0.0, yaw: 0.0, pitch: -0.45, zoom: 30.0, drone: 1,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 0, path_n: 0, path_state: 0, top: 1, stock: [0; 24], body, ax: 44.0, az: 54.0,
+        found: 0, gems: 0, places: 1, bumps: 0, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
+        blds: [BldV3 {
+            kind: 0, x: 0, y: 0, dir: 0, z: 0, z2: 0, recipe: 0, t: 0.0, a: 0, b: 0, out: 0, item0: 0, item1: 0,
+            pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0,
+        }; 4000],
+        age: [1.0; 4000], grid: [0; 786432],
+    }
+    let w = blank_world()
+    assert from_v3(o, mut w)
+    // La fusée est revenue, son envol a mis le premier module en orbite.
+    assert w.level == 6 && w.launches == 1 && w.launch == 0.0 && orbited(w) == 1
+    for i in 0..ITEMS { w.stock[i] = 9000 }
+    assert ready(w) && ship(mut w) && w.level == 7 && w.launches == 2
+    // Une partie qui n'avait pas fini ne change pas.
+    o.level = 4
+    o.launch = 0.0
+    assert from_v3(o, mut w) && w.level == 4 && w.launches == 0 && w.launch == 0.0
+}
