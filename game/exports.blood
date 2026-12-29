@@ -1,0 +1,176 @@
+/// Fonctions appelées par `web/main.js`. La page réserve la mémoire de la partie
+/// (`g_size` octets) ; ces octets forment aussi la sauvegarde.
+namespace filon
+
+@export("g_size")
+pub fn g_size() -> u32 { std.mem.size_of<World>().to_u32() }
+@export("g_version")
+pub fn g_version() -> u32 { VERSION }
+@export("g_frame")
+pub fn g_frame() -> u32 { frame_floats().to_u32() }
+
+@export("g_reset")
+pub fn g_reset(mut w: World, seed: u32) { reset(mut w, seed) }
+
+/// `flags` : 1 = courir, 2 = sauter, 4 = s'accroupir, 8 = mouvements réduits.
+@export("g_walk")
+pub fn g_walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) { walk(mut w, fwd, side, flags, dt) }
+/// Geste maintenu : 1 = extraire, 2 = démonter, 3 = fabriquer la recette `arg`, 0 = rien.
+@export("g_hold")
+pub fn g_hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 { hold(mut w, what, arg, dt) }
+@export("g_simulate")
+pub fn g_simulate(mut w: World, dt: f32) { simulate(mut w, dt) }
+@export("g_look")
+pub fn g_look(mut w: World, yaw: f32, pitch: f32) { look(mut w, yaw, pitch) }
+@export("g_drone")
+pub fn g_drone(mut w: World, on: u32) { set_drone(mut w, on != 0) }
+@export("g_zoom")
+pub fn g_zoom(mut w: World, factor: f32) { w.zoom = clampf(w.zoom * factor, 8.0, 60.0) }
+@export("g_pick")
+pub fn g_pick(mut w: World, x: f32, y: f32, aspect: f32) { pick(mut w, x, y, aspect) }
+
+@export("g_tool")
+pub fn g_tool(mut w: World, tool: u32) { take(mut w, tool) }
+@export("g_click")
+pub fn g_click(mut w: World) -> u32 { click(mut w) }
+@export("g_height")
+pub fn g_height(mut w: World, z: u32) { set_height(mut w, z) }
+/// Taille d'une sauvegarde de la version 1, et sa conversion.
+@export("g_size_v1")
+pub fn g_size_v1() -> u32 { std.mem.size_of<WorldV1>().to_u32() }
+@export("g_from_v1")
+pub fn g_from_v1(old: WorldV1, mut w: World) -> u32 { if from_v1(old, mut w) { 1 } else { 0 } }
+@export("g_size_v2")
+pub fn g_size_v2() -> u32 { std.mem.size_of<WorldV2>().to_u32() }
+@export("g_from_v2")
+pub fn g_from_v2(old: WorldV2, mut w: World) -> u32 { if from_v2(old, mut w) { 1 } else { 0 } }
+/// Calcule le relief et la végétation ; à appeler après `g_reset` ou une sauvegarde rechargée.
+@export("g_shape")
+pub fn g_shape(mut w: World) { shape(mut w) }
+/// Octets à sauvegarder, au début de la partie.
+@export("g_kept")
+pub fn g_kept() -> u32 { kept() }
+/// Pose le joueur sur le terrain, pour les essais.
+@export("g_warp")
+pub fn g_warp(mut w: World, x: f32, z: f32) {
+    w.px = x
+    w.pz = z
+    w.py = ground(w, x, z)
+}
+/// Monter dans un véhicule ou en descendre ; le ranger.
+@export("g_board")
+pub fn g_board(mut w: World) -> u32 { if board(mut w) { 1 } else { 0 } }
+@export("g_pack")
+pub fn g_pack(mut w: World) -> u32 { if pack_up(mut w) { 1 } else { 0 } }
+/// Zones explorées, une valeur par carré de 8 m.
+@export("g_seen")
+pub fn g_seen(w: World, mut out: [f32]) { for i in 0..4096u64 { out[i] = w.seen[i].to_f32() } }
+@export("g_rotate")
+pub fn g_rotate(mut w: World, turn: u32) { rotate(mut w, turn) }
+@export("g_recipe")
+pub fn g_recipe(mut w: World, id: u32, r: u32) -> u32 { if set_recipe(mut w, id, r) { 1 } else { 0 } }
+@export("g_ship")
+pub fn g_ship(mut w: World) -> u32 { if ship(mut w) { 1 } else { 0 } }
+
+@export("g_draw")
+pub fn g_draw(w: World, aspect: f32, mut out: [f32]) -> u32 { draw(w, aspect, mut out).to_u32() }
+@export("g_terrain")
+pub fn g_terrain(w: World, mut out: [f32]) -> u32 { terrain(w, mut out).to_u32() }
+/// Textures, 4 octets par point : 0 matière (512), 1 relief (512), 2 atlas de feuillage (1024).
+@export("g_texture")
+pub fn g_texture(which: u32, mut out: [u8]) {
+    match which {
+        0 => surface(mut out),
+        1 => bumps(mut out),
+        _ => foliage(mut out),
+    }
+}
+@export("g_model")
+pub fn g_model(id: u32, mut out: [f32]) -> u32 { model(id.to_u64(), mut out).to_u32() }
+/// Première instance du modèle `id` dans le tampon d'image.
+@export("g_base")
+pub fn g_base(id: u32) -> u32 { base_of(id.to_u64()).to_u32() }
+
+/// Tables pour l'interface, 9 flottants par ligne : 24 objets (couleur, modèle), 16 recettes,
+/// 14 coûts (avec niveau et puissance), 6 commandes, 14 couleurs de bâtiments, 28 gisements, 8 épaves.
+@export("g_tables")
+pub fn g_tables(mut out: [f32]) -> u32 {
+    let o: u64 = 0
+    for i in 0..24u32 {
+        let c = item_color(i)
+        out[o] = c.x
+        out[o + 1] = c.y
+        out[o + 2] = c.z
+        out[o + 3] = item_model(i).to_f32()
+        o += 9
+    }
+    for i in 0..16u32 {
+        let r = recipe(i)
+        out[o] = r.machine.to_f32()
+        out[o + 1] = r.tier.to_f32()
+        out[o + 2] = r.time
+        lots(mut out, o + 3, Three { a: r.a, b: r.b, c: r.out })
+        o += 9
+    }
+    for k in 0..14u32 {
+        out[o] = tier_of(k).to_f32()
+        out[o + 1] = watts(k)
+        out[o + 2] = 0.0
+        lots(mut out, o + 3, cost(k))
+        o += 9
+    }
+    for k in 0..ORDERS {
+        lots(mut out, o + 3, order(k))
+        o += 9
+    }
+    for k in 0..14u32 {
+        let c = paint(k)
+        out[o] = c.x
+        out[o + 1] = c.y
+        out[o + 2] = c.z
+        o += 9
+    }
+    for i in 0..NODES {
+        out[o] = NODE[i].x.to_f32()
+        out[o + 1] = NODE[i].y.to_f32()
+        out[o + 2] = NODE[i].item.to_f32()
+        out[o + 3] = if i >= POOR { 1.0 } else { 0.0 }
+        o += 9
+    }
+    for i in 0..WRECKS {
+        out[o] = WRECK[i].x
+        out[o + 1] = WRECK[i].z
+        o += 9
+    }
+    o.to_u32()
+}
+
+fn lots(mut out: [f32], o: u64, t: Three) {
+    out[o] = t.a.item.to_f32()
+    out[o + 1] = t.a.n.to_f32()
+    out[o + 2] = t.b.item.to_f32()
+    out[o + 3] = t.b.n.to_f32()
+    out[o + 4] = t.c.item.to_f32()
+    out[o + 5] = t.c.n.to_f32()
+}
+
+/// Racine de la compilation : garde les exports ci-dessus dans le module. Jamais appelée.
+@export("g_root")
+pub fn root(old: WorldV1, older: WorldV2, mut w: World, mut out: [f32], mut pixels: [u8]) -> u32 {
+    g_reset(mut w, 1)
+    g_walk(mut w, 0.0, 0.0, 0, 0.0)
+    g_simulate(mut w, 0.0)
+    g_look(mut w, 0.0, 0.0)
+    g_drone(mut w, 0)
+    g_zoom(mut w, 1.0)
+    g_pick(mut w, 0.0, 0.0, 1.0)
+    g_tool(mut w, 0)
+    g_rotate(mut w, 1)
+    g_height(mut w, 0)
+    g_shape(mut w)
+    g_warp(mut w, 0.0, 0.0)
+    g_texture(0, mut pixels)
+    g_seen(w, mut out)
+    g_hold(mut w, 0, 0, 0.0) + g_size_v2() + g_from_v2(older, mut w) + g_kept() + g_board(mut w) + g_pack(mut w) + g_size_v1() + g_from_v1(old, mut w) + g_size() + g_version() + g_frame() + g_click(mut w) + g_recipe(mut w, 0, 0) + g_ship(mut w) +
+        g_draw(w, 1.0, mut out) + g_terrain(w, mut out) + g_model(0, mut out) + g_base(0) + g_tables(mut out)
+}

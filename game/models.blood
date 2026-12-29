@@ -1,0 +1,966 @@
+/// Machines, objets et véhicules, construits avec les formes de `shapes.blood`.
+/// Ils regardent vers +x ; une case mesure 1 et une machine en couvre 3 × 3.
+namespace filon
+
+fn sign(k: u64) -> f32 { if k % 2 == 0 { -1.0 } else { 1.0 } }
+fn corner_x(i: u64) -> f32 { if i % 2 == 0 { -1.0 } else { 1.0 } }
+fn corner_z(i: u64) -> f32 { if i < 2 { -1.0 } else { 1.0 } }
+
+/// Boulons aux quatre coins d'une plaque horizontale.
+fn bolts(mut out: [f32], n0: u64, x: f32, y: f32, z: f32, a: f32, c: f32, r: f32) -> u64 {
+    let n = n0
+    for i in 0..4u64 { n = cone(mut out, n, 1, v(x + corner_x(i) * a, y, z + corner_z(i) * c), r, r * 0.85, r * 0.7, 6, METAL) }
+    n
+}
+
+/// Socle de machine : dalle biseautée, bande de sécurité, pieds et boulons.
+fn plinth(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.15, 0.0, 1.42, 0.13, 1.42, 0.06, DARK)
+    n = block(mut out, n, 0.0, 0.29, 0.0, 1.32, 0.03, 1.32, 0.02, METAL)
+    for k in 0..2u64 {
+        n = block(mut out, n, 0.0, 0.17, sign(k) * 1.425, 1.05, 0.045, 0.012, 0.008, HAZARD)
+        n = block(mut out, n, -1.425, 0.17, 0.0, 0.012, 0.045, 1.05, 0.008, HAZARD)
+    }
+    for i in 0..4u64 {
+        let x = corner_x(i) * 1.235
+        let z = corner_z(i) * 1.235
+        n = slab(mut out, n, x, 0.30, z, 0.152, 0.044, 0.152, DARK)
+        n = slab(mut out, n, x, 0.17, corner_z(i) * 1.414, 0.095, 0.026, 0.018, CREAM)
+    }
+    bolts(mut out, n, 0.0, 0.344, 0.0, 1.235, 1.235, 0.062)
+}
+
+/// Bouche de sortie, côté +x, à hauteur de convoyeur : cadre arrondi, tunnel et lanières.
+fn mouth(mut out: [f32], n0: u64) -> u64 {
+    let n = block(mut out, n0, 1.33, 0.62, 0.46, 0.16, 0.40, 0.075, 0.035, HAZARD)
+    n = block(mut out, n, 1.33, 0.62, -0.46, 0.16, 0.40, 0.075, 0.035, HAZARD)
+    n = block(mut out, n, 1.33, 1.05, 0.0, 0.17, 0.085, 0.545, 0.04, HAZARD)
+    n = slab(mut out, n, 1.34, 0.19, 0.0, 0.15, 0.17, 0.39, DARK)
+    n = slab(mut out, n, 1.16, 0.65, 0.0, 0.03, 0.34, 0.40, DARK)
+    for i in 0..6u64 { n = block(mut out, n, 1.40, 0.76, -0.32 + 0.128 * i.to_f32(), 0.010, 0.20, 0.052, 0.006, RUBBER) }
+    for k in 0..2u64 {
+        let z = sign(k) * 0.46
+        n = slab(mut out, n, 1.336, 0.36, z, 0.16, 0.066, 0.088, DARK)
+        n = cone(mut out, n, 0, v(1.485, 1.05, z), 0.041, 0.037, 0.028, 6, METAL)
+    }
+    n = slab(mut out, n, 1.38, 1.145, 0.0, 0.095, 0.04, 0.194, DARK)
+    n = slab(mut out, n, 1.47, 1.152, 0.0, 0.014, 0.022, 0.15, LAMP)
+    n
+}
+
+/// Dalle vitrée. Repère horizontal orienté vers la droite sur chaque face visible.
+fn display(mut out: [f32], n0: u64, x: f32, y: f32, z: f32, a: f32, b: f32, c: f32, r: f32) -> u64 {
+    let n = block(mut out, n0, x, y, z, a, b, c, r, GLASS)
+    for i in n0..n0 + 36 {
+        let j = i * 8
+        let nx = out[j + 3]
+        let nz = out[j + 5]
+        if (a < c && nx.abs() > 0.9) || (a > c && nz.abs() > 0.9) {
+            let u = (out[j] - x) * nz / a - (out[j + 2] - z) * nx / c
+            out[j + 6] = DISPLAY
+            out[j + 7] = uv(0.5 + 0.499 * u, 0.5 + 0.499 * (out[j + 1] - y) / b)
+        }
+    }
+    n
+}
+
+/// Coffret de commande avec son écran, posé à plat contre un flanc (`s` donne le côté).
+fn console(mut out: [f32], n0: u64, x: f32, y: f32, z: f32, s: f32) -> u64 {
+    let n = block(mut out, n0, x, y, z, 0.26, 0.20, 0.07, 0.03, DARK)
+    n = display(mut out, n, x - 0.05, y + 0.03, z + s * 0.066, 0.15, 0.11, 0.012, 0.008)
+    for i in 0..3u64 { n = cone(mut out, n, 2, v(x + 0.17, y + 0.10 - 0.07 * i.to_f32(), z + s * 0.05 - (if s < 0.0 { 0.03 } else { 0.0 })), 0.022, 0.022, 0.03, 8, if i == 0 { LAMP } else { METAL }) }
+    n
+}
+
+/// Garde-corps entre deux points de même hauteur.
+fn guard(mut out: [f32], n0: u64, a: math.Vec3, b: math.Vec3) -> u64 {
+    let n = n0
+    let up = v(0.0, 0.42, 0.0)
+    for i in 0..3u64 {
+        let p = a.add(b.sub(a).scale(i.to_f32() * 0.5))
+        n = bar(mut out, n, p, p.add(up), 0.018, PAINT)
+    }
+    n = bar(mut out, n, a.add(up), b.add(up), 0.020, PAINT)
+    bar(mut out, n, a.add(up.scale(0.5)), b.add(up.scale(0.5)), 0.013, PAINT)
+}
+
+// ── Convoyeurs ──────────────────────────────────────────────────────────────
+
+fn straight(mut out: [f32]) -> u64 {
+    let n = quad(mut out, 0, v(-0.5, 0.385, -0.349), v(0.5, 0.385, -0.349), v(0.5, 0.385, 0.349), v(-0.5, 0.385, 0.349), math.Vec3.Y, TREAD, 0.0, 1.0)
+    n = quad(mut out, n, v(-0.5, 0.20, -0.33), v(0.5, 0.20, -0.33), v(0.5, 0.20, 0.33), v(-0.5, 0.20, 0.33), v(0.0, -1.0, 0.0), TREAD, 0.0, 1.0)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = rail(mut out, n, -0.5, 0.5, 0.385, s * 0.405, 0.045, 0.060, 0.022, PAINT)
+        n = rail(mut out, n, -0.5, 0.5, 0.26, s * 0.395, 0.085, 0.030, 0.010, DARK)
+        n = cone(mut out, n, 1, v(-0.25, 0.425, s * 0.405), 0.016, 0.013, 0.012, 6, METAL)
+        n = cone(mut out, n, 1, v(0.25, 0.425, s * 0.405), 0.016, 0.013, 0.012, 6, METAL)
+        // Platine du pied et roulements extérieurs des deux rouleaux.
+        n = slab(mut out, n, 0.0, 0.255, s * 0.426, 0.065, 0.084, 0.016, METAL)
+        n = slab(mut out, n, 0.0, 0.26, s * 0.444, 0.042, 0.025, 0.006, PAINT)
+        // Pied et sa semelle.
+        n = hose(mut out, n, v(0.0, 0.22, s * 0.38), v(0.0, 0.10, s * 0.40), v(0.0, 0.0, s * 0.44), 0.035, 0.030, 3, 7, 0.0, DARK)
+        n = cone(mut out, n, 1, v(0.0, 0.0, s * 0.43), 0.075, 0.06, 0.025, 10, METAL)
+    }
+    for i in 0..2u64 {
+        let x = sign(i) * 0.25
+        n = cone(mut out, n, 2, v(x, 0.26, -0.441), 0.062, 0.062, 0.882, 12, METAL)
+        n = cone(mut out, n, 2, v(x, 0.26, -0.453), 0.035, 0.035, 0.906, 6, DARK)
+    }
+    bar(mut out, n, v(0.0, 0.14, -0.39), v(0.0, 0.14, 0.39), 0.016, DARK)
+}
+
+/// Virage à quart de cercle, de la face -z (ou +z si `flip` vaut -1) vers la face +x.
+fn corner(mut out: [f32], flip: f32) -> u64 {
+    let n: u64 = 0
+    let steps: u64 = 14
+    for i in 0..steps {
+        let t0 = i.to_f32() / steps.to_f32()
+        let t1 = (i + 1).to_f32() / steps.to_f32()
+        n = quad(mut out, n, bend(t0, 0.15, 0.385, flip), bend(t1, 0.15, 0.385, flip), bend(t1, 0.85, 0.385, flip), bend(t0, 0.85, 0.385, flip), math.Vec3.Y, TREAD, t0, t1)
+        n = quad(mut out, n, bend(t0, 0.16, 0.20, flip), bend(t1, 0.16, 0.20, flip), bend(t1, 0.84, 0.20, flip), bend(t0, 0.84, 0.20, flip), math.Vec3.Y.neg(), TREAD, t0, t1)
+        for k in 0..2u64 {
+            let r: f32 = if k == 0 { 0.095 } else { 0.905 }
+            n = curb(mut out, n, t0, t1, r, 0.385, 0.045, 0.060, 0.022, flip, PAINT)
+            n = curb(mut out, n, t0, t1, if k == 0 { 0.105 } else { 0.895 }, 0.26, 0.085, 0.030, 0.010, flip, DARK)
+        }
+    }
+    for i in 0..3u64 {
+        let a = bend(0.2 + 0.3 * i.to_f32(), 0.10, 0.29, flip)
+        n = bar(mut out, n, a, bend(0.2 + 0.3 * i.to_f32(), 0.90, 0.29, flip), 0.05, METAL)
+    }
+    let foot = bend(0.5, 0.90, 0.0, flip)
+    n = bar(mut out, n, foot, foot.add(v(0.0, 0.24, 0.0)), 0.034, DARK)
+    n = cone(mut out, n, 1, foot, 0.075, 0.06, 0.025, 10, METAL)
+    let near_foot = bend(0.5, 0.12, 0.0, flip)
+    bar(mut out, n, near_foot, near_foot.add(v(0.0, 0.24, 0.0)), 0.034, DARK)
+}
+
+fn bend(t: f32, r: f32, y: f32, flip: f32) -> math.Vec3 {
+    let (s, c) = (t * std.f32.HALF_PI).sin_cos()
+    v(0.5 - r * c, y, (-0.5 + r * s) * flip)
+}
+
+/// Longeron courbe de section biseautée.
+fn curb(mut out: [f32], n0: u64, t0: f32, t1: f32, r: f32, y: f32, b: f32, c: f32, e: f32, flip: f32, mat: f32) -> u64 {
+    let n = n0
+    for k in 0..8u64 {
+        let (r0, y0) = octagon(k, b, c, e)
+        let (r1, y1) = octagon((k + 1) % 8, b, c, e)
+        // Un pan sur deux est une face, l'autre un biseau.
+        let (ma, na) = octagon_normal(k)
+        let (mb, nb) = octagon_normal(k + 1)
+        n = patch4(mut out, n, bend(t0, r + r0, y + y0, flip), curb_normal(t0, ma, na, flip), bend(t1, r + r0, y + y0, flip), curb_normal(t1, ma, na, flip),
+            bend(t1, r + r1, y + y1, flip), curb_normal(t1, mb, nb, flip), bend(t0, r + r1, y + y1, flip), curb_normal(t0, mb, nb, flip), mat, if k % 2 == 1 { 1.0 } else { 0.0 })
+    }
+    n
+}
+fn octagon(k: u64, b: f32, c: f32, e: f32) -> (f32, f32) {
+    match k {
+        0 => (c, -b + e),
+        1 => (c, b - e),
+        2 => (c - e, b),
+        3 => (-c + e, b),
+        4 => (-c, b - e),
+        5 => (-c, -b + e),
+        6 => (-c + e, -b),
+        _ => (c - e, -b),
+    }
+}
+fn octagon_normal(k: u64) -> (f32, f32) {
+    match (k / 2) % 4 {
+        0 => (1.0, 0.0),
+        1 => (0.0, 1.0),
+        2 => (-1.0, 0.0),
+        _ => (0.0, -1.0),
+    }
+}
+fn curb_normal(t: f32, m: f32, y: f32, flip: f32) -> math.Vec3 {
+    let (s, c) = (t * std.f32.HALF_PI).sin_cos()
+    v(-m * c, y, m * s * flip)
+}
+
+fn router(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.19, 0.0, 0.49, 0.18, 0.49, 0.05, DARK)
+    n = quad(mut out, n, v(-0.46, 0.385, -0.34), v(0.46, 0.385, -0.34), v(0.46, 0.385, 0.34), v(-0.46, 0.385, 0.34), math.Vec3.Y, TREAD, 0.0, 1.0)
+    for i in 0..4u64 { n = block(mut out, n, corner_x(i) * 0.415, 0.60, corner_z(i) * 0.415, 0.080, 0.25, 0.080, 0.035, PAINT) }
+    n = block(mut out, n, 0.0, 0.875, 0.0, 0.50, 0.065, 0.50, 0.05, PAINT)
+    let p: [f32; 24] = [0.0; 24]
+    p[0] = 0.30
+    p[2] = 0.29
+    p[3] = 0.05
+    p[4] = 0.20
+    p[5] = 0.10
+    p[7] = 0.12
+    n = lathe(mut out, n, 1, v(0.0, 0.935, 0.0), p, 4, 24, METAL)
+    n = cone(mut out, n, 1, v(0.0, 1.05, 0.0), 0.055, 0.045, 0.05, 14, LAMP)
+    bolts(mut out, n, 0.0, 0.94, 0.0, 0.41, 0.41, 0.028)
+}
+
+fn cross(mut out: [f32]) -> u64 {
+    let n = quad(mut out, 0, v(-0.5, 0.388, -0.33), v(0.5, 0.388, -0.33), v(0.5, 0.388, 0.33), v(-0.5, 0.388, 0.33), math.Vec3.Y, TREAD, 0.0, 1.0)
+    n = block(mut out, n, 0.0, 0.24, 0.0, 0.5, 0.12, 0.5, 0.03, DARK)
+    for i in 0..4u64 {
+        n = block(mut out, n, corner_x(i) * 0.415, 0.40, corner_z(i) * 0.415, 0.085, 0.11, 0.085, 0.035, HAZARD)
+        n = cone(mut out, n, 1, v(corner_x(i) * 0.40, 0.0, corner_z(i) * 0.40), 0.05, 0.04, 0.14, 8, METAL)
+    }
+    n
+}
+
+/// Poteau d'un convoyeur en hauteur ; `h` est l'étage porté, en mètres.
+fn pole(mut out: [f32], h: f32) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.05, 0.0, 0.23, 0.05, 0.23, 0.03, DARK)
+    n = bolts(mut out, n, 0.0, 0.10, 0.0, 0.16, 0.16, 0.03)
+    n = cone(mut out, n, 1, v(0.0, 0.08, 0.0), 0.14, 0.085, 0.22, 14, METAL)
+    n = bar(mut out, n, v(0.0, 0.1, 0.0), v(0.0, h + 0.12, 0.0), 0.075, DARK)
+    n = ring(mut out, n, 1, v(0.0, h * 0.5, 0.0), 0.078, 0.022, 14, PAINT)
+    // Prolongé sous le sol : c'est ce qu'on voit quand la ligne franchit l'eau.
+    n = bar(mut out, n, v(0.0, -8.0, 0.0), v(0.0, 0.05, 0.0), 0.075, DARK)
+    n = block(mut out, n, 0.0, h + 0.17, 0.0, 0.09, 0.035, 0.45, 0.02, METAL)
+    for k in 0..2u64 { n = hose(mut out, n, v(0.0, h - 0.42, sign(k) * 0.05), v(0.0, h - 0.10, sign(k) * 0.10), v(0.0, h + 0.14, sign(k) * 0.38), 0.032, 0.026, 6, 8, 0.0, METAL) }
+    n
+}
+
+/// Élévateur : cage ouverte entre deux étages, avec un plateau en bas et en haut.
+fn lift(mut out: [f32], h: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..4u64 {
+        let x = corner_x(i) * 0.44
+        let z = corner_z(i) * 0.44
+        n = block(mut out, n, x, (h + 1.12) * 0.5, z, 0.042, (h + 1.12) * 0.5, 0.042, 0.016, PAINT)
+        n = cone(mut out, n, 1, v(x, 0.0, z), 0.085, 0.07, 0.03, 10, METAL)
+    }
+    for k in 0..2u64 {
+        let y: f32 = if k == 0 { 0.0 } else { h }
+        n = block(mut out, n, 0.0, y + 0.33, 0.0, 0.46, 0.05, 0.40, 0.025, DARK)
+        for q in 0..2u64 { n = block(mut out, n, 0.0, y + 0.27, sign(q) * 0.455, 0.42, 0.055, 0.025, 0.012, HAZARD) }
+    }
+    let rungs = (h * 2.4).to_u64()
+    for i in 1..rungs {
+        let y = 0.50 + 0.42 * i.to_f32()
+        for q in 0..2u64 { n = bar(mut out, n, v(-0.42, y, sign(q) * 0.45), v(0.42, y, sign(q) * 0.45), 0.017, METAL) }
+    }
+    // Chaînes du monte-charge.
+    for q in 0..2u64 { n = bar(mut out, n, v(-0.30, 0.3, sign(q) * 0.40), v(-0.30, h + 1.0, sign(q) * 0.40), 0.014, DARK) }
+    n = block(mut out, n, 0.0, h + 1.13, 0.0, 0.50, 0.055, 0.50, 0.035, PAINT)
+    n = cone(mut out, n, 1, v(0.0, h + 1.18, 0.0), 0.21, 0.18, 0.13, 20, DARK)
+    cone(mut out, n, 2, v(0.0, h + 1.25, -0.30), 0.10, 0.10, 0.26, 16, METAL)
+}
+
+// ── Machines ────────────────────────────────────────────────────────────────
+
+fn miner(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..4u64 {
+        let sx = corner_x(i)
+        let sz = corner_z(i)
+        // Jambes évasées, vérins et patins.
+        n = hose(mut out, n, v(sx * 1.24, 0.10, sz * 1.24), v(sx * 1.08, 1.0, sz * 1.08), v(sx * 1.02, 2.5, sz * 1.02), 0.115, 0.085, 6, 10, 0.0, PAINT)
+        n = ring(mut out, n, 1, v(sx * 1.125, 1.02, sz * 1.125), 0.112, 0.028, 14, DARK)
+        n = cone(mut out, n, 1, v(sx * 1.24, 0.0, sz * 1.24), 0.27, 0.19, 0.12, 18, DARK)
+        n = bar(mut out, n, v(sx * 1.12, 0.55, sz * 1.12), v(sx * 0.62, 2.45, sz * 0.62), 0.038, METAL)
+    }
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = bar(mut out, n, v(-1.06, 1.45, s * 1.08), v(1.06, 1.45, s * 1.08), 0.045, METAL)
+        n = bar(mut out, n, v(s * 1.08, 1.45, -1.06), v(s * 1.08, 1.45, 1.06), 0.045, METAL)
+        n = bar(mut out, n, v(-1.06, 0.62, s * 1.12), v(1.02, 2.35, s * 1.05), 0.026, METAL)
+        n = guard(mut out, n, v(-1.2, 2.64, s * 1.2), v(1.2, 2.64, s * 1.2))
+    }
+    n = block(mut out, n, 0.0, 2.55, 0.0, 1.28, 0.09, 1.28, 0.05, DARK)
+    // Échelle de visite, ancrée aux deux traverses.
+    for k in 0..2u64 {
+        let z = sign(k) * 0.255
+        n = bar(mut out, n, v(-1.32, 0.11, z), v(-1.32, 2.92, z), 0.029, PAINT)
+        n = bar(mut out, n, v(-1.32, 1.45, z), v(-1.08, 1.45, z), 0.027, DARK)
+        n = bar(mut out, n, v(-1.32, 2.55, z), v(-1.24, 2.55, z), 0.027, DARK)
+    }
+    for i in 0..9u64 {
+        let y = 0.225 + 0.278 * i.to_f32()
+        n = bar(mut out, n, v(-1.32, y, -0.255), v(-1.32, y, 0.255), 0.023, METAL)
+    }
+    // Cabine moteur galbée, ouïes, échappement et phare.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 25] = [-0.78, 2.93, 0.22, 0.46, 0.9, -0.62, 2.96, 0.33, 0.60, 0.95, 0.05, 2.98, 0.36, 0.64, 0.95, 0.56, 2.94, 0.31, 0.58, 0.95, 0.74, 2.88, 0.18, 0.44, 0.9]
+    for i in 0..25u64 { p[i] = sec[i] }
+    n = hull(mut out, n, 0, math.Vec3.ZERO, p, 5, 28, PAINT)
+    for i in 0..5u64 { n = block(mut out, n, -0.42 + 0.15 * i.to_f32(), 3.02, 0.63, 0.050, 0.15, 0.025, 0.014, DARK) }
+    n = console(mut out, n, -0.1, 3.0, -0.66, -1.0)
+    n = hose(mut out, n, v(0.45, 3.2, -0.25), v(0.45, 3.62, -0.25), v(0.72, 3.68, -0.25), 0.085, 0.085, 8, 14, 0.0, METAL)
+    n = ring(mut out, n, 1, v(0.45, 3.30, -0.25), 0.09, 0.03, 16, DARK)
+    n = hose(mut out, n, v(-0.62, 2.9, 0.35), v(-1.25, 3.1, 0.5), v(-1.06, 2.2, 0.9), 0.045, 0.045, 12, 9, 0.0, DARK)
+    n = cone(mut out, n, 1, v(0.0, 2.02, 0.0), 0.36, 0.46, 0.46, 24, METAL)
+    n = ring(mut out, n, 1, v(0.0, 2.06, 0.0), 0.37, 0.04, 26, HAZARD)
+    n = block(mut out, n, 0.85, 0.26, 0.0, 0.40, 0.08, 0.34, 0.03, METAL)
+    n = cone(mut out, n, 1, v(-0.35, 3.32, 0.2), 0.06, 0.05, 0.09, 14, LAMP)
+    mouth(mut out, n)
+}
+
+fn drill(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, v(0.0, 0.72, 0.0), 0.12, 0.12, 1.55, 18, METAL)
+    n = cone(mut out, n, 1, v(0.0, 0.62, 0.0), 0.40, 0.30, 0.20, 22, DARK)
+    n = cone(mut out, n, 1, v(0.0, 0.06, 0.0), 0.04, 0.33, 0.58, 20, METAL)
+    // Vis sans fin, et molettes de la tête.
+    for i in 0..26u64 {
+        let a = 0.55 * i.to_f32()
+        let b = a + 0.62
+        let y = 0.86 + 0.047 * i.to_f32()
+        n = hose(mut out, n, v(0.21 * a.cos(), y, 0.21 * a.sin()), v(0.235 * ((a + b) * 0.5).cos(), y + 0.026, 0.235 * ((a + b) * 0.5).sin()), v(0.21 * b.cos(), y + 0.052, 0.21 * b.sin()), 0.065, 0.065, 2, 6, 0.0, METAL)
+    }
+    for i in 0..9u64 {
+        let (s, c) = (i.to_f32() * 0.698).sin_cos()
+        n = cone(mut out, n, 1, v(c * 0.33, 0.42, s * 0.33), 0.02, 0.065, 0.22, 7, DARK)
+    }
+    n
+}
+
+fn smelter(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    // Corps galbé, ceinturé, avec une coupole et son creuset.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 20] = [0.30, 0.0, 1.10, 1.10, 0.95, 0.75, 0.0, 1.16, 1.16, 1.0, 1.45, 0.0, 1.12, 1.12, 1.0, 1.86, 0.0, 0.92, 0.92, 0.9]
+    for i in 0..20u64 { p[i] = sec[i] }
+    n = hull(mut out, n, 1, math.Vec3.ZERO, p, 4, 40, PAINT)
+    n = block(mut out, n, 0.0, 1.62, 0.0, 1.14, 0.05, 1.14, 0.035, DARK)
+    n = block(mut out, n, 0.0, 0.50, 0.0, 1.20, 0.05, 1.20, 0.035, DARK)
+    let q: [f32; 24] = [0.0; 24]
+    let dome: [f32; 16] = [0.74, 0.0, 0.76, 0.08, 0.66, 0.30, 0.50, 0.46, 0.50, 0.56, 0.42, 0.58, 0.38, 0.50, 0.30, 0.40]
+    for i in 0..16u64 { q[i] = dome[i] }
+    n = lathe(mut out, n, 1, v(0.0, 1.84, 0.0), q, 8, 36, METAL)
+    n = cone(mut out, n, 1, v(0.0, 2.20, 0.0), 0.40, 0.40, 0.09, 30, FIRE)
+    // Bride du creuset et tirants de la coupole.
+    n = ring(mut out, n, 1, v(0.0, 1.91, 0.0), 0.748, 0.048, 36, DARK)
+    n = ring(mut out, n, 1, v(0.0, 2.318, 0.0), 0.504, 0.023, 32, DARK)
+    for i in 0..12u64 {
+        let (s, c) = (i.to_f32() * std.f32.TAU / 12.0).sin_cos()
+        n = bar(mut out, n, v(c * 0.777, 1.91, s * 0.777), v(c * 0.52, 2.32, s * 0.52), 0.024, DARK)
+        n = cone(mut out, n, 1, v(c * 0.756, 1.94, s * 0.756), 0.038, 0.034, 0.038, 6, METAL)
+    }
+    // La cheminée s'emboîte dans le creuset, sur l'axe vertical du socle.
+    let flue: [f32; 20] = [0.35, 0.0, 0.35, 0.13, 0.31, 0.18, 0.24, 0.33, 0.215, 0.78, 0.23, 0.94, 0.29, 1.10, 0.27, 1.14, 0.20, 1.06, 0.17, 0.78]
+    for i in 0..20u64 { q[i] = flue[i] }
+    n = lathe(mut out, n, 1, v(0.0, 2.28, 0.0), q, 10, 36, DARK)
+    n = ring(mut out, n, 1, v(0.0, 2.415, 0.0), 0.35, 0.026, 36, METAL)
+    n = ring(mut out, n, 1, v(0.0, 2.86, 0.0), 0.226, 0.035, 32, HAZARD)
+    // Conduite latérale, vannes et ouïes rougeoyantes.
+    n = hose(mut out, n, v(-1.10, 0.75, 0.5), v(-1.52, 1.4, 0.62), v(-0.69, 1.92, 0.50), 0.07, 0.07, 14, 12, 0.0, METAL)
+    n = cone(mut out, n, 1, v(-0.69, 1.81, 0.50), 0.13, 0.11, 0.15, 16, DARK)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = block(mut out, n, 0.05, 1.02, s * 1.13, 0.58, 0.36, 0.06, 0.05, DARK)
+        for j in 0..4u64 { n = block(mut out, n, 0.05, 0.79 + 0.155 * j.to_f32(), s * 1.195, 0.46, 0.040, 0.020, 0.012, FIRE) }
+        n = bar(mut out, n, v(-0.45, 0.70, s * 1.23), v(-0.45, 1.34, s * 1.23), 0.022, METAL)
+        n = bar(mut out, n, v(0.55, 0.70, s * 1.23), v(0.55, 1.34, s * 1.23), 0.022, METAL)
+    }
+    // Retours du circuit de refroidissement et ailettes au-dessus des ouïes.
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = hose(mut out, n, v(0.77, 0.41, s * 1.155), v(0.78, 1.44, s * 1.32), v(1.23, 1.37, s * 0.77), 0.053, 0.053, 12, 10, 0.0, METAL)
+        n = hose(mut out, n, v(1.23, 1.37, s * 0.77), v(1.30, 1.35, s * 0.55), v(1.11, 1.26, s * 0.52), 0.053, 0.053, 6, 10, 0.0, METAL)
+        n = cone(mut out, n, 0, v(1.065, 1.26, s * 0.52), 0.112, 0.093, 0.112, 10, DARK)
+        n = cone(mut out, n, 1, v(0.77, 0.32, s * 1.155), 0.098, 0.088, 0.175, 10, DARK)
+        for j in 0..4u64 {
+            n = slab(mut out, n, 0.05, 0.844 + 0.155 * j.to_f32(), s * 1.218, 0.46, 0.015, 0.055, METAL)
+        }
+    }
+    n = console(mut out, n, -0.80, 1.05, 1.20, 1.0)
+    n = bar(mut out, n, v(0.72, 1.74, -0.72), v(0.72, 2.35, -0.72), 0.022, METAL)
+    n = cone(mut out, n, 1, v(0.72, 2.35, -0.72), 0.055, 0.045, 0.08, 14, LAMP)
+    mouth(mut out, n)
+}
+
+fn maker(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    // Marbre, montants galbés, chapeau de presse.
+    n = block(mut out, n, 0.0, 0.50, 0.0, 1.12, 0.18, 0.80, 0.05, METAL)
+    n = block(mut out, n, 0.0, 0.69, 0.0, 0.62, 0.03, 0.62, 0.015, DARK)
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 20] = [0.30, 0.0, 0.24, 0.92, 1.0, 0.90, 0.0, 0.22, 0.80, 1.0, 1.70, 0.0, 0.21, 0.74, 1.0, 2.20, 0.0, 0.27, 0.86, 0.95]
+    for i in 0..20u64 { p[i] = sec[i] }
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = tower(mut out, n, p, s * 1.06)
+        n = block(mut out, n, 0.0, 1.35, s * 1.29, 0.44, 0.30, 0.035, 0.03, DARK)
+        n = display(mut out, n, 0.0, 1.37, s * 1.322, 0.36, 0.22, 0.012, 0.01)
+        n = bar(mut out, n, v(-0.36, 0.7, s * 0.46), v(-0.36, 2.1, s * 0.46), 0.055, METAL)
+        n = bar(mut out, n, v(0.36, 0.7, s * 0.46), v(0.36, 2.1, s * 0.46), 0.055, METAL)
+        n = hose(mut out, n, v(-0.72, 2.25, s * 0.95), v(-1.35, 2.30, s * 0.9), v(-1.12, 1.2, s * 0.55), 0.05, 0.05, 12, 10, 0.0, DARK)
+    }
+    n = block(mut out, n, 0.0, 2.22, 0.0, 0.94, 0.17, 1.32, 0.09, PAINT)
+    n = block(mut out, n, 0.0, 2.05, 0.0, 0.80, 0.04, 1.18, 0.02, HAZARD)
+    let q: [f32; 24] = [0.0; 24]
+    let cap: [f32; 14] = [0.44, 0.0, 0.44, 0.10, 0.36, 0.18, 0.34, 0.34, 0.26, 0.42, 0.10, 0.44, 0.0, 0.44]
+    for i in 0..14u64 { q[i] = cap[i] }
+    n = lathe(mut out, n, 1, v(0.0, 2.37, 0.0), q, 7, 30, METAL)
+    // Armoire électrique à l'arrière.
+    n = block(mut out, n, -1.05, 0.92, 0.0, 0.24, 0.58, 0.62, 0.07, PAINT)
+    for i in 0..5u64 { n = block(mut out, n, -1.29, 0.72 + 0.11 * i.to_f32(), 0.0, 0.015, 0.028, 0.44, 0.01, DARK) }
+    n = cone(mut out, n, 1, v(0.62, 2.38, 0.95), 0.055, 0.045, 0.09, 14, LAMP)
+    mouth(mut out, n)
+}
+/// Montant : coque verticale décalée en z.
+fn tower(mut out: [f32], n: u64, p: [f32; 60], z: f32) -> u64 {
+    // Debout, la coque range la demi-hauteur sur x et la demi-largeur sur z : on les échange.
+    let q: [f32; 60] = [0.0; 60]
+    for i in 0..4u64 {
+        q[i * 5] = p[i * 5]
+        q[i * 5 + 2] = p[i * 5 + 3]
+        q[i * 5 + 3] = p[i * 5 + 2]
+        q[i * 5 + 4] = p[i * 5 + 4]
+    }
+    hull(mut out, n, 1, v(0.0, 0.0, z), q, 4, 28, PAINT)
+}
+
+fn press(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, v(0.0, 1.05, 0.0), 0.15, 0.15, 1.10, 24, METAL)
+    n = cone(mut out, n, 1, v(0.0, 1.04, 0.0), 0.26, 0.19, 0.16, 24, DARK)
+    n = block(mut out, n, 0.0, 0.95, 0.0, 0.56, 0.12, 0.62, 0.05, DARK)
+    n = block(mut out, n, 0.0, 0.80, 0.0, 0.48, 0.035, 0.55, 0.018, HAZARD)
+    for i in 0..4u64 { n = ring(mut out, n, 1, v(corner_x(i) * 0.36, 0.95, corner_z(i) * 0.46), 0.075, 0.03, 14, METAL) }
+    n
+}
+
+fn assembler(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    let q: [f32; 24] = [0.0; 24]
+    let table: [f32; 14] = [1.02, 0.0, 1.02, 0.08, 0.94, 0.14, 0.92, 0.26, 0.86, 0.30, 0.40, 0.31, 0.0, 0.31]
+    for i in 0..14u64 { q[i] = table[i] }
+    n = lathe(mut out, n, 1, v(0.0, 0.32, 0.0), q, 7, 48, METAL)
+    n = ring(mut out, n, 1, v(0.0, 0.64, 0.0), 0.70, 0.022, 44, SCREEN)
+    for i in 0..4u64 {
+        let sx = corner_x(i)
+        let sz = corner_z(i)
+        // Montants cintrés qui se rejoignent au-dessus du plateau.
+        n = hose(mut out, n, v(sx * 1.20, 0.30, sz * 1.20), v(sx * 1.22, 1.75, sz * 1.22), v(sx * 0.62, 2.06, sz * 0.62), 0.135, 0.10, 12, 14, 0.0, PAINT)
+        n = ring(mut out, n, 1, v(sx * 1.20, 0.48, sz * 1.20), 0.14, 0.035, 18, DARK)
+        n = bar(mut out, n, v(sx * 0.62, 2.06, sz * 0.62), v(0.0, 2.06, 0.0), 0.085, PAINT)
+    }
+    n = ring(mut out, n, 1, v(0.0, 2.06, 0.0), 0.88, 0.055, 40, DARK)
+    n = cone(mut out, n, 1, v(0.0, 1.98, 0.0), 0.30, 0.26, 0.24, 26, DARK)
+    n = cone(mut out, n, 1, v(0.0, 2.20, 0.0), 0.07, 0.055, 0.09, 14, LAMP)
+    n = block(mut out, n, -1.20, 0.98, 0.0, 0.15, 0.62, 0.78, 0.09, PAINT)
+    n = display(mut out, n, -1.03, 1.20, 0.0, 0.025, 0.28, 0.56, 0.02)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = console(mut out, n, 0.0, 0.85, s * 1.30, s)
+        n = hose(mut out, n, v(-1.12, 1.5, s * 0.55), v(-1.0, 2.35, s * 0.6), v(-0.40, 2.12, s * 0.38), 0.042, 0.042, 12, 9, 0.0, DARK)
+    }
+    mouth(mut out, n)
+}
+
+fn arm(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, v(0.0, 1.08, 0.0), 0.19, 0.16, 0.92, 22, METAL)
+    n = cone(mut out, n, 1, v(0.0, 1.20, 0.0), 0.27, 0.27, 0.34, 24, DARK)
+    for k in 0..2u64 {
+        let s = sign(k)
+        // Épaule, coude et poignet articulés.
+        n = cone(mut out, n, 2, v(s * 0.24, 1.38, -0.14), 0.13, 0.13, 0.28, 18, DARK)
+        n = hose(mut out, n, v(s * 0.24, 1.38, 0.0), v(s * 0.62, 1.62, 0.0), v(s * 0.74, 1.24, 0.0), 0.085, 0.065, 9, 12, 0.0, PAINT)
+        n = lump(mut out, n, v(s * 0.74, 1.22, 0.0), v(0.10, 0.10, 0.10), 0.0, 16, 10, DARK)
+        n = bar(mut out, n, v(s * 0.74, 1.20, 0.0), v(s * 0.70, 0.92, 0.0), 0.045, METAL)
+        for q in 0..2u64 { n = hose(mut out, n, v(s * 0.70, 0.93, 0.0), v(s * 0.70, 0.88, sign(q) * 0.13), v(s * 0.70, 0.74, sign(q) * 0.045), 0.024, 0.014, 5, 7, 0.0, METAL) }
+        n = lump(mut out, n, v(s * 0.70, 0.76, 0.0), v(0.035, 0.035, 0.035), 0.0, 10, 6, FIRE)
+    }
+    n
+}
+
+fn generator(mut out: [f32]) -> u64 {
+    let n = plinth(mut out)
+    // Chaudière à bouts bombés, cerclée.
+    let q: [f32; 24] = [0.0; 24]
+    let boiler: [f32; 20] = [0.0, 0.0, 0.36, 0.03, 0.62, 0.13, 0.76, 0.30, 0.79, 0.46, 0.79, 1.16, 0.75, 1.32, 0.60, 1.46, 0.34, 1.54, 0.0, 1.56]
+    for i in 0..20u64 { q[i] = boiler[i] }
+    n = lathe(mut out, n, 0, v(-1.32, 1.08, 0.0), q, 10, 40, PAINT)
+    for i in 0..3u64 { n = ring(mut out, n, 0, v(-0.95 + 0.33 * i.to_f32(), 1.08, 0.0), 0.785, 0.030, 40, METAL) }
+    n = ring(mut out, n, 0, v(-1.30, 1.08, 0.0), 0.36, 0.05, 26, DARK)
+    n = cone(mut out, n, 0, v(-1.33, 1.08, 0.0), 0.30, 0.30, 0.05, 24, FIRE)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = block(mut out, n, -0.62, 0.40, s * 0.45, 0.50, 0.14, 0.11, 0.05, DARK)
+        let flue: [f32; 14] = [0.27, 0.0, 0.22, 0.14, 0.175, 0.50, 0.165, 1.55, 0.20, 1.72, 0.24, 1.84, 0.17, 1.78]
+        for i in 0..14u64 { q[i] = flue[i] }
+        n = lathe(mut out, n, 1, v(-0.80, 1.62, s * 0.52), q, 7, 24, DARK)
+        n = ring(mut out, n, 1, v(-0.80, 2.75, s * 0.52), 0.17, 0.03, 22, HAZARD)
+        n = hose(mut out, n, v(-0.35, 1.72, s * 0.35), v(0.15, 2.15, s * 0.55), v(0.55, 1.42, s * 0.62), 0.075, 0.075, 14, 12, 0.0, METAL)
+        n = block(mut out, n, 0.72, 0.92, s * 1.10, 0.40, 0.26, 0.04, 0.03, DARK)
+        n = display(mut out, n, 0.72, 0.94, s * 1.135, 0.32, 0.18, 0.015, 0.01)
+    }
+    // Circuit latéral et volant de réglage.
+    for k in 0..2u64 {
+        let z = sign(k)
+        n = bar(mut out, n, v(-0.74, 1.08, z * 0.72), v(-0.74, 1.08, z * 1.04), 0.068, METAL)
+        n = ring(mut out, n, 2, v(-0.74, 1.08, z * 1.04), 0.208, 0.024, 24, PAINT)
+        for j in 0..3u64 {
+            let (s, c) = (j.to_f32() * 2.0944).sin_cos()
+            n = bar(mut out, n, v(-0.74, 1.08, z * 1.04), v(-0.74 + 0.208 * c, 1.08 + 0.208 * s, z * 1.04), 0.016, PAINT)
+        }
+        n = hose(mut out, n, v(-0.38, 1.14, z * 0.73), v(-0.34, 1.52, z * 1.28), v(0.28, 1.21, z * 0.99), 0.046, 0.046, 12, 10, 0.0, METAL)
+    }
+    // Groupe turbine sous capot clair, grille du ventilateur.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 20] = [0.12, 0.84, 0.50, 0.94, 0.95, 0.34, 0.86, 0.55, 1.08, 1.0, 1.10, 0.86, 0.55, 1.08, 1.0, 1.32, 0.82, 0.46, 0.92, 0.95]
+    for i in 0..20u64 { p[i] = sec[i] }
+    n = hull(mut out, n, 0, math.Vec3.ZERO, p, 4, 34, CREAM)
+    n = cone(mut out, n, 1, v(0.72, 1.36, 0.0), 0.62, 0.62, 0.14, 36, DARK)
+    n = ring(mut out, n, 1, v(0.72, 1.60, 0.0), 0.60, 0.035, 36, PAINT)
+    for i in 0..4u64 {
+        let (s, c) = (i.to_f32() * 0.785).sin_cos()
+        n = bar(mut out, n, v(0.72 - c * 0.60, 1.68, -s * 0.60), v(0.72 + c * 0.60, 1.68, s * 0.60), 0.014, METAL)
+    }
+    cone(mut out, n, 1, v(1.10, 1.40, 0.88), 0.055, 0.045, 0.09, 14, LAMP)
+}
+
+fn fan(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, v(0.0, -0.06, 0.0), 0.12, 0.08, 0.13, 18, HAZARD)
+    for i in 0..6u64 {
+        let (s, c) = (i.to_f32() * 1.0472).sin_cos()
+        // Pale vrillée.
+        let a = v(c * 0.09, 0.0, s * 0.09)
+        let b = v(c * 0.54, 0.0, s * 0.54)
+        let w = v(-s, 0.0, c)
+        let nrm = v(-s * 0.35, 0.93, c * 0.35)
+        n = quad(mut out, n, a.add(w.scale(0.05)).add(v(0.0, -0.03, 0.0)), b.add(w.scale(0.12)).add(v(0.0, -0.045, 0.0)), b.sub(w.scale(0.12)).add(v(0.0, 0.045, 0.0)), a.sub(w.scale(0.05)).add(v(0.0, 0.03, 0.0)), nrm.normalize_or_zero(), METAL, 0.0, 0.0)
+    }
+    n
+}
+
+fn barrel(mut out: [f32], n: u64, x: f32, y: f32, z: f32, mat: f32) -> u64 {
+    let q: [f32; 24] = [0.0; 24]
+    let s: [f32; 20] = [0.0, 0.0, 0.19, 0.0, 0.205, 0.02, 0.195, 0.05, 0.205, 0.19, 0.195, 0.21, 0.205, 0.37, 0.205, 0.55, 0.18, 0.56, 0.0, 0.54]
+    for i in 0..20u64 { q[i] = s[i] }
+    let j = lathe(mut out, n, 1, v(x, y, z), q, 10, 24, mat)
+    for k in 0..3u64 {
+        j = ring(mut out, j, 1, v(x, y + 0.055 + k.to_f32() * 0.236, z), 0.202, 0.012, 24, DARK)
+    }
+    cone(mut out, j, 1, v(x + 0.095, y + 0.544, z), 0.036, 0.032, 0.027, 8, METAL)
+}
+
+fn hub(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.13, 0.0, 2.48, 0.13, 2.48, 0.07, DARK)
+    n = block(mut out, n, 0.0, 0.29, 0.0, 2.34, 0.05, 2.34, 0.03, CREAM)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = block(mut out, n, 0.0, 0.33, s * 2.40, 2.44, 0.05, 0.055, 0.025, HAZARD)
+        n = block(mut out, n, s * 2.40, 0.33, 0.0, 0.055, 0.05, 2.32, 0.025, HAZARD)
+    }
+    // Local galbé, toit débordant, bandeau vitré.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 20] = [0.33, 0.0, 0.92, 1.02, 1.0, 0.70, 0.0, 0.97, 1.08, 1.0, 1.60, 0.0, 0.95, 1.05, 1.0, 1.98, 0.0, 0.84, 0.94, 0.95]
+    for i in 0..20u64 { p[i] = sec[i] }
+    n = hull(mut out, n, 1, v(-1.15, 0.0, -0.95), p, 4, 44, CREAM)
+    n = block(mut out, n, -1.15, 1.99, -0.95, 1.05, 0.08, 1.15, 0.06, PAINT)
+    n = block(mut out, n, -1.15, 0.52, -0.95, 1.00, 0.06, 1.11, 0.04, DARK)
+    n = block(mut out, n, -1.35, 1.38, 0.10, 0.52, 0.27, 0.035, 0.03, DARK)
+    n = display(mut out, n, -1.35, 1.40, 0.135, 0.45, 0.20, 0.012, 0.01)
+    n = block(mut out, n, -0.17, 1.38, -0.95, 0.035, 0.27, 0.78, 0.03, DARK)
+    n = display(mut out, n, -0.135, 1.40, -0.95, 0.012, 0.20, 0.70, 0.01)
+    n = block(mut out, n, -0.62, 1.02, 0.12, 0.24, 0.62, 0.03, 0.025, PAINT)
+    n = cone(mut out, n, 2, v(-0.46, 1.02, 0.13), 0.03, 0.03, 0.05, 10, METAL)
+    n = cone(mut out, n, 2, v(-0.62, 1.78, 0.10), 0.06, 0.05, 0.07, 14, LAMP)
+    // Huisserie, marche, hublot et auvent avec éclairage encastré.
+    for i in 0..2u64 {
+        n = slab(mut out, n, -0.62 + sign(i) * 0.246, 1.02, 0.147, 0.018, 0.64, 0.032, DARK)
+        n = slab(mut out, n, -0.83, 0.71 + i.to_f32() * 0.72, 0.18, 0.039, 0.066, 0.018, METAL)
+    }
+    n = slab(mut out, n, -0.62, 0.373, 0.25, 0.31, 0.033, 0.16, METAL)
+    n = slab(mut out, n, -0.62, 1.34, 0.151, 0.158, 0.123, 0.017, DARK)
+    n = slab(mut out, n, -0.62, 1.34, 0.168, 0.136, 0.099, 0.008, GLASS)
+    n = slab(mut out, n, -1.15, 1.875, 0.153, 0.88, 0.035, 0.112, DARK)
+    n = slab(mut out, n, -1.35, 1.838, 0.21, 0.36, 0.012, 0.023, LAMP)
+    // Grille de reprise sous le terminal.
+    n = slab(mut out, n, -1.42, 0.83, 0.13, 0.37, 0.155, 0.03, DARK)
+    for i in 0..4u64 {
+        n = slab(mut out, n, -1.42, 0.737 + i.to_f32() * 0.062, 0.166, 0.33, 0.013, 0.018, METAL)
+    }
+    // Toit : climatisation, antenne, parabole.
+    n = block(mut out, n, -0.72, 2.20, -1.45, 0.34, 0.14, 0.30, 0.05, METAL)
+    n = ring(mut out, n, 1, v(-0.72, 2.35, -1.45), 0.19, 0.025, 24, DARK)
+    n = bar(mut out, n, v(-1.65, 2.05, -1.5), v(-1.65, 3.75, -1.5), 0.045, METAL)
+    let q: [f32; 24] = [0.0; 24]
+    let dish: [f32; 12] = [0.05, 0.0, 0.22, 0.05, 0.40, 0.15, 0.56, 0.31, 0.53, 0.32, 0.0, 0.08]
+    for i in 0..12u64 { q[i] = dish[i] }
+    n = lathe(mut out, n, 1, v(-1.65, 3.55, -1.5), q, 6, 32, CREAM)
+    n = bar(mut out, n, v(-1.65, 3.6, -1.5), v(-1.65, 4.15, -1.5), 0.02, METAL)
+    n = lump(mut out, n, v(-1.65, 4.18, -1.5), v(0.07, 0.07, 0.07), 0.0, 14, 10, LAMP)
+    n = hose(mut out, n, v(-2.08, 0.5, -0.4), v(-2.35, 1.3, -0.4), v(-1.9, 2.08, -0.5), 0.05, 0.05, 12, 10, 0.0, METAL)
+    // Caisses et fûts.
+    n = block(mut out, n, -1.55, 0.62, 1.35, 0.42, 0.28, 0.40, 0.05, PAINT)
+    n = block(mut out, n, -1.55, 0.62, 1.35, 0.44, 0.05, 0.42, 0.02, DARK)
+    n = block(mut out, n, -1.50, 0.99, 1.38, 0.26, 0.10, 0.24, 0.03, METAL)
+    for i in 0..2u64 {
+        let x = -1.55 + sign(i) * 0.315
+        n = slab(mut out, n, x, 0.62, 1.754, 0.044, 0.241, 0.022, DARK)
+        n = slab(mut out, n, x, 0.66, 1.781, 0.055, 0.074, 0.015, METAL)
+        n = slab(mut out, n, x, 0.898, 1.35, 0.044, 0.018, 0.395, DARK)
+    }
+    n = slab(mut out, n, -1.55, 0.78, 1.753, 0.142, 0.052, 0.009, HAZARD)
+    n = barrel(mut out, n, -0.95, 0.34, 1.72, PAINT)
+    n = barrel(mut out, n, -0.72, 0.34, 1.36, METAL)
+    // Pas de tir : anneau, déflecteur, tour en treillis et bras.
+    n = cone(mut out, n, 1, v(0.9, 0.34, 0.9), 1.16, 1.06, 0.15, 48, DARK)
+    n = ring(mut out, n, 1, v(0.9, 0.49, 0.9), 0.98, 0.028, 48, HAZARD)
+    for i in 0..6u64 {
+        let (s, c) = (i.to_f32() * 1.0472 + 0.5).sin_cos()
+        n = cone(mut out, n, 1, v(0.9 + c * 1.08, 0.46, 0.9 + s * 1.08), 0.045, 0.038, 0.06, 12, LAMP)
+    }
+    for i in 0..4u64 {
+        let x = 1.98 + corner_x(i) * 0.13
+        let z = 0.9 + corner_z(i) * 0.13
+        n = bar(mut out, n, v(x, 0.34, z), v(x, 4.3, z), 0.026, PAINT)
+    }
+    for i in 0..9u64 {
+        let y = 0.45 + 0.42 * i.to_f32()
+        let s: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        n = bar(mut out, n, v(1.98 - 0.13 * s, y, 0.77), v(1.98 + 0.13 * s, y + 0.42, 0.77), 0.014, METAL)
+        n = bar(mut out, n, v(1.98 - 0.13 * s, y, 1.03), v(1.98 + 0.13 * s, y + 0.42, 1.03), 0.014, METAL)
+        n = bar(mut out, n, v(1.85, y, 0.9 - 0.13 * s), v(1.85, y + 0.42, 0.9 + 0.13 * s), 0.014, METAL)
+    }
+    n = bar(mut out, n, v(1.9, 3.2, 0.9), v(1.36, 3.2, 0.9), 0.05, METAL)
+    n = hose(mut out, n, v(1.9, 2.3, 0.9), v(1.65, 1.6, 0.9), v(1.40, 1.95, 0.9), 0.04, 0.04, 12, 10, 0.0, DARK)
+    n
+}
+
+fn rocket(mut out: [f32]) -> u64 {
+    let q: [f32; 24] = [0.0; 24]
+    let bell: [f32; 12] = [0.34, 0.0, 0.29, 0.10, 0.21, 0.24, 0.18, 0.34, 0.24, 0.40, 0.44, 0.42]
+    for i in 0..12u64 { q[i] = bell[i] }
+    let n = lathe(mut out, 0, 1, math.Vec3.ZERO, q, 6, 32, METAL)
+    n = cone(mut out, n, 1, v(0.0, 0.02, 0.0), 0.27, 0.22, 0.05, 26, FIRE)
+    let low: [f32; 10] = [0.40, 0.40, 0.47, 0.50, 0.51, 0.85, 0.52, 1.25, 0.52, 1.28]
+    for i in 0..10u64 { q[i] = low[i] }
+    n = lathe(mut out, n, 1, math.Vec3.ZERO, q, 5, 40, PAINT)
+    let mid: [f32; 10] = [0.52, 1.28, 0.525, 1.70, 0.515, 2.30, 0.49, 2.85, 0.475, 3.00]
+    for i in 0..10u64 { q[i] = mid[i] }
+    n = lathe(mut out, n, 1, math.Vec3.ZERO, q, 5, 40, CREAM)
+    let nose: [f32; 16] = [0.475, 3.00, 0.44, 3.20, 0.38, 3.45, 0.29, 3.70, 0.18, 3.93, 0.08, 4.10, 0.02, 4.18, 0.0, 4.19]
+    for i in 0..16u64 { q[i] = nose[i] }
+    n = lathe(mut out, n, 1, math.Vec3.ZERO, q, 8, 40, PAINT)
+    n = ring(mut out, n, 1, v(0.0, 1.28, 0.0), 0.52, 0.022, 40, DARK)
+    n = ring(mut out, n, 1, v(0.0, 2.98, 0.0), 0.48, 0.022, 40, DARK)
+    n = ring(mut out, n, 0, v(-0.50, 2.45, 0.0), 0.17, 0.035, 26, METAL)
+    n = cone(mut out, n, 0, v(-0.52, 2.45, 0.0), 0.15, 0.15, 0.06, 24, GLASS)
+    n = bar(mut out, n, v(0.0, 4.15, 0.0), v(0.0, 4.6, 0.0), 0.012, METAL)
+    // Brides de séparation, collerette de tuyère et nervures du moteur.
+    n = ring(mut out, n, 1, v(0.0, 0.405, 0.0), 0.421, 0.033, 40, DARK)
+    n = ring(mut out, n, 1, v(0.0, 0.04, 0.0), 0.324, 0.022, 32, DARK)
+    n = cone(mut out, n, 1, v(0.0, 1.105, 0.0), 0.528, 0.53, 0.115, 40, DARK)
+    n = cone(mut out, n, 1, v(0.0, 2.815, 0.0), 0.502, 0.495, 0.095, 40, PAINT)
+    for i in 0..16u64 {
+        let (s, c) = (std.f32.TAU * i.to_f32() / 16.0).sin_cos()
+        n = bar(mut out, n, v(0.466 * c, 0.51, 0.466 * s), v(0.53 * c, 1.13, 0.53 * s), 0.019, METAL)
+        n = slab(mut out, n, 0.525 * c, 1.16, 0.525 * s, 0.019, 0.033, 0.019, METAL)
+    }
+    // Second hublot, joints et fixations des deux cadres.
+    n = ring(mut out, n, 2, v(0.0, 2.45, 0.50), 0.17, 0.035, 32, METAL)
+    n = cone(mut out, n, 2, v(0.0, 2.45, 0.46), 0.15, 0.15, 0.06, 32, GLASS)
+    for i in 0..10u64 {
+        let (s, c) = (std.f32.TAU * i.to_f32() / 10.0).sin_cos()
+        n = cone(mut out, n, 2, v(0.17 * c, 2.45 + 0.17 * s, 0.531), 0.011, 0.011, 0.009, 6, DARK)
+        n = cone(mut out, n, 0, v(-0.54, 2.45 + 0.17 * s, 0.17 * c), 0.011, 0.011, 0.009, 6, DARK)
+    }
+    // Ailerons en flèche.
+    for i in 0..4u64 {
+        let (s, c) = (i.to_f32() * std.f32.HALF_PI + 0.785).sin_cos()
+        n = fin(mut out, n, v(c, 0.0, s))
+    }
+    n
+}
+fn fin(mut out: [f32], n0: u64, d: math.Vec3) -> u64 {
+    let w = v(-d.z, 0.0, d.x)
+    let a = d.scale(0.44).add(v(0.0, 1.05, 0.0))
+    let b = d.scale(0.88).add(v(0.0, 0.42, 0.0))
+    let c = d.scale(0.90).add(v(0.0, -0.02, 0.0))
+    let e = d.scale(0.42).add(v(0.0, 0.42, 0.0))
+    let n = n0
+    for k in 0..2u64 {
+        let t = w.scale(sign(k) * 0.028)
+        n = quad(mut out, n, a.add(t), b.add(t.scale(0.5)), c.add(t.scale(0.5)), e.add(t), w.scale(sign(k)), PAINT, 0.0, 0.0)
+    }
+    n = quad(mut out, n, a.add(w.scale(0.028)), b.add(w.scale(0.014)), b.sub(w.scale(0.014)), a.sub(w.scale(0.028)), d.add(math.Vec3.Y).normalize_or_zero(), PAINT, 1.0, 1.0)
+    quad(mut out, n, b.add(w.scale(0.014)), c.add(w.scale(0.014)), c.sub(w.scale(0.014)), b.sub(w.scale(0.014)), d, PAINT, 1.0, 1.0)
+}
+
+// ── Objets transportés ──────────────────────────────────────────────────────
+
+/// Gisement : des blocs de minerai à demi enterrés.
+fn patch(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..26i32 {
+        let a = 2.39996 * i.to_f32()
+        let q = 0.31 * (i.to_f32() + 0.5).sqrt()
+        let r = 0.17 + 0.17 * hash(i, 71)
+        n = boulder(mut out, n, v(a.cos() * q, r * 0.22, a.sin() * q), v(r * 1.2, r * (0.75 + 0.5 * hash(i, 72)), r), 200 + i, 14, 9, STONE)
+    }
+    n
+}
+fn plates(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.025, 0.0, 0.19, 0.020, 0.23, 0.012, ALLOY)
+    n = block(mut out, n, 0.015, 0.070, 0.01, 0.19, 0.020, 0.23, 0.012, ALLOY)
+    block(mut out, n, -0.01, 0.115, -0.01, 0.19, 0.020, 0.23, 0.012, ALLOY)
+}
+fn coil(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 1, math.Vec3.ZERO, 0.21, 0.21, 0.03, 24, METAL)
+    for i in 0..4u64 { n = ring(mut out, n, 1, v(0.0, 0.055 + 0.037 * i.to_f32(), 0.0), 0.150, 0.026, 24, ALLOY) }
+    cone(mut out, n, 1, v(0.0, 0.19, 0.0), 0.21, 0.21, 0.03, 24, METAL)
+}
+fn rods(mut out: [f32]) -> u64 {
+    let n = cone(mut out, 0, 2, v(-0.11, 0.055, -0.24), 0.052, 0.052, 0.48, 14, ALLOY)
+    n = cone(mut out, n, 2, v(0.0, 0.055, -0.24), 0.052, 0.052, 0.48, 14, ALLOY)
+    n = cone(mut out, n, 2, v(0.11, 0.055, -0.24), 0.052, 0.052, 0.48, 14, ALLOY)
+    n = cone(mut out, n, 2, v(-0.055, 0.147, -0.23), 0.052, 0.052, 0.48, 14, ALLOY)
+    n = cone(mut out, n, 2, v(0.055, 0.147, -0.23), 0.052, 0.052, 0.48, 14, ALLOY)
+    block(mut out, n, 0.0, 0.10, 0.0, 0.17, 0.106, 0.018, 0.012, DARK)
+}
+fn crate(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.025, 0.0, 0.21, 0.025, 0.21, 0.015, DARK)
+    n = block(mut out, n, 0.0, 0.16, 0.0, 0.17, 0.11, 0.17, 0.03, PAINT)
+    n = ring(mut out, n, 1, v(0.0, 0.16, 0.0), 0.185, 0.018, 24, METAL)
+    n = cone(mut out, n, 1, v(0.0, 0.27, 0.0), 0.12, 0.10, 0.06, 20, METAL)
+    cone(mut out, n, 1, v(0.0, 0.33, 0.0), 0.05, 0.05, 0.035, 12, PAINT)
+}
+fn ingot(mut out: [f32]) -> u64 {
+    // Deux lingots coulés, plus étroits en haut.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 15] = [0.0, 0.0, 0.135, 0.215, 1.0, 0.075, 0.0, 0.115, 0.195, 1.0, 0.145, 0.0, 0.088, 0.165, 0.95]
+    for i in 0..15u64 { p[i] = sec[i] }
+    let q: [f32; 60] = [0.0; 60]
+    for i in 0..3u64 { for k in 0..5u64 { q[i * 5 + k] = p[i * 5 + k] } }
+    hull(mut out, 0, 1, math.Vec3.ZERO, q, 3, 28, ALLOY)
+}
+
+fn arrow(mut out: [f32]) -> u64 {
+    let n = slab(mut out, 0, -0.12, 0.0, 0.0, 0.16, 0.03, 0.08, PAINT)
+    cone(mut out, n, 0, v(0.04, 0.0, 0.0), 0.20, 0.01, 0.28, 4, PAINT)
+}
+fn mark(mut out: [f32]) -> u64 {
+    // Cadre d'un mètre, agrandi autour du bâtiment visé.
+    let n = slab(mut out, 0, 0.0, 0.0, 0.5, 0.5, 0.006, 0.012, PAINT)
+    n = slab(mut out, n, 0.0, 0.0, -0.5, 0.5, 0.006, 0.012, PAINT)
+    n = slab(mut out, n, 0.5, 0.0, 0.0, 0.012, 0.006, 0.5, PAINT)
+    slab(mut out, n, -0.5, 0.0, 0.0, 0.012, 0.006, 0.5, PAINT)
+}
+
+/// Outil de construction, tenu à la main droite. Unité : le mètre, x vers l'avant.
+fn gun(mut out: [f32]) -> u64 {
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 30] = [-0.20, 0.004, 0.030, 0.028, 0.7, -0.15, 0.008, 0.046, 0.040, 0.9, -0.02, 0.006, 0.050, 0.043, 0.95, 0.10, 0.0, 0.044, 0.040, 0.9, 0.17, -0.002, 0.036, 0.036, 0.4, 0.20, -0.002, 0.030, 0.030, 0.0]
+    for i in 0..30u64 { p[i] = sec[i] }
+    let n = hull(mut out, 0, 0, math.Vec3.ZERO, p, 6, 26, DARK)
+    let shell: [f32; 20] = [-0.13, 0.036, 0.026, 0.036, 0.8, -0.08, 0.044, 0.030, 0.042, 0.9, 0.05, 0.040, 0.028, 0.041, 0.9, 0.12, 0.028, 0.020, 0.034, 0.7]
+    for i in 0..20u64 { p[i] = shell[i] }
+    n = hull(mut out, n, 0, math.Vec3.ZERO, p, 4, 24, PAINT)
+    // Canon : bobines, anneau, trois griffes autour de l'émetteur.
+    n = cone(mut out, n, 0, v(0.19, -0.002, 0.0), 0.024, 0.020, 0.15, 20, METAL)
+    for i in 0..4u64 { n = ring(mut out, n, 0, v(0.215 + 0.022 * i.to_f32(), -0.002, 0.0), 0.027, 0.007, 20, ALLOY) }
+    n = ring(mut out, n, 0, v(0.325, -0.002, 0.0), 0.035, 0.010, 24, HAZARD)
+    n = lump(mut out, n, v(0.338, -0.002, 0.0), v(0.014, 0.019, 0.019), 0.0, 16, 10, SCREEN)
+    for i in 0..3u64 {
+        let (s, c) = (std.f32.TAU * i.to_f32() / 3.0 + 0.5).sin_cos()
+        n = hose(mut out, n, v(0.32, 0.034 * c, 0.034 * s), v(0.38, 0.052 * c, 0.052 * s), v(0.405, 0.018 * c, 0.018 * s), 0.0075, 0.004, 7, 7, 0.0, METAL)
+    }
+    // Écran, câble, réservoir de matière.
+    n = block(mut out, n, -0.115, 0.108, 0.0, 0.010, 0.036, 0.052, 0.008, DARK)
+    n = display(mut out, n, -0.126, 0.108, 0.0, 0.003, 0.029, 0.044, 0.002)
+    n = hose(mut out, n, v(-0.10, 0.09, -0.04), v(-0.02, 0.10, -0.085), v(0.06, 0.01, -0.045), 0.006, 0.006, 10, 7, 0.0, DARK)
+    n = cone(mut out, n, 0, v(-0.05, -0.055, 0.0), 0.024, 0.024, 0.13, 18, GLASS)
+    n = ring(mut out, n, 0, v(-0.045, -0.055, 0.0), 0.025, 0.005, 18, METAL)
+    // Rail supérieur, dissipateur et charnières du moniteur.
+    n = slab(mut out, n, -0.016, 0.071, 0.0, 0.086, 0.006, 0.023, DARK)
+    for i in 0..7u64 {
+        n = slab(mut out, n, -0.077 + i.to_f32() * 0.021, 0.079, 0.0, 0.005, 0.005, 0.021, METAL)
+    }
+    for k in 0..2u64 {
+        let z = sign(k)
+        n = cone(mut out, n, 2, v(-0.114, 0.079, z * 0.052 - 0.007), 0.011, 0.011, 0.014, 10, METAL)
+        n = slab(mut out, n, -0.048, 0.023, z * 0.043, 0.062, 0.012, 0.004, DARK)
+        n = slab(mut out, n, -0.048, 0.023, z * 0.047, 0.051, 0.004, 0.002, SCREEN)
+    }
+    // Poignée, gant et manche.
+    n = hose(mut out, n, v(-0.12, -0.02, 0.0), v(-0.125, -0.08, 0.0), v(-0.15, -0.15, 0.0), 0.024, 0.022, 7, 12, 0.0, DARK)
+    n = lump(mut out, n, v(-0.150, -0.095, 0.012), v(0.040, 0.050, 0.030), 0.04, 18, 12, BARK)
+    for i in 0..4u64 {
+        let y = -0.060 - 0.024 * i.to_f32()
+        n = hose(mut out, n, v(-0.145, y, 0.040), v(-0.085, y - 0.002, 0.040), v(-0.092, y - 0.004, -0.012), 0.0125, 0.0105, 7, 8, 0.0, BARK)
+    }
+    n = hose(mut out, n, v(-0.16, -0.055, -0.018), v(-0.12, -0.035, -0.045), v(-0.085, -0.045, -0.032), 0.013, 0.011, 6, 8, 0.0, BARK)
+    n = hose(mut out, n, v(-0.165, -0.105, 0.014), v(-0.27, -0.13, 0.03), v(-0.60, -0.17, 0.06), 0.038, 0.075, 10, 16, 0.0, PAINT)
+    ring(mut out, n, 0, v(-0.205, -0.117, 0.022), 0.043, 0.011, 20, DARK)
+}
+
+// ── Épaves et véhicules ─────────────────────────────────────────────────────
+
+fn wreck(mut out: [f32]) -> u64 {
+    // Fuselage galbé planté de biais, sas ouvert, aile arrachée.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 35] = [-2.6, 0.72, 0.92, 0.96, 0.2, -2.1, 0.78, 1.16, 1.20, 0.3, -1.0, 0.80, 1.24, 1.30, 0.3, 0.2, 0.76, 1.20, 1.24, 0.25, 1.1, 0.66, 0.98, 1.00, 0.15, 1.75, 0.52, 0.62, 0.62, 0.05, 2.15, 0.42, 0.22, 0.22, 0.0]
+    for i in 0..35u64 { p[i] = sec[i] }
+    let n = hull(mut out, 0, 0, math.Vec3.ZERO, p, 7, 40, CREAM)
+    n = ring(mut out, n, 0, v(-2.05, 0.78, 0.0), 1.18, 0.05, 40, PAINT)
+    n = ring(mut out, n, 0, v(0.35, 0.75, 0.0), 1.20, 0.04, 40, HAZARD)
+    n = ring(mut out, n, 0, v(-0.95, 0.80, 0.0), 1.25, 0.025, 40, DARK)
+    let q: [f32; 24] = [0.0; 24]
+    let bell: [f32; 10] = [0.95, 0.0, 0.82, 0.16, 0.58, 0.34, 0.50, 0.46, 0.0, 0.46]
+    for i in 0..10u64 { q[i] = bell[i] }
+    n = lathe(mut out, n, 0, v(-3.02, 0.72, 0.0), q, 5, 32, DARK)
+    n = ring(mut out, n, 2, v(-0.3, 1.20, 1.15), 0.52, 0.06, 32, METAL)
+    n = cone(mut out, n, 2, v(-0.3, 1.20, 1.10), 0.48, 0.48, 0.06, 30, SCREEN)
+    // Verrière, dérive, antenne tordue.
+    n = lump(mut out, n, v(0.95, 1.38, 0.0), v(0.62, 0.36, 0.50), 0.0, 24, 14, GLASS)
+    n = block(mut out, n, -1.85, 2.25, 0.0, 0.48, 0.46, 0.055, 0.04, PAINT)
+    n = hose(mut out, n, v(-0.8, 2.0, 0.1), v(-0.75, 2.9, 0.1), v(-0.2, 3.3, 0.35), 0.035, 0.012, 9, 8, 0.0, METAL)
+    n = block(mut out, n, -1.35, 0.16, 2.55, 0.72, 0.055, 1.25, 0.045, PAINT)
+    n = block(mut out, n, -1.35, 0.17, 3.0, 0.74, 0.060, 0.10, 0.03, DARK)
+    n = block(mut out, n, 2.7, 0.14, -1.5, 0.52, 0.045, 0.34, 0.03, METAL)
+    n = block(mut out, n, -3.6, 0.26, -1.3, 0.40, 0.30, 0.40, 0.06, PAINT)
+    n = barrel(mut out, n, -3.1, 0.0, -2.0, METAL)
+    n = hose(mut out, n, v(-2.3, 0.4, 1.0), v(-2.6, 0.0, 1.9), v(-3.4, 0.05, 1.7), 0.045, 0.035, 12, 9, 0.0, DARK)
+    for i in 0..5i32 { n = boulder(mut out, n, v(-2.5 + 1.1 * i.to_f32(), -0.05, 1.35 * sign(i.to_u64()) * (0.9 + 0.2 * hash(i, 9))), v(0.34, 0.24, 0.30), 320 + i, 14, 9, BARK) }
+    n
+}
+
+/// Roue : pneu à crampons, jante à rayons, moyeu. Axe selon z.
+fn wheel(mut out: [f32], n0: u64, x: f32, y: f32, z: f32, r: f32, w: f32) -> u64 {
+    let q: [f32; 24] = [0.0; 24]
+    let tire: [f32; 18] = [0.58, -0.92, 0.80, -1.0, 0.94, -0.86, 1.0, -0.55, 1.0, 0.55, 0.94, 0.86, 0.80, 1.0, 0.58, 0.92, 0.56, 0.0]
+    for i in 0..9u64 {
+        q[i * 2] = tire[i * 2] * r
+        q[i * 2 + 1] = tire[i * 2 + 1] * w
+    }
+    let n = lathe(mut out, n0, 2, v(x, y, z), q, 9, 30, DARK)
+    for i in 0..18u64 {
+        let (s, c) = (i.to_f32() * std.f32.TAU / 18.0).sin_cos()
+        let side: f32 = if i % 2 == 0 { 0.42 } else { -0.42 }
+        n = bar(mut out, n, v(x + c * r, y + s * r, z + (side - 0.36) * w), v(x + c * r, y + s * r, z + (side + 0.36) * w), 0.036, DARK)
+    }
+    n = cone(mut out, n, 2, v(x, y, z - w * 0.62), r * 0.58, r * 0.58, w * 1.24, 26, METAL)
+    n = cone(mut out, n, 2, v(x, y, z - w * 0.80), r * 0.20, r * 0.20, w * 1.60, 16, PAINT)
+    for i in 0..5u64 {
+        let (s, c) = (i.to_f32() * std.f32.TAU / 5.0).sin_cos()
+        for k in 0..2u64 { n = bar(mut out, n, v(x, y, z + sign(k) * w * 0.70), v(x + c * r * 0.56, y + s * r * 0.56, z + sign(k) * w * 0.66), 0.035, DARK) }
+    }
+    n
+}
+
+fn buggy(mut out: [f32]) -> u64 {
+    // Caisse galbée : capot plongeant, flancs, arrière relevé.
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 35] = [-1.36, 0.80, 0.13, 0.36, 0.8, -1.10, 0.82, 0.22, 0.50, 0.9, -0.55, 0.70, 0.17, 0.54, 0.95, 0.10, 0.62, 0.13, 0.54, 0.95, 0.60, 0.70, 0.19, 0.52, 0.9, 1.10, 0.72, 0.17, 0.44, 0.75, 1.45, 0.64, 0.08, 0.28, 0.5]
+    for i in 0..35u64 { p[i] = sec[i] }
+    let n = hull(mut out, 0, 0, math.Vec3.ZERO, p, 7, 32, PAINT)
+    n = block(mut out, n, 0.0, 0.50, 0.0, 1.15, 0.045, 0.42, 0.03, DARK)
+    n = block(mut out, n, -0.12, 0.79, 0.0, 0.42, 0.05, 0.42, 0.03, DARK)
+    // Baquet : assise et dossier rembourrés.
+    let seat: [f32; 20] = [-0.42, 0.92, 0.09, 0.22, 0.6, -0.28, 0.89, 0.11, 0.25, 0.8, -0.02, 0.90, 0.10, 0.24, 0.8, 0.12, 0.92, 0.05, 0.20, 0.6]
+    for i in 0..20u64 { p[i] = seat[i] }
+    n = hull(mut out, n, 0, math.Vec3.ZERO, p, 4, 20, BARK)
+    n = hose(mut out, n, v(-0.40, 0.92, 0.0), v(-0.50, 1.15, 0.0), v(-0.60, 1.48, 0.0), 0.20, 0.15, 8, 18, 0.0, BARK)
+    // Volant et tableau de bord.
+    n = block(mut out, n, 0.46, 0.97, 0.0, 0.10, 0.09, 0.36, 0.04, DARK)
+    n = display(mut out, n, 0.365, 0.99, 0.0, 0.012, 0.05, 0.16, 0.01)
+    n = bar(mut out, n, v(0.42, 1.02, 0.0), v(0.26, 1.12, 0.0), 0.02, METAL)
+    n = ring(mut out, n, 0, v(0.24, 1.13, 0.0), 0.13, 0.017, 24, DARK)
+    // Arceau tubulaire d'un seul tenant.
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = hose(mut out, n, v(0.66, 0.84, s * 0.48), v(0.42, 1.55, s * 0.50), v(0.22, 1.80, s * 0.44), 0.036, 0.036, 9, 12, 0.0, PAINT)
+        n = bar(mut out, n, v(0.22, 1.80, s * 0.44), v(-0.62, 1.82, s * 0.44), 0.036, PAINT)
+        n = hose(mut out, n, v(-0.62, 1.82, s * 0.44), v(-0.92, 1.70, s * 0.48), v(-1.12, 0.92, s * 0.46), 0.036, 0.036, 10, 12, 0.0, PAINT)
+        n = bar(mut out, n, v(-0.62, 1.80, s * 0.44), v(-0.55, 0.78, s * 0.50), 0.030, PAINT)
+        // Phares ronds, feux, garde-boue bombés.
+        n = cone(mut out, n, 0, v(1.20, 0.90, s * 0.27), 0.085, 0.115, 0.13, 22, DARK)
+        n = lump(mut out, n, v(1.32, 0.90, s * 0.27), v(0.035, 0.095, 0.095), 0.0, 18, 10, LAMP)
+        n = cone(mut out, n, 0, v(0.24, 1.88, s * 0.22), 0.055, 0.075, 0.09, 18, DARK)
+        n = lump(mut out, n, v(0.325, 1.88, s * 0.22), v(0.022, 0.062, 0.062), 0.0, 14, 8, LAMP)
+        n = block(mut out, n, -1.37, 0.86, s * 0.26, 0.022, 0.045, 0.075, 0.014, FIRE)
+        for q in 0..2u64 {
+            let x: f32 = if q == 0 { -0.93 } else { 0.95 }
+            n = wheel(mut out, n, x, 0.43, s * 0.80, 0.43, 0.17)
+            // Triangle de suspension et amortisseur à ressort.
+            n = bar(mut out, n, v(x - 0.20, 0.52, s * 0.40), v(x, 0.43, s * 0.70), 0.026, METAL)
+            n = bar(mut out, n, v(x + 0.20, 0.52, s * 0.40), v(x, 0.43, s * 0.70), 0.026, METAL)
+            n = bar(mut out, n, v(x, 0.92, s * 0.42), v(x, 0.48, s * 0.66), 0.024, METAL)
+            for i in 0..5u64 { n = ring(mut out, n, 1, v(x, 0.84 - 0.06 * i.to_f32(), s * (0.46 + 0.033 * i.to_f32())), 0.050, 0.012, 14, HAZARD) }
+            n = fender(mut out, n, x, 0.43, s * 0.82)
+        }
+    }
+    n = bar(mut out, n, v(0.22, 1.80, -0.44), v(0.22, 1.80, 0.44), 0.036, PAINT)
+    n = bar(mut out, n, v(-0.62, 1.82, -0.44), v(-0.62, 1.82, 0.44), 0.036, PAINT)
+    // Pare-chocs, moteur apparent, échappements, antenne.
+    n = hose(mut out, n, v(1.38, 0.62, -0.62), v(1.66, 0.62, 0.0), v(1.38, 0.62, 0.62), 0.045, 0.045, 12, 12, 0.0, DARK)
+    n = block(mut out, n, -0.98, 1.10, 0.0, 0.24, 0.12, 0.26, 0.05, METAL)
+    n = cone(mut out, n, 1, v(-0.98, 1.20, 0.0), 0.12, 0.10, 0.10, 20, DARK)
+    for k in 0..2u64 { n = hose(mut out, n, v(-1.05, 1.05, sign(k) * 0.24), v(-1.40, 1.10, sign(k) * 0.34), v(-1.48, 1.42, sign(k) * 0.34), 0.042, 0.050, 9, 12, 0.0, METAL) }
+    hose(mut out, n, v(-1.15, 0.95, 0.40), v(-1.2, 1.8, 0.42), v(-1.38, 2.35, 0.42), 0.012, 0.005, 8, 6, 0.0, METAL)
+}
+/// Garde-boue : une bande bombée au-dessus de la roue.
+fn fender(mut out: [f32], n0: u64, x: f32, y: f32, z: f32) -> u64 {
+    let n = n0
+    for i in 0..8u64 {
+        let (s0, c0) = (0.55 + 0.26 * i.to_f32()).sin_cos()
+        let (s1, c1) = (0.55 + 0.26 * (i + 1).to_f32()).sin_cos()
+        for k in 0..2u64 {
+            let r: f32 = if k == 0 { 0.555 } else { 0.525 }
+            let t = sign(k) * -1.0
+            n = patch4(mut out, n, v(x + c0 * r, y + s0 * r, z - 0.17), v(c0 * t, s0 * t, 0.0), v(x + c1 * r, y + s1 * r, z - 0.17), v(c1 * t, s1 * t, 0.0),
+                v(x + c1 * r, y + s1 * r, z + 0.17), v(c1 * t, s1 * t, 0.0), v(x + c0 * r, y + s0 * r, z + 0.17), v(c0 * t, s0 * t, 0.0), PAINT, 0.0)
+        }
+        for k in 0..2u64 { n = bar(mut out, n, v(x + c0 * 0.54, y + s0 * 0.54, z + sign(k) * 0.17), v(x + c1 * 0.54, y + s1 * 0.54, z + sign(k) * 0.17), 0.018, DARK) }
+    }
+    n
+}
+
+fn boat(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    let p: [f32; 60] = [0.0; 60]
+    // Coque à étrave relevée.
+    let sec: [f32; 35] = [-1.75, 0.16, 0.30, 0.78, 0.8, -1.40, 0.14, 0.36, 0.90, 0.85, -0.50, 0.12, 0.38, 0.98, 0.8, 0.50, 0.14, 0.38, 0.92, 0.65, 1.30, 0.22, 0.34, 0.66, 0.4, 1.90, 0.34, 0.24, 0.32, 0.2, 2.25, 0.44, 0.10, 0.08, 0.0]
+    for i in 0..35u64 { p[i] = sec[i] }
+    n = hull(mut out, n, 0, math.Vec3.ZERO, p, 7, 36, CREAM)
+    // Boudin de flottaison autour du pont.
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = bar(mut out, n, v(-1.70, 0.44, s * 0.86), v(0.40, 0.46, s * 0.96), 0.15, PAINT)
+        n = hose(mut out, n, v(0.40, 0.46, s * 0.96), v(1.55, 0.52, s * 0.90), v(2.18, 0.66, s * 0.05), 0.15, 0.10, 14, 16, 0.0, PAINT)
+        n = lump(mut out, n, v(-1.72, 0.44, s * 0.86), v(0.14, 0.15, 0.15), 0.0, 16, 10, DARK)
+        for i in 0..4u64 { n = ring(mut out, n, 0, v(-1.35 + 0.52 * i.to_f32(), 0.445, s * (0.875 + 0.024 * i.to_f32())), 0.152, 0.012, 20, DARK) }
+        // Main courante.
+        n = hose(mut out, n, v(-1.35, 0.58, s * 0.84), v(-1.30, 0.98, s * 0.84), v(-0.80, 0.96, s * 0.86), 0.022, 0.022, 7, 9, 0.0, METAL)
+        n = hose(mut out, n, v(-0.80, 0.96, s * 0.86), v(0.30, 0.98, s * 0.92), v(0.50, 0.58, s * 0.92), 0.022, 0.022, 9, 9, 0.0, METAL)
+        n = cone(mut out, n, 0, v(1.62, 0.70, s * 0.26), 0.05, 0.07, 0.09, 16, DARK)
+        n = lump(mut out, n, v(1.71, 0.70, s * 0.26), v(0.025, 0.058, 0.058), 0.0, 14, 8, LAMP)
+    }
+    n = block(mut out, n, -0.45, 0.45, 0.0, 1.20, 0.035, 0.78, 0.02, DARK)
+    // Poste de pilotage : pupitre galbé, pare-brise, barre.
+    let desk: [f32; 20] = [0.42, 0.0, 0.24, 0.40, 0.9, 0.70, 0.0, 0.22, 0.40, 0.95, 0.98, 0.0, 0.20, 0.38, 0.95, 1.12, 0.0, 0.11, 0.30, 0.8]
+    for i in 0..20u64 { p[i] = desk[i] }
+    n = hull(mut out, n, 1, v(0.42, 0.0, 0.0), p, 4, 28, CREAM)
+    n = display(mut out, n, 0.235, 1.00, 0.0, 0.015, 0.08, 0.24, 0.012)
+    n = ring(mut out, n, 0, v(0.12, 0.92, 0.0), 0.14, 0.016, 24, DARK)
+    n = bar(mut out, n, v(0.12, 0.92, 0.0), v(0.28, 0.90, 0.0), 0.02, METAL)
+    for i in 0..10u64 {
+        // Pare-brise cintré.
+        let a0 = -0.9 + 0.18 * i.to_f32()
+        let a1 = a0 + 0.18
+        let (s0, c0) = a0.sin_cos()
+        let (s1, c1) = a1.sin_cos()
+        n = patch4(mut out, n, v(0.30 + 0.34 * c0, 1.06, 0.50 * s0), v(c0, 0.2, s0).normalize_or_zero(), v(0.30 + 0.34 * c1, 1.06, 0.50 * s1), v(c1, 0.2, s1).normalize_or_zero(),
+            v(0.20 + 0.32 * c1, 1.50, 0.46 * s1), v(c1, 0.2, s1).normalize_or_zero(), v(0.20 + 0.32 * c0, 1.50, 0.46 * s0), v(c0, 0.2, s0).normalize_or_zero(), GLASS, 0.0)
+        n = bar(mut out, n, v(0.20 + 0.32 * c0, 1.50, 0.46 * s0), v(0.20 + 0.32 * c1, 1.50, 0.46 * s1), 0.014, METAL)
+    }
+    // Siège, coffre, moteur hors-bord.
+    n = lump(mut out, n, v(-0.45, 0.72, 0.0), v(0.26, 0.13, 0.30), 0.0, 22, 12, BARK)
+    n = hose(mut out, n, v(-0.66, 0.74, 0.0), v(-0.74, 0.95, 0.0), v(-0.78, 1.18, 0.0), 0.20, 0.13, 7, 16, 0.0, BARK)
+    n = cone(mut out, n, 1, v(-0.45, 0.47, 0.0), 0.11, 0.08, 0.16, 16, METAL)
+    n = block(mut out, n, -1.18, 0.62, 0.0, 0.20, 0.14, 0.42, 0.05, PAINT)
+    let motor: [f32; 20] = [0.52, 0.0, 0.17, 0.14, 0.8, 0.72, 0.0, 0.24, 0.19, 0.85, 1.02, 0.0, 0.23, 0.18, 0.8, 1.18, 0.0, 0.12, 0.10, 0.6]
+    for i in 0..20u64 { p[i] = motor[i] }
+    n = hull(mut out, n, 1, v(-1.86, 0.0, 0.0), p, 4, 26, PAINT)
+    n = ring(mut out, n, 1, v(-1.86, 0.70, 0.0), 0.215, 0.018, 26, DARK)
+    n = hose(mut out, n, v(-1.86, 0.55, 0.0), v(-1.90, 0.0, 0.0), v(-1.88, -0.42, 0.0), 0.09, 0.06, 8, 14, 0.0, DARK)
+    n = cone(mut out, n, 0, v(-2.08, -0.36, 0.0), 0.03, 0.07, 0.34, 16, METAL)
+    for i in 0..3u64 {
+        let (s, c) = (i.to_f32() * 2.0944).sin_cos()
+        n = lump(mut out, n, v(-2.10, -0.36 + 0.10 * s, 0.10 * c), v(0.02, 0.05 + 0.06 * s.abs(), 0.05 + 0.06 * c.abs()), 0.0, 12, 8, METAL)
+    }
+    n
+}

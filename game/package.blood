@@ -1,0 +1,9 @@
+/// Filon : simulation d'usine, caméra et modèles 3D, compilés en WebAssembly sans import hôte.
+Package {
+    name: "filon"
+    entry: "filon.root"
+    toolchain: "0.0.26"
+    deps: [Dep { name: "math", source: .Blood, caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["g_*"] }
+}

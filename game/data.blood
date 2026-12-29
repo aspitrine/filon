@@ -1,0 +1,158 @@
+/// Tables du jeu : objets, recettes, coûts, commandes et gisements. À modifier pour l'équilibrage.
+namespace filon
+
+pub const ITEMS: u64 = 24
+pub const IRON_ORE: u32 = 1
+pub const COPPER_ORE: u32 = 2
+pub const LIMESTONE: u32 = 3
+pub const COAL: u32 = 4
+pub const IRON: u32 = 5
+pub const COPPER: u32 = 6
+pub const STEEL: u32 = 7
+pub const PLATE: u32 = 8
+pub const ROD: u32 = 9
+pub const SCREW: u32 = 10
+pub const WIRE: u32 = 11
+pub const CABLE: u32 = 12
+pub const CONCRETE: u32 = 13
+pub const REINFORCED: u32 = 14
+pub const ROTOR: u32 = 15
+pub const PIPE: u32 = 16
+pub const FRAME: u32 = 17
+pub const STATOR: u32 = 18
+pub const MOTOR: u32 = 19
+
+// Bâtiments. Les outils 1 à 7 portent le même numéro ; CROSS est posé par le tracé des convoyeurs.
+pub const MINER: u32 = 1
+pub const BELT: u32 = 2
+pub const SMELTER: u32 = 3
+pub const MAKER: u32 = 4
+pub const ROUTER: u32 = 5
+pub const ASSEMBLER: u32 = 6
+pub const GENERATOR: u32 = 7
+pub const CROSS: u32 = 8
+pub const HUB: u32 = 9
+/// Élévateur, posé par le tracé des convoyeurs quand il change d'étage.
+pub const LIFT: u32 = 11
+/// Outil de démontage.
+pub const REMOVE: u32 = 10
+/// Véhicules : des outils à part, qui ne vont pas sur la grille.
+pub const BUGGY: u32 = 12
+pub const BOAT: u32 = 13
+
+/// Quantité d'un objet ; `item` à 0 = rien.
+@derive(Copy)
+pub struct Lot { item: u32, n: u32 }
+const NIL: Lot = Lot { item: 0, n: 0 }
+
+@derive(Copy)
+pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, out: Lot }
+
+pub const RECIPES: u32 = 15
+
+fn r(machine: u32, tier: u32, time: f32, a: Lot, b: Lot, out: Lot) -> Recipe { Recipe { machine, tier, time, a, b, out } }
+
+pub fn recipe(id: u32) -> Recipe {
+    match id {
+        1 => r(SMELTER, 0, 2.0, lot(IRON_ORE, 1), NIL, lot(IRON, 1)),
+        2 => r(SMELTER, 2, 2.0, lot(COPPER_ORE, 1), NIL, lot(COPPER, 1)),
+        3 => r(SMELTER, 4, 4.0, lot(COAL, 2), lot(IRON_ORE, 2), lot(STEEL, 2)),
+        4 => r(MAKER, 1, 4.0, lot(IRON, 3), NIL, lot(PLATE, 2)),
+        5 => r(MAKER, 1, 3.0, lot(IRON, 1), NIL, lot(ROD, 1)),
+        6 => r(MAKER, 2, 4.0, lot(ROD, 1), NIL, lot(SCREW, 4)),
+        7 => r(MAKER, 2, 3.0, lot(COPPER, 1), NIL, lot(WIRE, 2)),
+        8 => r(MAKER, 2, 2.0, lot(WIRE, 2), NIL, lot(CABLE, 1)),
+        9 => r(MAKER, 2, 3.0, lot(LIMESTONE, 2), NIL, lot(CONCRETE, 1)),
+        10 => r(MAKER, 4, 3.0, lot(STEEL, 2), NIL, lot(PIPE, 2)),
+        11 => r(ASSEMBLER, 3, 8.0, lot(PLATE, 4), lot(SCREW, 6), lot(REINFORCED, 1)),
+        12 => r(ASSEMBLER, 3, 8.0, lot(ROD, 4), lot(SCREW, 10), lot(ROTOR, 1)),
+        13 => r(ASSEMBLER, 4, 10.0, lot(REINFORCED, 2), lot(ROD, 4), lot(FRAME, 1)),
+        14 => r(ASSEMBLER, 5, 8.0, lot(PIPE, 3), lot(WIRE, 6), lot(STATOR, 1)),
+        15 => r(ASSEMBLER, 5, 10.0, lot(ROTOR, 1), lot(STATOR, 1), lot(MOTOR, 1)),
+        _ => r(0, 99, 1.0, NIL, NIL, NIL),
+    }
+}
+
+@inline
+pub fn lot(item: u32, n: u32) -> Lot { Lot { item, n } }
+
+@derive(Copy)
+pub struct Three { a: Lot, b: Lot, c: Lot }
+
+/// Matériaux d'un bâtiment, rendus en entier au démontage.
+pub fn cost(kind: u32) -> Three {
+    match kind {
+        MINER => Three { a: lot(PLATE, 8), b: lot(ROD, 4), c: NIL },
+        BELT => Three { a: lot(PLATE, 1), b: NIL, c: NIL },
+        SMELTER => Three { a: lot(PLATE, 8), b: lot(ROD, 4), c: NIL },
+        MAKER => Three { a: lot(PLATE, 10), b: lot(ROD, 6), c: NIL },
+        ROUTER => Three { a: lot(PLATE, 2), b: lot(ROD, 1), c: NIL },
+        ASSEMBLER => Three { a: lot(PLATE, 16), b: lot(CABLE, 10), c: lot(CONCRETE, 10) },
+        GENERATOR => Three { a: lot(PLATE, 12), b: lot(CABLE, 8), c: lot(CONCRETE, 8) },
+        CROSS => Three { a: lot(PLATE, 2), b: NIL, c: NIL },
+        BUGGY => Three { a: lot(PLATE, 30), b: lot(ROD, 16), c: lot(SCREW, 40) },
+        BOAT => Three { a: lot(PLATE, 40), b: lot(ROD, 16), c: NIL },
+        LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL },
+        _ => Three { a: NIL, b: NIL, c: NIL },
+    }
+}
+
+/// Niveau (nombre de commandes expédiées) qui débloque un bâtiment.
+pub fn tier_of(kind: u32) -> u32 {
+    match kind {
+        MAKER | ROUTER | BOAT => 1,
+        GENERATOR | BUGGY => 2,
+        ASSEMBLER => 3,
+        _ => 0,
+    }
+}
+
+/// Puissance consommée en marche, en MW.
+pub fn watts(kind: u32) -> f32 {
+    match kind {
+        MINER => 5.0,
+        SMELTER | MAKER => 4.0,
+        ASSEMBLER => 12.0,
+        _ => 0.0,
+    }
+}
+pub const HUB_POWER: f32 = 50.0
+pub const COAL_POWER: f32 = 75.0
+
+pub const ORDERS: u32 = 6
+
+/// Commande numéro `i`, à réunir dans le stock de la base.
+pub fn order(i: u32) -> Three {
+    match i {
+        0 => Three { a: lot(IRON, 20), b: NIL, c: NIL },
+        1 => Three { a: lot(PLATE, 130), b: lot(ROD, 60), c: NIL },
+        2 => Three { a: lot(CABLE, 40), b: lot(CONCRETE, 40), c: lot(SCREW, 100) },
+        3 => Three { a: lot(REINFORCED, 15), b: lot(ROTOR, 10), c: NIL },
+        4 => Three { a: lot(PIPE, 60), b: lot(FRAME, 10), c: NIL },
+        5 => Three { a: lot(MOTOR, 10), b: lot(FRAME, 20), c: lot(CONCRETE, 100) },
+        _ => Three { a: NIL, b: NIL, c: NIL },
+    }
+}
+
+@derive(Copy)
+pub struct Node { x: i32, y: i32, item: u32 }
+/// À partir de `POOR`, les gisements sont riches : la foreuse y sort deux minerais à la fois.
+pub const NODES: u64 = 28
+pub const POOR: u64 = 16
+/// Gisements de 3 × 3 cases, repérés par leur centre. La base occupe le milieu (48, 48).
+pub const NODE: [Node; 28] = [
+    Node { x: 33, y: 46, item: 1 }, Node { x: 34, y: 54, item: 1 }, Node { x: 62, y: 39, item: 1 },
+    Node { x: 24, y: 38, item: 1 }, Node { x: 78, y: 62, item: 1 }, Node { x: 50, y: 12, item: 1 },
+    Node { x: 45, y: 31, item: 2 }, Node { x: 53, y: 27, item: 2 }, Node { x: 20, y: 70, item: 2 },
+    Node { x: 64, y: 55, item: 3 }, Node { x: 66, y: 63, item: 3 }, Node { x: 14, y: 52, item: 3 },
+    Node { x: 47, y: 67, item: 4 }, Node { x: 55, y: 71, item: 4 }, Node { x: 82, y: 40, item: 4 },
+    Node { x: 36, y: 82, item: 4 },
+    // Désert, à l'est.
+    Node { x: 168, y: 44, item: 2 }, Node { x: 188, y: 66, item: 3 }, Node { x: 150, y: 14, item: 1 },
+    // Forêt géante, à l'ouest.
+    Node { x: -76, y: 46, item: 1 }, Node { x: -104, y: 70, item: 4 }, Node { x: -92, y: 18, item: 2 },
+    // Montagnes, au nord.
+    Node { x: 50, y: -76, item: 4 }, Node { x: 74, y: -98, item: 1 }, Node { x: 22, y: -94, item: 2 },
+    // Marais, au sud.
+    Node { x: 46, y: 172, item: 3 }, Node { x: 70, y: 186, item: 1 }, Node { x: 24, y: 188, item: 4 },
+]

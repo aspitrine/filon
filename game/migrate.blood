@@ -1,0 +1,73 @@
+/// Lecture des anciennes sauvegardes : version 1, d'avant les convoyeurs en hauteur, et version 2,
+/// d'avant le corps du joueur.
+/// Ces structures décrivent des parties existantes : ne pas les modifier.
+namespace filon
+
+@repr(C) @derive(Copy)
+pub struct BldV1 {
+    kind: u32, x: i32, y: i32, dir: u32, recipe: u32, t: f32, a: u32, b: u32, out: u32,
+    item0: u32, item1: u32, pos0: f32, pos1: f32, from0: u32, from1: u32, turn: u32, busy: f32, spin: f32,
+}
+
+@repr(C) @derive(Copy)
+pub struct StepV1 { x: i32, y: i32, dir: u32, from: u32, kind: u32 }
+
+@repr(C)
+pub struct WorldV1 {
+    version: u32, seed: u32, t: f32, level: u32, launch: f32, supply: f32, demand: f32, ratio: f32,
+    px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
+    tool: u32, dir: u32, hover: u32, hx: i32, hy: i32, laying: u32, sx: i32, sy: i32, sdir: u32,
+    path_n: u32, path_state: u32, top: u32,
+    stock: [u32; 24], blds: [BldV1; 1600], grid: [u32; 9216], trees: [Tree; 460], path: [StepV1; 120],
+    dist: [u32; 9216], queue: [u32; 9216],
+}
+
+@repr(C)
+pub struct WorldV2 {
+    version: u32, seed: u32, t: f32, level: u32, launch: f32, supply: f32, demand: f32, ratio: f32,
+    px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
+    tool: u32, dir: u32, hover: u32, hx: i32, hy: i32, laying: u32, sx: i32, sy: i32, sdir: u32, sz: u32,
+    height: u32, path_n: u32, path_state: u32, top: u32,
+    stock: [u32; 24], blds: [Bld; 1600], grid: [u32; 27648], trees: [Tree; 460], path: [Step; 120],
+    dist: [u32; 9216], queue: [u32; 9216],
+}
+
+/// Reconstruit dans `w` la partie enregistrée dans `o` ; tout y était au sol.
+pub fn from_v1(o: WorldV1, mut w: World) -> bool {
+    if o.version != 1 { return false }
+    revive(mut w, o.seed, o.t, o.level, o.launch)
+    for i in 0..ITEMS { w.stock[i] = o.stock[i] }
+    for i in 0..1600u64 {
+        let b = o.blds[i]
+        if b.kind == 0 { continue }
+        settle_in(mut w, i, Bld {
+            kind: b.kind, x: b.x, y: b.y, dir: b.dir, z: 0, z2: 0, recipe: b.recipe, t: b.t, a: b.a, b: b.b, out: b.out,
+            item0: b.item0, item1: b.item1, pos0: b.pos0, pos1: b.pos1, from0: b.from0, from1: b.from1,
+            turn: b.turn, busy: b.busy, spin: b.spin,
+        })
+    }
+    true
+}
+
+pub fn from_v2(o: WorldV2, mut w: World) -> bool {
+    if o.version != 2 { return false }
+    revive(mut w, o.seed, o.t, o.level, o.launch)
+    for i in 0..ITEMS { w.stock[i] = o.stock[i] }
+    for i in 0..1600u64 { if o.blds[i].kind != 0 { settle_in(mut w, i, o.blds[i]) } }
+    true
+}
+
+/// Partie vide à compléter. Le joueur se réveille devant la base, sur son île agrandie.
+fn revive(mut w: World, seed: u32, t: f32, level: u32, launch: f32) {
+    reset(mut w, seed)
+    // La base posée par `reset` cède la place à celle de la sauvegarde.
+    erase(mut w, 0)
+    w.t = t
+    w.level = level
+    w.launch = launch
+}
+fn settle_in(mut w: World, i: u64, b: Bld) {
+    w.blds[i] = b
+    if i.to_u32() + 1 > w.top { w.top = i.to_u32() + 1 }
+    occupy(mut w, b, i.to_u32() + 1)
+}

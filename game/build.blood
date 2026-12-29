@@ -1,0 +1,421 @@
+/// Actions du joueur : poser, tracer, démonter, régler, expédier.
+namespace filon
+
+// Résultats d'une action, lus par la page.
+pub const NOTHING: u32 = 0
+pub const PLACED: u32 = 1
+pub const BLOCKED: u32 = 2
+pub const LACKING: u32 = 3
+pub const STARTED: u32 = 4
+pub const REMOVED: u32 = 5
+pub const OPENED: u32 = 6
+pub const GAINED: u32 = 7
+pub const FOUND: u32 = 8
+
+pub fn can_pay(w: World, c: Three, times: u32) -> bool {
+    has(w, c.a, times) && has(w, c.b, times) && has(w, c.c, times)
+}
+fn has(w: World, l: Lot, times: u32) -> bool { l.n == 0 || w.stock[l.item.to_u64()] >= l.n * times }
+
+fn pay(mut w: World, c: Three) {
+    for l in [c.a, c.b, c.c] { if l.n > 0 { w.stock[l.item.to_u64()] -= l.n } }
+}
+fn refund(mut w: World, c: Three) {
+    for l in [c.a, c.b, c.c] { if l.n > 0 { w.stock[l.item.to_u64()] += l.n } }
+}
+
+/// Le bâtiment tient-il ici ? Une foreuse doit être centrée sur un gisement, le reste à côté.
+/// `z` ne compte que pour les convoyeurs et les répartiteurs.
+pub fn fits(w: World, kind: u32, x: i32, y: i32, z: u32) -> bool {
+    let h = half(kind)
+    let (lo, hi) = span(kind, z, z)
+    for j in 0..2 * h + 1 {
+        for i in 0..2 * h + 1 {
+            let cx = x - h + i
+            let cy = y - h + j
+            if !clear(w, cx, cy, lo, hi) { return false }
+            if h > 0 && kind != MINER && node_at(cx, cy) < NODES { return false }
+        }
+    }
+    if kind == MINER {
+        let n = node_at(x, y)
+        return n < NODES && NODE[n].x == x && NODE[n].y == y
+    }
+    true
+}
+
+/// La case est-elle libre à tous les étages de `lo` à `hi` ?
+fn clear(w: World, x: i32, y: i32, lo: u32, hi: u32) -> bool {
+    if !inside(x, y) || !buildable(w, x, y, lo) { return false }
+    for z in lo..hi + 1 { if at_level(w, x, y, z) != 0 { return false } }
+    true
+}
+
+/// Choisit l'étage des prochains convoyeurs et répartiteurs.
+pub fn set_height(mut w: World, z: u32) {
+    w.height = z % LEVELS
+    aim(mut w)
+}
+
+/// Prend un outil (0 = mains libres), au sol, et abandonne le tracé en cours.
+pub fn take(mut w: World, tool: u32) {
+    w.tool = if tool == REMOVE || (tool >= MINER && tool <= GENERATOR || is_car(tool)) && tier_of(tool) <= w.level { tool } else { 0 }
+    w.laying = 0
+    w.height = 0
+    aim(mut w)
+}
+
+/// Recalcule la prévisualisation pour la case visée : `path` et `path_state`
+/// (0 rien, 1 possible, 2 impossible, 3 trop cher).
+pub fn aim(mut w: World) {
+    w.path_n = 0
+    w.path_state = 0
+    if w.tool == 0 || w.tool == REMOVE || !inside(w.hx, w.hy) { return }
+    if w.tool == BELT {
+        aim_belt(mut w)
+        return
+    }
+    if is_car(w.tool) {
+        w.path[0] = Step { x: w.hx, y: w.hy, dir: w.dir, from: w.dir, kind: w.tool, z: 0, z2: 0 }
+        w.path_n = 1
+        w.path_state = if !car_fits(w, w.tool, w.hx.to_f32() + 0.5, w.hy.to_f32() + 0.5) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
+        return
+    }
+    let x = w.hx
+    let y = w.hy
+    if w.tool == MINER {
+        // La foreuse s'aimante au centre du gisement.
+        let n = node_at(x, y)
+        if n < NODES {
+            x = NODE[n].x
+            y = NODE[n].y
+        }
+    }
+    let z: u32 = if w.tool == ROUTER { w.height } else { 0 }
+    w.path[0] = Step { x, y, dir: w.dir, from: w.dir, kind: w.tool, z, z2: z }
+    w.path_n = 1
+    w.path_state = if !fits(w, w.tool, x, y, z) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
+}
+
+fn aim_belt(mut w: World) {
+    let ok: bool = false
+    if w.laying == 0 {
+        let (x, y, d, z) = belt_start(w)
+        w.path[0] = Step { x, y, dir: d, from: d, kind: BELT, z, z2: z }
+        w.path_n = 1
+        ok = fits(w, BELT, x, y, z)
+    } else {
+        ok = route(mut w)
+        if !ok && w.laying == 2 {
+            // Orientation impossible à cet endroit : on revient au tracé naturel, sans l'oublier.
+            w.laying = 1
+            ok = route(mut w)
+            w.laying = 2
+        }
+        if !ok { let _ = trace(mut w, 0) }
+    }
+    let plates: u32 = 0
+    let rods: u32 = 0
+    for i in 0..w.path_n.to_u64() {
+        // Un croisement réutilise la plaque du convoyeur qu'il remplace.
+        let lift = w.path[i].kind == LIFT
+        plates += if lift { 3 } else { 1 }
+        rods += if lift { 1 } else { 0 }
+    }
+    let paid = w.stock[PLATE.to_u64()] >= plates && w.stock[ROD.to_u64()] >= rods
+    w.path_state = if !ok { 2 } else if paid { 1 } else { 3 }
+}
+
+fn route(mut w: World) -> bool {
+    trace(mut w, 0) && turned_right(w) || trace(mut w, 1) && turned_right(w) || detour(mut w) && turned_right(w)
+}
+/// `laying` vaut 2 quand le joueur a choisi l'orientation de la dernière case : c'est alors `dir`.
+fn turned_right(w: World) -> bool { w.laying != 2 || w.path[(w.path_n - 1).to_u64()].dir == w.dir }
+/// Orientation de la dernière case posée dans le vide, quand on y arrive vers `from`.
+fn ending(w: World, from: u32) -> u32 { if w.laying == 2 && w.dir != back(from) { w.dir } else { from } }
+
+/// Début d'un tracé : à la sortie du bâtiment visé, ou sur la case à l'étage choisi.
+fn belt_start(w: World) -> (i32, i32, u32, u32) {
+    if w.hover != 0 {
+        let b = w.blds[(w.hover - 1).to_u64()]
+        if has_exit(b.kind) || b.kind == BELT || b.kind == LIFT { return (exit_x(b), exit_y(b), b.dir, b.z2) }
+    }
+    (w.hx, w.hy, w.dir, w.height)
+}
+
+/// Un convoyeur droit peut être enjambé à angle droit, à son propre étage.
+fn crossable(w: World, id: u32, d: u32) -> bool {
+    let b = w.blds[(id - 1).to_u64()]
+    if b.kind != BELT || b.dir % 2 == d % 2 { return false }
+    let p = at_level(w, b.x - dx(b.dir), b.y - dy(b.dir), b.z)
+    if p == 0 { return false }
+    let q = w.blds[(p - 1).to_u64()]
+    q.kind == CROSS || q.kind == ROUTER || (q.kind == BELT || q.kind == LIFT || has_exit(q.kind)) && q.dir == b.dir && q.z2 == b.z
+}
+
+/// Tracé en L, selon x puis y (`order` 0) ou y puis x. Remplit `path` ; faux si bloqué.
+fn trace(mut w: World, order: u32) -> bool {
+    let x = w.sx
+    let y = w.sy
+    let from = w.sdir
+    w.path_n = 0
+    for n in 0..MAX_PATH {
+        let ex = w.hx - x
+        let ey = w.hy - y
+        let along_x = ex != 0 && (order == 0 || ey == 0)
+        let d: u32 = if ex == 0 && ey == 0 { ending(w, from) } else if along_x { if ex > 0 { 0 } else { 2 } } else if ey > 0 { 1 } else { 3 }
+        if covers(w, w.hover, x, y) { return n > 0 && settle(mut w) }
+        if n > 0 && d == back(from) { return false }
+        w.path[n] = Step { x, y, dir: d, from, kind: BELT, z: w.height, z2: w.height }
+        w.path_n = n.to_u32() + 1
+        if ex == 0 && ey == 0 { return settle(mut w) }
+        x += dx(d)
+        y += dy(d)
+        from = d
+    }
+    false
+}
+
+/// Raccorde le tracé aux étages du départ et de l'arrivée, puis vérifie que tout est libre.
+fn settle(mut w: World) -> bool {
+    let n = w.path_n.to_u64()
+    let end_z = w.height
+    let ok: bool = true
+    if w.hover != 0 {
+        let g = w.blds[(w.hover - 1).to_u64()]
+        let e = w.path[n - 1]
+        end_z = g.z
+        // Arriver sur la sortie d'une machine ou à contresens bloquerait la ligne.
+        if has_exit(g.kind) && exit_x(g) == e.x && exit_y(g) == e.y { ok = false }
+        if g.kind == BELT && g.dir == back(e.dir) { ok = false }
+    }
+    w.path[0].z = w.sz
+    w.path[n - 1].z2 = end_z
+    for i in 0..n {
+        let s = w.path[i]
+        if s.z != s.z2 { s.kind = LIFT }
+        let (lo, hi) = span(BELT, s.z, s.z2)
+        if !clear(w, s.x, s.y, lo, hi) {
+            let id = at_level(w, s.x, s.y, s.z)
+            if s.kind == BELT && i > 0 && s.dir == s.from && id != 0 && crossable(w, id, s.dir) { s.kind = CROSS } else { ok = false }
+        }
+        w.path[i] = s
+    }
+    ok
+}
+
+/// Case de la fenêtre de recherche, centrée sur le départ du tracé.
+fn near(w: World, x: i32, y: i32) -> u64 { ((y - w.sy + WINDOW / 2) * WINDOW + x - w.sx + WINDOW / 2).to_u64() }
+fn in_window(w: World, x: i32, y: i32) -> bool { (x - w.sx).abs() < WINDOW / 2 && (y - w.sy).abs() < WINDOW / 2 && inside(x, y) }
+
+/// Plus court chemin qui contourne les obstacles de l'étage, en préférant les lignes droites.
+fn detour(mut w: World) -> bool {
+    let z = w.height
+    let goal = w.hover
+    if !clear(w, w.sx, w.sy, z, z) { return false }
+    for i in 0..(WINDOW * WINDOW).to_u64() { w.dist[i] = 0 }
+    // On part de l'arrivée : `dist` vaut alors la distance restante, plus un.
+    let head: u64 = 0
+    let tail: u64 = 0
+    if goal == 0 {
+        if !in_window(w, w.hx, w.hy) || !clear(w, w.hx, w.hy, z, z) { return false }
+        w.dist[near(w, w.hx, w.hy)] = 1
+        w.queue[0] = near(w, w.hx, w.hy).to_u32()
+        tail = 1
+    } else {
+        let b = w.blds[(goal - 1).to_u64()]
+        let h = half(b.kind)
+        let (lo, hi) = span(BELT, z, b.z)
+        for k in 0..2 * h + 1 {
+            for d in 0..4u32 {
+                let x = b.x + dx(d) * (h + 1) + dy(d) * (k - h)
+                let y = b.y + dy(d) * (h + 1) + dx(d) * (k - h)
+                let out = has_exit(b.kind) && exit_x(b) == x && exit_y(b) == y
+                if out || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !clear(w, x, y, lo, hi) || b.kind == BELT && b.dir == d { continue }
+                w.dist[near(w, x, y)] = 1
+                w.queue[tail] = near(w, x, y).to_u32()
+                tail += 1
+            }
+        }
+    }
+    while head < tail {
+        let c = w.queue[head].to_i32()
+        head += 1
+        // Au-delà de la longueur permise, inutile de chercher plus loin.
+        if w.dist[c.to_u64()] > MAX_PATH.to_u32() { break }
+        for d in 0..4u32 {
+            let x = c % WINDOW - WINDOW / 2 + w.sx + dx(d)
+            let y = c / WINDOW - WINDOW / 2 + w.sy + dy(d)
+            if !in_window(w, x, y) || w.dist[near(w, x, y)] != 0 || !clear(w, x, y, z, z) { continue }
+            w.dist[near(w, x, y)] = w.dist[c.to_u64()] + 1
+            w.queue[tail] = near(w, x, y).to_u32()
+            tail += 1
+        }
+    }
+    let x = w.sx
+    let y = w.sy
+    let from = w.sdir
+    let left = w.dist[near(w, x, y)]
+    if left == 0 || left.to_u64() > MAX_PATH { return false }
+    w.path_n = 0
+    while left > 1 {
+        let d = from
+        for k in 0..4u32 {
+            d = (from + k) % 4
+            if in_window(w, x + dx(d), y + dy(d)) && w.dist[near(w, x + dx(d), y + dy(d))] == left - 1 { break }
+        }
+        w.path[w.path_n.to_u64()] = Step { x, y, dir: d, from, kind: BELT, z, z2: z }
+        w.path_n += 1
+        x += dx(d)
+        y += dy(d)
+        from = d
+        left -= 1
+    }
+    let last = if goal == 0 { ending(w, from) } else { from }
+    for k in 0..4u32 {
+        let d = (from + k) % 4
+        if covers(w, goal, x + dx(d), y + dy(d)) {
+            last = d
+            break
+        }
+    }
+    w.path[w.path_n.to_u64()] = Step { x, y, dir: last, from, kind: BELT, z, z2: z }
+    w.path_n += 1
+    settle(mut w)
+}
+
+/// Clic principal avec l'outil en main.
+pub fn click(mut w: World) -> u32 {
+    if w.tool == 0 { return if w.hover != 0 { OPENED } else { NOTHING } }
+    if w.tool == REMOVE { return remove(mut w) }
+    aim(mut w)
+    if w.tool == BELT && w.laying == 0 {
+        let s = w.path[0]
+        if w.path_n == 0 || !fits(w, BELT, s.x, s.y, s.z) { return BLOCKED }
+        w.laying = 1
+        w.sx = s.x
+        w.sy = s.y
+        w.sdir = s.dir
+        w.sz = s.z
+        return STARTED
+    }
+    if w.path_state == 0 { return NOTHING }
+    if w.path_state == 2 { return BLOCKED }
+    if w.path_state == 3 { return LACKING }
+    if is_car(w.tool) {
+        pay(mut w, cost(w.tool))
+        let _ = add_car(mut w, w.tool, w.hx.to_f32() + 0.5, w.hy.to_f32() + 0.5)
+        take(mut w, 0)
+        return PLACED
+    }
+    let goal = w.hover
+    let n = w.path_n.to_u64()
+    for i in 0..n {
+        let s = w.path[i]
+        let id = at_level(w, s.x, s.y, s.z)
+        if s.kind == CROSS && id != 0 {
+            // L'ancien convoyeur (1 plaque) devient un croisement (2 plaques).
+            w.stock[PLATE.to_u64()] -= 1
+            erase(mut w, (id - 1).to_u64())
+            let _ = put_at(mut w, CROSS, s.x, s.y, s.dir, s.z, s.z)
+        } else if put_at(mut w, s.kind, s.x, s.y, s.dir, s.z, s.z2) {
+            pay(mut w, cost(s.kind))
+        } else {
+            return BLOCKED
+        }
+        // Une longue ligne se matérialise de proche en proche.
+        w.age[(at_level(w, s.x, s.y, s.z) - 1).to_u64()] = -0.05 * i.to_f32()
+    }
+    if w.tool == BELT {
+        // Arrivé dans le vide, on enchaîne ; arrivé dans un bâtiment, le tracé est fini.
+        let e = w.path[n - 1]
+        let nx = e.x + dx(e.dir)
+        let ny = e.y + dy(e.dir)
+        w.laying = if goal == 0 && clear(w, nx, ny, e.z2, e.z2) && n > 1 { 1 } else { 0 }
+        w.sx = nx
+        w.sy = ny
+        w.sdir = e.dir
+        w.sz = e.z2
+    }
+    aim(mut w)
+    PLACED
+}
+
+fn remove(mut w: World) -> u32 {
+    if w.hover == 0 { return NOTHING }
+    let i = (w.hover - 1).to_u64()
+    let kind = w.blds[i].kind
+    if kind == HUB || kind == 0 { return BLOCKED }
+    refund(mut w, cost(kind))
+    erase(mut w, i)
+    w.hover = 0
+    REMOVED
+}
+
+/// Tourne la dernière case du tracé, vers la prochaine orientation réalisable. Sur une machine, change
+/// le côté par lequel la ligne y entre. `turn` : 1 dans un sens, 3 dans l'autre.
+fn rotate_end(mut w: World, turn: u32) {
+    if w.path_n == 0 { return }
+    let was = w.path[(w.path_n - 1).to_u64()].dir
+    let (dir, laying) = (w.dir, w.laying)
+    w.laying = 2
+    for k in 1..4u32 {
+        w.dir = (was + k * turn) % 4
+        aim(mut w)
+        if w.path_state != 2 && turned_right(w) { return }
+    }
+    w.dir = dir
+    w.laying = laying
+    aim(mut w)
+}
+
+/// Tourne l'outil, l'arrivée du convoyeur en cours, ou la machine visée si les mains sont libres.
+pub fn rotate(mut w: World, turn: u32) {
+    if w.tool == BELT && w.laying != 0 {
+        rotate_end(mut w, turn)
+        return
+    }
+    if w.tool == 0 && w.hover != 0 {
+        let i = (w.hover - 1).to_u64()
+        if w.blds[i].kind != HUB { w.blds[i].dir = (w.blds[i].dir + turn) % 4 }
+    } else {
+        w.dir = (w.dir + turn) % 4
+        aim(mut w)
+    }
+}
+
+/// Règle la machine `id` (numéro plus un). Ce qu'elle contenait est perdu.
+pub fn set_recipe(mut w: World, id: u32, r: u32) -> bool {
+    if id == 0 || id > w.top { return false }
+    let i = (id - 1).to_u64()
+    let q = recipe(r)
+    if q.machine == 0 || q.machine != w.blds[i].kind || q.tier > w.level { return false }
+    if w.blds[i].recipe == r { return true }
+    w.blds[i].recipe = r
+    w.blds[i].a = 0
+    w.blds[i].b = 0
+    w.blds[i].out = 0
+    w.blds[i].t = 0.0
+    true
+}
+
+pub fn ready(w: World) -> bool { w.level < ORDERS && can_pay(w, order(w.level), 1) }
+
+/// Expédie la commande en cours et débloque le niveau suivant.
+pub fn ship(mut w: World) -> bool {
+    if !ready(w) { return false }
+    pay(mut w, order(w.level))
+    w.level += 1
+    if w.level == ORDERS {
+        // Le drone se place face à la base pour assister au décollage.
+        w.launch = 0.001
+        if w.riding != 0 { let _ = board(mut w) }
+        if w.drone == 0 { set_drone(mut w, true) }
+        w.px = 48.9
+        w.pz = 48.9
+        w.zoom = 30.0
+        w.pitch = -0.45
+        take(mut w, 0)
+    }
+    true
+}

@@ -1,0 +1,207 @@
+/// Véhicules : le buggy et le bateau.
+namespace filon
+
+@repr(C) @derive(Copy)
+pub struct Car { kind: u32, x: f32, y: f32, z: f32, yaw: f32, speed: f32, vy: f32, pitch: f32, roll: f32 }
+pub const NO_CAR: Car = Car { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+pub const CARS: u64 = 8
+
+pub fn is_car(kind: u32) -> bool { kind == BUGGY || kind == BOAT }
+
+/// Peut-on poser ce véhicule ici ?
+pub fn car_fits(w: World, kind: u32, x: f32, z: f32) -> bool {
+    let room: bool = false
+    for i in 0..CARS {
+        let c = w.cars[i]
+        if c.kind == 0 { room = true } else if far_from(x, z, c.x, c.z) < 4.0 { return false }
+    }
+    if !room { return false }
+    for k in 0..5u32 {
+        let px = x + 1.3 * dx(k).to_f32() * (if k < 4 { 1.0 } else { 0.0 })
+        let pz = z + 1.3 * dy(k).to_f32()
+        let h = ground(w, px, pz)
+        if kind == BOAT && h > WATER - 0.9 || kind == BUGGY && h < WATER - 0.2 { return false }
+        if at(w, px.floor().to_i32(), pz.floor().to_i32()) != 0 { return false }
+    }
+    let (gx, gz) = slope(w, x, z)
+    kind == BOAT || gx * gx + gz * gz < 0.5
+}
+
+pub fn car_floor(w: World, kind: u32, x: f32, z: f32) -> f32 { if kind == BOAT { WATER } else { ground(w, x, z) } }
+
+pub fn add_car(mut w: World, kind: u32, x: f32, z: f32) -> bool {
+    for i in 0..CARS {
+        if w.cars[i].kind == 0 {
+            w.cars[i] = Car { kind, x, y: car_floor(w, kind, x, z), z, yaw: w.dir.to_f32() * std.f32.HALF_PI, ..NO_CAR }
+            return true
+        }
+    }
+    false
+}
+
+/// Véhicule à portée de main : son numéro plus un, ou 0.
+pub fn near_car(w: World) -> u32 {
+    if w.drone == 1 { return 0 }
+    let best: f32 = 5.6
+    let id: u32 = 0
+    for i in 0..CARS {
+        let c = w.cars[i]
+        let d = far_from(w.px, w.pz, c.x, c.z)
+        if c.kind != 0 && d < best && (c.y - w.py).abs() < 3.5 {
+            best = d
+            id = i.to_u32() + 1
+        }
+    }
+    id
+}
+
+/// Un véhicule arrêté est un obstacle : on en ressort par le côté le plus proche.
+pub fn shove(mut w: World) {
+    for i in 0..CARS {
+        let c = w.cars[i]
+        if c.kind == 0 || w.py > c.y + 1.1 || w.py < c.y - 1.7 { continue }
+        let (s, k) = c.yaw.sin_cos()
+        let ex = w.px - c.x
+        let ez = w.pz - c.z
+        let along = ex * k + ez * s
+        let across = ez * k - ex * s
+        let far = (if c.kind == BOAT { 2.2 } else { 1.6 }) + 0.3 - along.abs()
+        let wide = 1.45 - across.abs()
+        if far <= 0.0 || wide <= 0.0 { continue }
+        let (da, dc): (f32, f32) = if far < wide { (if along < 0.0 { -far } else { far }, 0.0) } else { (0.0, if across < 0.0 { -wide } else { wide }) }
+        let x = w.px + da * k - dc * s
+        let z = w.pz + da * s + dc * k
+        if blocked(w, x, z, w.py) == 0 {
+            w.px = x
+            w.pz = z
+        }
+    }
+}
+
+/// Monte dans le véhicule voisin, ou descend de celui que l'on conduit.
+pub fn board(mut w: World) -> bool {
+    if w.riding == 0 {
+        w.riding = near_car(w)
+        if w.riding == 0 { return false }
+        let c = w.cars[(w.riding - 1).to_u64()]
+        take(mut w, 0)
+        w.yaw = c.yaw
+        w.pitch = -0.22
+        return true
+    }
+    let c = w.cars[(w.riding - 1).to_u64()]
+    w.cars[(w.riding - 1).to_u64()].speed = 0.0
+    w.riding = 0
+    w.vy = 0.0
+    w.body.vx = 0.0
+    w.body.vz = 0.0
+    // On descend du côté libre ; depuis un bateau, de préférence sur la rive.
+    let best: f32 = -999.0
+    for k in 0..8u32 {
+        let a = c.yaw + std.f32.HALF_PI + k.to_f32() * std.f32.HALF_PI * 0.5
+        let x = c.x + 2.3 * a.cos()
+        let z = c.z + 2.3 * a.sin()
+        let h = ground(w, x, z)
+        let score = std.f32.min(h, 0.3) - 0.01 * k.to_f32() - (if blocked(w, x, z, std.f32.max(h, 0.0)) != 0 { 50.0 } else { 0.0 })
+        if score > best {
+            best = score
+            w.px = x
+            w.pz = z
+        }
+    }
+    w.py = std.f32.max(ground(w, w.px, w.pz), WATER - 1.1)
+    true
+}
+
+/// Range le véhicule conduit et rend ses matériaux.
+pub fn pack_up(mut w: World) -> bool {
+    if w.riding == 0 { return false }
+    let i = (w.riding - 1).to_u64()
+    let kind = w.cars[i].kind
+    let _ = board(mut w)
+    w.cars[i] = NO_CAR
+    refund(mut w, cost(kind))
+    true
+}
+
+/// Conduite : `fwd` accélère ou freine, `side` braque.
+pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
+    let i = (w.riding - 1).to_u64()
+    let c = w.cars[i]
+    let boat = c.kind == BOAT
+    let boost: f32 = if has_up(w, UP_MOTOR) { 1.35 } else { 1.0 }
+    let top = (if boat { 17.0 } else { 23.0 }) * boost
+    let (s, k) = c.yaw.sin_cos()
+    let floor = car_floor(w, c.kind, c.x, c.z)
+    let rolling = c.y <= floor + 0.12
+    if rolling {
+        let goal = if fwd >= 0.0 { top * fwd } else { 7.0 * fwd }
+        let pull: f32 = if brake { 3.2 } else if fwd == 0.0 { 0.5 } else if goal * c.speed < 0.0 { 2.6 } else { 0.75 }
+        c.speed += ((if brake { 0.0 } else { goal }) - c.speed) * clampf(pull * dt, 0.0, 1.0)
+        if !boat {
+            let (gx, gz) = slope(w, c.x, c.z)
+            c.speed -= (gx * k + gz * s) * 7.0 * dt
+        }
+        // On braque peu à l'arrêt, franchement à allure moyenne, moins à pleine vitesse.
+        let bite = clampf(c.speed / 5.0, -1.0, 1.0) * (1.0 - 0.45 * clampf(c.speed.abs() / 30.0, 0.0, 1.0))
+        let turn = side * bite * (if boat { 1.2 } else { 1.9 }) * dt
+        c.yaw += turn
+        w.yaw += turn
+    }
+    let (s2, k2) = c.yaw.sin_cos()
+    let nx = clampf(c.x + k2 * c.speed * dt, -260.0, 356.0)
+    let nz = clampf(c.z + s2 * c.speed * dt, -260.0, 356.0)
+    let nose: f32 = if c.speed >= 0.0 { 1.5 } else { -1.5 }
+    let fx = nx + k2 * nose
+    let fz = nz + s2 * nose
+    let h = ground(w, fx, fz)
+    let rise = (h - ground(w, nx, nz)) / 1.5
+    let wall = if boat { h > WATER - 0.45 } else { h < WATER - 0.75 || rise > 1.5 && rolling }
+    if wall || blocked(w, fx, fz, std.f32.max(c.y, 0.0)) != 0 || rammed(mut w, fx, fz, c.speed.abs()) {
+        c.speed *= -0.25
+        w.bumps += 1
+    } else {
+        c.x = nx
+        c.z = nz
+    }
+    let under = car_floor(w, c.kind, c.x, c.z)
+    if boat {
+        c.y = under + 0.07 * (w.t * 1.7 + c.x * 0.2).sin()
+        c.pitch = toward(c.pitch, 0.10 * clampf(c.speed / 17.0, 0.0, 1.0) + 0.02 * (w.t * 1.3).sin(), dt * 3.0)
+        c.roll = toward(c.roll, side * 0.12 * clampf(c.speed / 12.0, -1.0, 1.0), dt * 3.0)
+    } else {
+        // Une bosse prise vite fait décoller : la vitesse verticale suit la pente quittée.
+        c.vy -= 17.0 * dt
+        let ny = c.y + c.vy * dt
+        if ny <= under {
+            c.vy = clampf((under - c.y) / dt, -9.0, 9.0) * 0.8
+            c.y = under
+            let (gx, gz) = slope(w, c.x, c.z)
+            c.pitch = toward(c.pitch, clampf(gx * k2 + gz * s2, -0.9, 0.9), dt * 10.0)
+            c.roll = toward(c.roll, clampf(gz * k2 - gx * s2, -0.9, 0.9), dt * 10.0)
+        } else {
+            c.y = ny
+        }
+    }
+    w.cars[i] = c
+    w.px = c.x
+    w.pz = c.z
+    w.py = c.y
+    w.body.breath = 1.0
+}
+
+/// Les arbustes cèdent à pleine vitesse ; les rochers et les grands troncs arrêtent.
+fn rammed(mut w: World, x: f32, z: f32, speed: f32) -> bool {
+    for i in 0..TREES {
+        let t = w.trees[i]
+        let r = trunk(t)
+        if t.scale <= 0.0 || r == 0.0 || far_from(x, z, t.x, t.z) > r + 0.6 { continue }
+        if speed > 9.0 && (t.kind == TREE || t.kind == PINE || t.kind == CACTUS || t.kind == PALM) {
+            w.trees[i].scale = 0.0
+            w.bumps += 1
+            continue
+        }
+        return true
+    }
+    false
+}

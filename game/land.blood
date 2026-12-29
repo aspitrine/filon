@@ -1,0 +1,308 @@
+/// L'île : relief, biomes, végétation et lieux à découvrir. Tout se recalcule à partir du numéro
+/// de la partie, donc rien de ce fichier n'est sauvegardé.
+///
+/// Les zones constructibles sont exactement à la hauteur 0, dans tous les biomes.
+namespace filon
+
+/// Le relief est un quadrillage de points espacés de 2 m.
+pub const LAND: u64 = 321
+pub const LAND_POINTS: u64 = 103041
+const ORIGIN: f32 = -272.0
+/// Niveau de la mer, des lacs et de la rivière.
+pub const WATER: f32 = -0.7
+
+pub const PRAIRIE: u32 = 0
+pub const DESERT: u32 = 1
+pub const FOREST: u32 = 2
+pub const SNOW: u32 = 3
+pub const SWAMP: u32 = 4
+pub const OCEAN: u32 = 5
+
+pub fn smooth(x: f32) -> f32 {
+    let k = clampf(x, 0.0, 1.0)
+    k * k * (3.0 - 2.0 * k)
+}
+pub fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+@overflow(wrap)
+pub fn hash(x: i32, y: i32) -> f32 {
+    let h: u32 = (x + 32768).to_u32() * 374761393 + (y + 32768).to_u32() * 668265263
+    h = (h ^ (h >> 13)) * 1274126177
+    h = h ^ (h >> 16)
+    (h >> 8).to_f32() / 16777216.0
+}
+
+fn noise(x: f32, z: f32) -> f32 {
+    let i = x.floor()
+    let j = z.floor()
+    let u = smooth(x - i)
+    let v = smooth(z - j)
+    let a = i.to_i32()
+    let b = j.to_i32()
+    mix(mix(hash(a, b), hash(a + 1, b), u), mix(hash(a, b + 1), hash(a + 1, b + 1), u), v)
+}
+fn layered(x: f32, z: f32) -> f32 { noise(x, z) * 0.62 + noise(x * 2.3 + 7.0, z * 2.3) * 0.27 + noise(x * 5.1, z * 5.1 + 3.0) * 0.11 }
+
+/// Climat : premier axe, désert (+1) ou forêt (-1) ; second axe, neige (+1) ou marais (-1).
+pub fn climate(x: f32, z: f32) -> (f32, f32) {
+    let u = (x - 48.0) / 150.0 + 0.26 * (noise(x * 0.021, z * 0.021 + 9.0) - 0.5)
+    let v = (48.0 - z) / 150.0 + 0.26 * (noise(x * 0.021 + 31.0, z * 0.021) - 0.5)
+    let a = smooth((u.abs() - 0.44) / 0.14) * smooth((u.abs() - v.abs() + 0.07) / 0.14)
+    let b = smooth((v.abs() - 0.44) / 0.14) * smooth((v.abs() - u.abs() + 0.07) / 0.14)
+    (if u > 0.0 { a } else { -a }, if v > 0.0 { b } else { -b })
+}
+
+/// Biome dominant à cet endroit.
+pub fn biome(w: World, x: f32, z: f32) -> u32 {
+    let dx0 = x - 48.0
+    let dz0 = z - 48.0
+    if ground(w, x, z) < WATER - 1.5 && dx0 * dx0 + dz0 * dz0 > 28900.0 { return OCEAN }
+    let (a, b) = climate(x, z)
+    if a.abs() < 0.5 && b.abs() < 0.5 { PRAIRIE } else if a.abs() > b.abs() { if a > 0.0 { DESERT } else { FOREST } } else if b > 0.0 { SNOW } else { SWAMP }
+}
+
+fn far_from(x: f32, z: f32, px: f32, pz: f32) -> f32 { ((x - px) * (x - px) + (z - pz) * (z - pz)).sqrt() }
+
+/// Part du relief conservée : nulle dans la plaine centrale, autour des gisements et dans les
+/// quatre vallées qui relient la plaine aux biomes.
+fn relief(x: f32, z: f32) -> f32 {
+    let ox = std.f32.max(std.f32.max(-x, x - 96.0), 0.0)
+    let oz = std.f32.max(std.f32.max(-z, z - 96.0), 0.0)
+    let k = smooth((ox * ox + oz * oz).sqrt() / 16.0)
+    if k == 0.0 { return 0.0 }
+    for i in 0..NODES {
+        let d = far_from(x, z, NODE[i].x.to_f32() + 0.5, NODE[i].y.to_f32() + 0.5)
+        if d < 22.0 { k *= smooth((d - 9.0) / 12.0) }
+    }
+    let bend = 7.0 * (x * 0.03).sin()
+    let turn = 7.0 * (z * 0.03).sin()
+    if x > -112.0 && x < 212.0 { k *= smooth(((z - 48.0 - bend).abs() - 5.0) / 11.0) }
+    if z > -112.0 && z < 212.0 { k *= smooth(((x - 48.0 - turn).abs() - 5.0) / 11.0) }
+    k
+}
+
+fn raw(x: f32, z: f32) -> f32 {
+    let (a, b) = climate(x, z)
+    let desert = std.f32.max(a, 0.0)
+    let forest = std.f32.max(-a, 0.0)
+    let snow = std.f32.max(b, 0.0)
+    let swamp = std.f32.max(-b, 0.0)
+    let prairie = clampf(1.0 - desert - forest - snow - swamp, 0.0, 1.0)
+    let n = layered(x * 0.019, z * 0.019)
+    let m = layered(x * 0.028 + 50.0, z * 0.028)
+    let h = prairie * 8.0 * smooth((n - 0.52) / 0.28)
+    // Dunes, puis plateaux aux bords francs.
+    h += desert * (4.5 * smooth((noise(x * 0.05, z * 0.022) - 0.45) / 0.5) + 15.0 * smooth((n - 0.58) / 0.045) + 9.0 * smooth((n - 0.69) / 0.04))
+    h += forest * 12.0 * smooth((n - 0.47) / 0.30)
+    // Montagnes à arêtes : le bruit replié creuse des couloirs.
+    let ridge = 1.0 - (2.0 * noise(x * 0.047 + 3.0, z * 0.047) - 1.0).abs()
+    h += snow * (74.0 * smooth((n - 0.34) / 0.50) * (0.55 + 0.75 * ridge * ridge) + 5.0 * smooth((m - 0.4) / 0.4))
+    h += swamp * (3.0 * smooth((n - 0.60) / 0.2) - 2.6 * smooth((m - 0.43) / 0.10))
+    h *= relief(x, z)
+    // Lac à l'est de la plaine, et rivière qui descend des montagnes vers le sud.
+    h = mix(h, -5.5, smooth((25.0 - far_from(x, z, 130.0, 96.0) + 7.0 * noise(x * 0.07, z * 0.07)) / 12.0))
+    let bed = -27.0 + 9.0 * (z * 0.034).sin() + 4.0 * (z * 0.083).sin()
+    h = mix(h, -3.0, smooth((8.0 - (x - bed).abs()) / 5.0) * smooth((z + 95.0) / 25.0))
+    // Côte découpée, puis plateau marin : peu profond au sud, où pousse le récif.
+    let r = far_from(x, z, 48.0, 48.0)
+    let shore = 198.0 + 46.0 * (layered(x * 0.016 + 11.0, z * 0.016) - 0.5) - 18.0 * swamp
+    let deep = -4.5 - mix(14.0, 5.0, swamp) * smooth((r - shore) / 75.0) + 2.5 * noise(x * 0.06, z * 0.06)
+    // Un îlot au large, au sud-est.
+    let isle = 5.0 * smooth((17.0 - far_from(x, z, 178.0, 236.0)) / 12.0)
+    h = mix(deep, h, smooth((shore - r) / 30.0))
+    if isle > 0.0 { h = mix(h, isle - 1.0, smooth((26.0 - far_from(x, z, 178.0, 236.0)) / 14.0)) }
+    // Les gisements des biomes restent au sec et à plat, même près de la côte.
+    for i in POOR..NODES { h *= 1.0 - smooth((21.0 - far_from(x, z, NODE[i].x.to_f32() + 0.5, NODE[i].y.to_f32() + 0.5)) / 11.0) }
+    if h.abs() < 0.14 { 0.0 } else { h }
+}
+
+/// Calcule le relief et la végétation d'une partie nouvelle ou rechargée.
+pub fn shape(mut w: World) {
+    for j in 0..LAND {
+        for i in 0..LAND { w.land[j * LAND + i] = raw(ORIGIN + 2.0 * i.to_f32(), ORIGIN + 2.0 * j.to_f32()) }
+    }
+    let seed = w.seed
+    for i in 0..TREES { w.trees[i] = grow(mut w) }
+    w.seed = seed
+    for i in 0..w.top.to_u64() { if w.blds[i].kind != 0 { fell(mut w, w.blds[i].x, w.blds[i].y, half(w.blds[i].kind).to_f32() + 0.9) } }
+}
+
+/// Abat la végétation sous un chantier.
+pub fn fell(mut w: World, x: i32, y: i32, r: f32) {
+    for i in 0..TREES {
+        if (w.trees[i].x - x.to_f32() - 0.5).abs() < r && (w.trees[i].z - y.to_f32() - 0.5).abs() < r { w.trees[i].scale = 0.0 }
+    }
+}
+
+/// Hauteur du terrain, sur les mêmes triangles que ceux qui sont affichés.
+pub fn ground(w: World, x: f32, z: f32) -> f32 {
+    let fx = clampf((x - ORIGIN) * 0.5, 0.0, 319.99)
+    let fz = clampf((z - ORIGIN) * 0.5, 0.0, 319.99)
+    let u = fx - fx.floor()
+    let v = fz - fz.floor()
+    let o = fz.floor().to_u64() * LAND + fx.floor().to_u64()
+    let b = w.land[o + LAND]
+    let c = w.land[o + 1]
+    if u + v <= 1.0 {
+        let a = w.land[o]
+        a + u * (c - a) + v * (b - a)
+    } else {
+        let d = w.land[o + LAND + 1]
+        d + (1.0 - u) * (b - d) + (1.0 - v) * (c - d)
+    }
+}
+
+/// Pente du terrain selon x et z.
+pub fn slope(w: World, x: f32, z: f32) -> (f32, f32) {
+    ((ground(w, x + 0.5, z) - ground(w, x - 0.5, z)), (ground(w, x, z + 0.5) - ground(w, x, z - 0.5)))
+}
+
+/// Le terrain laisse-t-il construire à cet étage ? Au sol il faut du plat et du sec ; plus haut,
+/// il suffit que rien ne dépasse, ce qui permet de franchir l'eau.
+pub fn buildable(w: World, x: i32, y: i32, z: u32) -> bool {
+    let top: f32 = -99.0
+    let low: f32 = 99.0
+    for k in 0..4u32 {
+        let h = ground(w, x.to_f32() + (k % 2).to_f32(), y.to_f32() + (k / 2).to_f32())
+        top = std.f32.max(top, h)
+        low = std.f32.min(low, h)
+    }
+    if z == 0 { top < 0.02 && low > -0.02 } else { top < z.to_f32() * RISE - 0.1 }
+}
+
+// ── Végétation ──────────────────────────────────────────────────────────────
+
+pub const TREE: u32 = 0
+pub const ROCK: u32 = 1
+pub const GIANT: u32 = 2
+pub const SHROOM: u32 = 3
+pub const CACTUS: u32 = 4
+pub const PINE: u32 = 5
+pub const PALM: u32 = 6
+pub const REED: u32 = 7
+pub const KELP: u32 = 8
+pub const CORAL: u32 = 9
+
+fn grow(mut w: World) -> Tree {
+    let x = -190.0 + rnd(mut w) * 476.0
+    let z = -190.0 + rnd(mut w) * 476.0
+    let yaw = rnd(mut w) * 6.283
+    let luck = rnd(mut w)
+    let size = 0.7 + rnd(mut w) * 0.8
+    let h = ground(w, x, z)
+    let (gx, gz) = slope(w, x, z)
+    let steep = gx * gx + gz * gz > 0.7
+    let grove = (x * 0.13).sin() + (z * 0.11 + 1.0).sin() + (x * 0.05 - z * 0.07).cos()
+    let none: u32 = 99
+    let kind: u32 = none
+    if h < WATER - 1.6 {
+        kind = if h < -13.0 { none } else if luck < 0.42 { KELP } else if luck < 0.85 { CORAL } else { ROCK }
+        if far_from(x, z, 48.0, 48.0) < 165.0 && kind == CORAL { kind = KELP }
+    } else if h > WATER - 0.6 && !steep {
+        let place = biome(w, x, z)
+        if place == PRAIRIE { kind = if grove < 0.35 { none } else if luck < 0.78 { TREE } else { ROCK } }
+        if place == DESERT { kind = if luck < 0.26 { CACTUS } else if luck < 0.42 { ROCK } else { none } }
+        if place == FOREST { kind = if luck < 0.50 { GIANT } else if luck < 0.86 { SHROOM } else { TREE } }
+        if place == SNOW { kind = if luck < 0.50 { PINE } else if luck < 0.64 { ROCK } else { none } }
+        if place == SWAMP { kind = if luck < 0.26 { PALM } else if luck < 0.72 { REED } else if luck < 0.82 { SHROOM } else { none } }
+        if h < -0.1 && kind != REED && kind != PALM { kind = none }
+    } else if h > -1.0 && steep && luck < 0.12 {
+        kind = ROCK
+    }
+    if node_at(x.floor().to_i32(), z.floor().to_i32()) < NODES || (x - 48.0).abs() < 9.0 && (z - 48.0).abs() < 9.0 { kind = none }
+    for i in 0..WRECKS { if far_from(x, z, WRECK[i].x, WRECK[i].z) < 6.0 { kind = none } }
+    Tree { x, z, yaw, kind, scale: if kind == none { 0.0 } else { size } }
+}
+
+/// Rayon qui arrête le joueur, ou 0 si la plante se traverse.
+pub fn trunk(t: Tree) -> f32 {
+    match t.kind {
+        TREE | PINE | PALM => 0.42,
+        ROCK => 0.35 + 0.5 * t.scale,
+        GIANT => 0.95 * t.scale,
+        CACTUS => 0.40,
+        _ => 0.0,
+    }
+}
+
+// ── À découvrir ─────────────────────────────────────────────────────────────
+
+/// Épaves de vaisseaux. Chacune contient une amélioration, dans l'ordre des constantes ci-dessous.
+@derive(Copy)
+pub struct Spot { x: f32, z: f32 }
+pub const WRECKS: u64 = 8
+pub const WRECK: [Spot; 8] = [
+    Spot { x: -84.0, z: 66.0 }, Spot { x: 171.0, z: 22.0 }, Spot { x: 70.0, z: -72.0 }, Spot { x: 28.0, z: 168.0 },
+    Spot { x: 12.0, z: -122.0 }, Spot { x: 96.0, z: 262.0 }, Spot { x: 200.0, z: 92.0 }, Spot { x: -118.0, z: 4.0 },
+]
+pub const UP_DRILL: u32 = 0
+pub const UP_BELT: u32 = 1
+pub const UP_POWER: u32 = 2
+pub const UP_BOOTS: u32 = 3
+pub const UP_TANK: u32 = 4
+pub const UP_MOTOR: u32 = 5
+pub const UP_HANDS: u32 = 6
+pub const UP_BREATH: u32 = 7
+
+pub fn has_up(w: World, k: u32) -> bool { (w.found >> k) & 1 == 1 }
+
+pub const GEMS: u64 = 30
+/// Cristaux d'énergie, en spirale autour de la plaine : terre, sommets et fonds marins.
+pub fn gem_at(i: u64) -> (f32, f32) {
+    let a = i.to_f32() * 2.39996 + 0.7
+    let r = 72.0 + 4.7 * i.to_f32()
+    (48.0 + r * a.cos(), 48.0 + r * a.sin())
+}
+
+fn ones(v: u32) -> u32 {
+    let n: u32 = 0
+    for i in 0..32u32 { n += (v >> i) & 1 }
+    n
+}
+
+/// Puissance fournie par la base, cristaux et épaves compris.
+pub fn hub_power(w: World) -> f32 { HUB_POWER + 3.0 * ones(w.gems).to_f32() + (if has_up(w, UP_POWER) { 30.0 } else { 0.0 }) }
+pub fn belt_speed(w: World) -> f32 { if has_up(w, UP_BELT) { BELT_SPEED * 1.5 } else { BELT_SPEED } }
+
+/// Zones de 8 m déjà parcourues, pour la carte.
+pub const PATCHES: i32 = 64
+pub fn explore(mut w: World) {
+    let cx = ((w.px - LOW.to_f32()) / 8.0).floor().to_i32()
+    let cy = ((w.pz - LOW.to_f32()) / 8.0).floor().to_i32()
+    for j in -5..6i32 {
+        for i in -5..6i32 {
+            let x = cx + i
+            let y = cy + j
+            if i * i + j * j < 28 && x >= 0 && y >= 0 && x < PATCHES && y < PATCHES { w.seen[(y * PATCHES + x).to_u64()] = 1 }
+        }
+    }
+    w.places = w.places | (1 << biome(w, w.px, w.pz))
+    for i in 0..GEMS {
+        let (x, z) = gem_at(i)
+        if (w.gems >> i.to_u32()) & 1 == 0 && far_from(w.px, w.pz, x, z) < 1.8 && (w.py - ground(w, x, z)).abs() < 2.4 { w.gems = w.gems | (1 << i.to_u32()) }
+    }
+}
+
+/// Sommets du terrain : position, normale, climat. Le bord s'étire jusqu'à l'horizon.
+pub fn terrain(w: World, mut out: [f32]) -> u64 {
+    let o: u64 = 0
+    let last = LAND - 1
+    for j in 0..LAND {
+        for i in 0..LAND {
+            let x = ORIGIN + 2.0 * i.to_f32()
+            let z = ORIGIN + 2.0 * j.to_f32()
+            let n = math.Vec3.new(ground(w, x - 1.0, z) - ground(w, x + 1.0, z), 2.0, ground(w, x, z - 1.0) - ground(w, x, z + 1.0)).normalize_or_zero()
+            let (a, b) = climate(x, z)
+            out[o] = if i == 0 { x - 900.0 } else if i == last { x + 900.0 } else { x }
+            out[o + 1] = w.land[j * LAND + i]
+            out[o + 2] = if j == 0 { z - 900.0 } else if j == last { z + 900.0 } else { z }
+            out[o + 3] = n.x
+            out[o + 4] = n.y
+            out[o + 5] = n.z
+            out[o + 6] = a
+            out[o + 7] = b
+            o += 8
+        }
+    }
+    o / 8
+}

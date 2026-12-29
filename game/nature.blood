@@ -1,0 +1,393 @@
+/// Plantes, rochers et animaux.
+namespace filon
+
+/// Branche avec son bouquet au bout.
+fn bough(mut out: [f32], n0: u64, a: math.Vec3, b: math.Vec3, r: f32, crown_r: math.Vec3, count: u64, size: f32, tile: u64, seed: i32) -> u64 {
+    let mid = a.add(b).scale(0.5).add(v(0.0, a.sub(b).length() * 0.16, 0.0))
+    let n = hose(mut out, n0, a, mid, b, r, r * 0.35, 5, 7, 0.0, BARK)
+    crown(mut out, n, b, crown_r, count, size, tile, seed)
+}
+
+/// Feuillu de la plaine, environ cinq mètres. `far` : version légère, vue de loin.
+fn tree(mut out: [f32], far: bool) -> u64 {
+    let sides: u64 = if far { 5 } else { 12 }
+    let n = hose(mut out, 0, v(0.0, -0.4, 0.0), v(0.22, 1.2, 0.10), v(-0.06, 3.0, 0.05), 0.20, 0.10, if far { 3 } else { 10 }, sides, if far { 0.0 } else { 5.0 }, BARK)
+    if far {
+        n = crown(mut out, n, v(0.0, 3.55, 0.0), v(1.35, 1.10, 1.35), 15, 0.92, 0, 3)
+        return crown(mut out, n, v(0.1, 2.75, 0.1), v(1.35, 0.55, 1.35), 7, 0.80, 0, 5)
+    }
+    for i in 0..5u64 {
+        // Racines apparentes.
+        let (s, c) = (i.to_f32() * 1.2566 + 0.4).sin_cos()
+        n = hose(mut out, n, v(c * 0.10, 0.32, s * 0.10), v(c * 0.24, 0.10, s * 0.24), v(c * 0.55, -0.10, s * 0.55), 0.085, 0.03, 5, 7, 0.0, BARK)
+    }
+    n = bough(mut out, n, v(-0.02, 2.0, 0.05), v(1.05, 2.95, 0.35), 0.075, v(0.80, 0.55, 0.80), 13, 0.52, 0, 11)
+    n = bough(mut out, n, v(0.02, 2.2, 0.05), v(-0.95, 3.15, 0.55), 0.070, v(0.80, 0.55, 0.80), 13, 0.52, 0, 12)
+    n = bough(mut out, n, v(0.0, 2.4, 0.05), v(-0.25, 3.05, -1.05), 0.065, v(0.78, 0.55, 0.78), 13, 0.52, 0, 13)
+    n = bough(mut out, n, v(-0.04, 2.7, 0.05), v(0.45, 3.65, -0.45), 0.055, v(0.78, 0.55, 0.78), 13, 0.52, 0, 14)
+    crown(mut out, n, v(-0.10, 4.0, 0.15), v(0.90, 0.62, 0.90), 16, 0.55, 0, 15)
+}
+
+/// Sapin enneigé : des étages de branches tombantes.
+fn pine(mut out: [f32], far: bool) -> u64 {
+    let n = hose(mut out, 0, v(0.0, -0.4, 0.0), v(0.03, 2.4, 0.0), v(0.0, 5.2, 0.0), 0.17, 0.02, if far { 2 } else { 6 }, if far { 5 } else { 10 }, 0.0, BARK)
+    let tiers: u64 = if far { 5 } else { 11 }
+    for t in 0..tiers {
+        let k = t.to_f32() / tiers.to_f32()
+        let y = 0.75 + 4.15 * k
+        let reach_out = 1.65 * (1.0 - k * 0.86)
+        let count: u64 = if far { 5 } else { 8 }
+        for i in 0..count {
+            let a = std.f32.TAU * (i.to_f32() + 0.5 * (t % 2).to_f32()) / count.to_f32() + 0.7 * hash(t.to_i32(), i.to_i32())
+            let (s, c) = a.sin_cos()
+            let droop = 0.34 + 0.12 * hash(i.to_i32(), t.to_i32() + 40)
+            let up = v(c * reach_out, -droop * reach_out, s * reach_out)
+            let w = (if far { 0.62 } else { 0.42 }) * reach_out
+            n = card(mut out, n, v(c * 0.03, y + 0.18, s * 0.03), v(-s * w, 0.0, c * w), up, 1, v(c * 0.45, 0.88, s * 0.45).normalize_or_zero())
+        }
+    }
+    card(mut out, n, v(0.0, 4.75, 0.0), v(0.24, 0.0, 0.0), v(0.0, 0.85, 0.0), 1, math.Vec3.Y)
+}
+
+/// Arbre géant de la forêt de l'ouest, une vingtaine de mètres.
+fn giant(mut out: [f32], far: bool) -> u64 {
+    let n = hose(mut out, 0, v(0.0, -0.6, 0.0), v(0.5, 5.0, 0.3), v(-0.1, 12.5, 0.0), 0.95, 0.38, if far { 4 } else { 14 }, if far { 7 } else { 20 }, if far { 0.0 } else { 7.0 }, BARK)
+    if far {
+        n = crown(mut out, n, v(0.0, 14.0, 0.0), v(5.0, 2.4, 5.0), 24, 2.9, 0, 21)
+        return crown(mut out, n, v(0.4, 10.6, 0.3), v(4.0, 1.0, 4.0), 9, 2.2, 0, 22)
+    }
+    for i in 0..7u64 {
+        // Contreforts.
+        let (s, c) = (i.to_f32() * 0.8976 + 0.2).sin_cos()
+        let r = 1.6 + 0.8 * hash(i.to_i32(), 33)
+        n = hose(mut out, n, v(c * 0.45, 2.3, s * 0.45), v(c * 0.95, 0.55, s * 0.95), v(c * r, -0.35, s * r), 0.40, 0.14, 8, 9, 0.0, BARK)
+    }
+    for i in 0..6u64 {
+        let (s, c) = (i.to_f32() * 1.047 + 0.3).sin_cos()
+        let y = 8.6 + 0.65 * i.to_f32()
+        let r = 3.6 - 0.18 * i.to_f32()
+        n = bough(mut out, n, v(c * 0.3, y, s * 0.3), v(c * r, y + 1.9, s * r), 0.24, v(2.3, 1.05, 2.3), 15, 1.45, 0, 40 + i.to_i32())
+    }
+    n = crown(mut out, n, v(0.0, 14.9, 0.0), v(3.2, 1.6, 3.2), 26, 1.6, 0, 50)
+    // Lianes.
+    for i in 0..6u64 {
+        let (s, c) = (i.to_f32() * 1.9 + 0.8).sin_cos()
+        let r = 2.2 + 0.4 * (i % 3).to_f32()
+        n = hose(mut out, n, v(c * r, 11.4, s * r), v(c * r * 1.05, 8.0, s * r * 1.02), v(c * r * 0.98, 5.4 + 0.5 * (i % 4).to_f32(), s * r), 0.030, 0.012, 7, 5, 0.0, LEAF)
+    }
+    n
+}
+
+fn shroom(mut out: [f32]) -> u64 {
+    let n = toadstool(mut out, 0, v(0.0, 0.0, 0.0), 1.0, 0.10)
+    n = toadstool(mut out, n, v(0.62, 0.0, 0.30), 0.46, -0.10)
+    toadstool(mut out, n, v(-0.45, 0.0, 0.48), 0.32, 0.06)
+}
+fn toadstool(mut out: [f32], n0: u64, o: math.Vec3, k: f32, lean: f32) -> u64 {
+    let top = o.add(v(lean * k, 1.42 * k, 0.05 * k))
+    let n = hose(mut out, n0, o.add(v(0.0, -0.1, 0.0)), o.add(v(-lean * k, 0.7 * k, 0.0)), top, 0.17 * k, 0.095 * k, 9, 16, 9.0, CREAM)
+    n = ring(mut out, n, 1, o.add(v(lean * k * 0.55, 1.05 * k, 0.03 * k)), 0.125 * k, 0.03 * k, 20, CREAM)
+    let q: [f32; 24] = [0.0; 24]
+    // Chapeau bombé, bord roulé, lamelles rentrantes dessous.
+    let cap: [f32; 22] = [0.09, -0.02, 0.40, -0.03, 0.64, -0.12, 0.73, -0.17, 0.76, -0.12, 0.72, 0.0, 0.60, 0.15, 0.42, 0.27, 0.22, 0.345, 0.08, 0.365, 0.0, 0.367]
+    for i in 0..22u64 { q[i] = cap[i] * k }
+    n = lathe(mut out, n, 1, top, q, 11, 30, GLOW)
+    for i in 0..9u64 {
+        let (s, c) = (i.to_f32() * 2.4).sin_cos()
+        let r = (0.16 + 0.055 * i.to_f32()) * k
+        n = lump(mut out, n, top.add(v(c * r, (0.370 - 0.55 * (r / k) * (r / k)) * k, s * r)), v(0.055 * k, 0.022 * k, 0.055 * k), 0.0, 9, 5, CREAM)
+    }
+    n
+}
+
+fn cactus(mut out: [f32]) -> u64 {
+    let n = hose(mut out, 0, v(0.0, -0.1, 0.0), v(0.06, 1.3, 0.0), v(0.0, 2.6, 0.0), 0.27, 0.23, 9, 40, 10.0, LEAF)
+    n = lump(mut out, n, v(0.0, 2.6, 0.0), v(0.235, 0.22, 0.235), 0.0, 20, 10, LEAF)
+    n = hose(mut out, n, v(0.12, 1.15, 0.0), v(0.80, 1.10, 0.05), v(0.72, 2.15, 0.06), 0.14, 0.12, 12, 30, 8.0, LEAF)
+    n = lump(mut out, n, v(0.72, 2.15, 0.06), v(0.122, 0.13, 0.122), 0.0, 16, 8, LEAF)
+    n = hose(mut out, n, v(-0.12, 0.78, 0.0), v(-0.72, 0.72, -0.08), v(-0.62, 1.52, -0.10), 0.125, 0.105, 12, 30, 8.0, LEAF)
+    n = lump(mut out, n, v(-0.62, 1.52, -0.10), v(0.107, 0.12, 0.107), 0.0, 16, 8, LEAF)
+    // Fleurs.
+    for i in 0..7u64 {
+        let (s, c) = (i.to_f32() * 0.8976).sin_cos()
+        n = hose(mut out, n, v(0.0, 2.78, 0.0), v(c * 0.05, 2.90, s * 0.05), v(c * 0.13, 2.91, s * 0.13), 0.018, 0.030, 4, 6, 0.0, CREAM)
+    }
+    n
+}
+
+fn palm(mut out: [f32]) -> u64 {
+    let top = v(0.85, 4.9, 0.10)
+    let n = hose(mut out, 0, v(0.0, -0.3, 0.0), v(0.05, 2.6, 0.0), top, 0.20, 0.10, 12, 12, 0.0, BARK)
+    for i in 0..12u64 {
+        // Anneaux laissés par les palmes tombées.
+        let t = 0.06 + 0.075 * i.to_f32()
+        let u = 1.0 - t
+        let p = v(2.0 * u * t * 0.05 + t * t * 0.85, u * u * -0.3 + 2.0 * u * t * 2.6 + t * t * 4.9, t * t * 0.10)
+        n = ring(mut out, n, 1, p, 0.195 - 0.095 * t, 0.018, 12, BARK)
+    }
+    for i in 0..13u64 {
+        let (s, c) = (i.to_f32() * 2.39996).sin_cos()
+        let k = i.to_f32() / 13.0
+        let reach_out = 2.5 - 0.6 * k
+        let rise = 0.15 + 1.15 * k
+        // Palme en deux moitiés qui se plient de part et d'autre de la nervure.
+        n = frond(mut out, n, top, v(c, 0.0, s), reach_out, rise, 0.62)
+    }
+    for i in 0..4u64 {
+        let (s, c) = (i.to_f32() * 1.57 + 0.4).sin_cos()
+        n = lump(mut out, n, top.add(v(c * 0.16, -0.14, s * 0.16)), v(0.10, 0.12, 0.10), 0.0, 12, 8, BARK)
+    }
+    n
+}
+/// Feuille arquée découpée en segments, chacun portant une tranche de la tuile « palme ».
+fn frond(mut out: [f32], n0: u64, o: math.Vec3, d: math.Vec3, len: f32, rise: f32, wide: f32) -> u64 {
+    let n = n0
+    let w = v(-d.z, 0.0, d.x)
+    let steps: u64 = 5
+    for i in 0..steps {
+        let t0 = i.to_f32() / steps.to_f32()
+        let t1 = (i + 1).to_f32() / steps.to_f32()
+        let a = o.add(d.scale(len * t0)).add(v(0.0, rise * t0 - (rise + 1.5) * t0 * t0, 0.0))
+        let b = o.add(d.scale(len * t1)).add(v(0.0, rise * t1 - (rise + 1.5) * t1 * t1, 0.0))
+        for k in 0..2u64 {
+            let s = sign(k)
+            let sag = v(0.0, -0.22, 0.0)
+            let e = w.scale(s * wide).add(sag)
+            let nrm = v(w.x * s * 0.35, 0.9, w.z * s * 0.35).normalize_or_zero()
+            let u0: f32 = 0.25
+            let u1 = 0.25 + s * 0.245
+            let v0 = 0.502 + 0.494 * t0
+            let v1 = 0.502 + 0.494 * t1
+            vert(mut out, n, a, nrm, CARD, uv(u0, v0))
+            vert(mut out, n + 1, b, nrm, CARD, uv(u0, v1))
+            vert(mut out, n + 2, b.add(e), nrm, CARD, uv(u1, v1))
+            vert(mut out, n + 3, a, nrm, CARD, uv(u0, v0))
+            vert(mut out, n + 4, b.add(e), nrm, CARD, uv(u1, v1))
+            vert(mut out, n + 5, a.add(e), nrm, CARD, uv(u1, v0))
+            n += 6
+        }
+    }
+    n
+}
+
+fn fern(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..8u64 {
+        let (s, c) = (i.to_f32() * 0.785 + 0.3 * (i % 2).to_f32()).sin_cos()
+        n = frond(mut out, n, v(0.0, 0.05, 0.0), v(c, 0.0, s), 0.75 + 0.15 * (i % 3).to_f32(), 0.95, 0.20)
+    }
+    n
+}
+
+/// Roseaux et algues : longs rubans souples.
+fn reed(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..4u64 {
+        let (s, c) = (i.to_f32() * 0.785).sin_cos()
+        n = card(mut out, n, v(-s * 0.08, -0.05, c * 0.08), v(c * 0.55, 0.0, s * 0.55), v(0.0, 1.75, 0.0), 3, v(0.0, 1.0, 0.0))
+    }
+    for i in 0..3u64 {
+        // Massettes.
+        let (s, c) = (i.to_f32() * 2.1).sin_cos()
+        let top = v(c * 0.22, 1.35 + 0.15 * i.to_f32(), s * 0.22)
+        n = hose(mut out, n, v(c * 0.08, 0.0, s * 0.08), v(c * 0.08, 0.8, s * 0.08), top, 0.012, 0.009, 4, 5, 0.0, LEAF)
+        n = hose(mut out, n, top, top.add(v(c * 0.01, 0.10, s * 0.01)), top.add(v(c * 0.02, 0.22, s * 0.02)), 0.032, 0.028, 2, 8, 0.0, BARK)
+    }
+    n
+}
+
+/// Algues : de longs rubans qui montent du fond en ondulant.
+fn kelp(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..5u64 {
+        let (s, c) = (i.to_f32() * 1.2566).sin_cos()
+        let h = 1.15 + 0.13 * i.to_f32()
+        let a = v(c * 0.12, -0.05, s * 0.12)
+        let b = v(c * 0.30, h * 0.55, s * 0.30)
+        let e = v(c * 0.10, h, s * 0.10)
+        n = hose(mut out, n, a, b, e, 0.012, 0.006, 6, 5, 0.0, LEAF)
+        for k in 0..9u64 {
+            let t = 0.12 + 0.095 * k.to_f32()
+            let u = 1.0 - t
+            let p = a.scale(u * u).add(b.scale(2.0 * u * t)).add(e.scale(t * t))
+            let (s2, c2) = (k.to_f32() * 2.4 + i.to_f32()).sin_cos()
+            n = frond(mut out, n, p, v(c2, 0.0, s2), 0.30, 0.55, 0.045)
+        }
+    }
+    n
+}
+
+fn grass(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..3u64 {
+        let (s, c) = (i.to_f32() * 1.0472 + 0.2).sin_cos()
+        n = card(mut out, n, v(0.0, -0.02, 0.0), v(c * 0.46, 0.0, s * 0.46), v(-s * 0.12, 0.44 + 0.07 * i.to_f32(), c * 0.12), 3, v(-s * 0.32, 1.0, c * 0.32).normalize_or_zero())
+    }
+    n
+}
+
+fn coral(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    // Buisson ramifié sur deux générations.
+    for i in 0..7u64 {
+        let (s, c) = (i.to_f32() * 0.8976).sin_cos()
+        let r = 0.22 + 0.10 * (i % 3).to_f32()
+        let h = 0.62 + 0.16 * (i % 4).to_f32()
+        let a = v(c * 0.05, -0.1, s * 0.05)
+        let b = v(c * r, h, s * r)
+        n = hose(mut out, n, a, v(c * r * 1.1, h * 0.35, s * r * 1.1), b, 0.085, 0.045, 7, 10, 0.0, STONE)
+        for k in 0..3u64 {
+            let (s2, c2) = (i.to_f32() * 0.8976 + (k.to_f32() - 1.0) * 1.1).sin_cos()
+            let e = b.add(v(c2 * 0.16, 0.22 + 0.06 * k.to_f32(), s2 * 0.16))
+            n = hose(mut out, n, b.sub(v(0.0, 0.10, 0.0)), b.add(v(c2 * 0.12, 0.05, s2 * 0.12)), e, 0.042, 0.030, 5, 8, 0.0, STONE)
+            n = lump(mut out, n, e, v(0.036, 0.040, 0.036), 0.0, 8, 6, GLOW)
+        }
+    }
+    n = lump(mut out, n, v(0.68, 0.10, -0.32), v(0.38, 0.30, 0.36), 0.06, 26, 16, STONE)
+    for i in 0..5u64 {
+        // Éponges en tube.
+        let x = -0.55 - 0.13 * (i % 3).to_f32()
+        let z = 0.35 + 0.15 * (i / 2).to_f32() - 0.10 * (i % 2).to_f32()
+        let h = 0.32 + 0.11 * (i % 4).to_f32()
+        let q: [f32; 24] = [0.0; 24]
+        let tube: [f32; 12] = [0.06, 0.0, 0.075, h * 0.5, 0.095, h * 0.94, 0.085, h, 0.062, h * 0.92, 0.045, h * 0.35]
+        for j in 0..12u64 { q[j] = tube[j] }
+        n = lathe(mut out, n, 1, v(x, -0.05, z), q, 6, 14, GLOW)
+    }
+    n
+}
+
+fn fish(mut out: [f32]) -> u64 {
+    let p: [f32; 60] = [0.0; 60]
+    let sec: [f32; 35] = [-0.24, 0.0, 0.018, 0.008, 0.0, -0.17, 0.0, 0.034, 0.018, 0.0, -0.05, 0.0, 0.092, 0.046, 0.0, 0.07, 0.0, 0.112, 0.058, 0.0, 0.17, -0.004, 0.084, 0.048, 0.0, 0.235, -0.008, 0.042, 0.028, 0.0, 0.26, -0.010, 0.012, 0.010, 0.0]
+    for i in 0..35u64 { p[i] = sec[i] }
+    let n = hull(mut out, 0, 0, math.Vec3.ZERO, p, 7, 18, ALLOY)
+    // Queue fourchue, dorsale et pectorales, minces mais bombées.
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = hose(mut out, n, v(-0.22, 0.0, 0.0), v(-0.29, s * 0.02, 0.0), v(-0.37, s * 0.12, 0.0), 0.016, 0.004, 5, 6, 0.0, CREAM)
+        n = quad(mut out, n, v(-0.22, 0.0, 0.0), v(-0.30, s * 0.035, 0.0), v(-0.37, s * 0.12, 0.0), v(-0.255, s * 0.045, 0.0), v(0.0, 0.0, 1.0), CREAM, 0.0, 0.0)
+        n = quad(mut out, n, v(0.07, -0.02, s * 0.05), v(-0.02, -0.05, s * 0.13), v(-0.05, -0.07, s * 0.12), v(0.01, -0.04, s * 0.05), v(0.0, 0.9, s * 0.4).normalize_or_zero(), CREAM, 0.0, 0.0)
+        n = lump(mut out, n, v(0.185, 0.018, s * 0.036), v(0.016, 0.016, 0.010), 0.0, 10, 6, DARK)
+    }
+    quad(mut out, n, v(0.08, 0.10, 0.0), v(-0.02, 0.17, 0.0), v(-0.11, 0.13, 0.0), v(-0.09, 0.065, 0.0), v(0.0, 0.0, 1.0), CREAM, 0.0, 0.0)
+}
+
+/// Raie volante : placide, elle fait le tour de l'île.
+fn sky_ray(mut out: [f32]) -> u64 {
+    let p: [f32; 60] = [0.0; 60]
+    let body: [f32; 35] = [-3.0, 0.10, 0.10, 0.20, 0.0, -2.0, 0.05, 0.36, 0.62, 0.0, -0.6, 0.0, 0.66, 1.20, 0.0, 0.9, -0.02, 0.70, 1.28, 0.0, 2.1, 0.0, 0.48, 0.90, 0.0, 2.8, 0.05, 0.24, 0.50, 0.0, 3.1, 0.08, 0.06, 0.16, 0.0]
+    for i in 0..35u64 { p[i] = body[i] }
+    let n = hull(mut out, 0, 0, math.Vec3.ZERO, p, 7, 30, STONE)
+    for k in 0..2u64 {
+        let s = sign(k)
+        // Aile : coque le long de z, large à la racine, relevée au bout.
+        for i in 0..60u64 { p[i] = 0.0 }
+        let wing: [f32; 25] = [0.5, 0.0, 2.0, 0.40, 0.0, 1.9, -0.3, 1.65, 0.26, 0.0, 3.4, -0.8, 1.15, 0.15, 0.0, 4.8, -1.5, 0.60, 0.08, 0.0, 5.7, -2.1, 0.12, 0.03, 0.0]
+        for i in 0..5u64 {
+            p[i * 5] = wing[i * 5]
+            p[i * 5 + 1] = wing[i * 5 + 1]
+            p[i * 5 + 2] = wing[i * 5 + 2]
+            p[i * 5 + 3] = wing[i * 5 + 3]
+        }
+        n = wing_hull(mut out, n, p, s)
+        n = hose(mut out, n, v(2.6, -0.05, s * 0.45), v(3.3, -0.12, s * 0.62), v(3.5, -0.10, s * 0.35), 0.12, 0.04, 7, 10, 0.0, STONE)
+        n = lump(mut out, n, v(2.35, 0.24, s * 0.55), v(0.12, 0.10, 0.09), 0.0, 12, 8, GLOW)
+        for i in 0..5u64 { n = lump(mut out, n, v(1.1 - 0.55 * i.to_f32(), -0.50, s * (0.62 + 0.06 * i.to_f32())), v(0.16, 0.06, 0.07), 0.0, 10, 6, GLOW) }
+    }
+    hose(mut out, n, v(-2.8, 0.1, 0.0), v(-5.0, 0.5, 0.0), v(-7.8, -0.2, 0.0), 0.16, 0.02, 12, 10, 0.0, STONE)
+}
+/// Coque le long de z : épaisseur sur y, corde sur x.
+fn wing_hull(mut out: [f32], n0: u64, p: [f32; 60], s: f32) -> u64 {
+    let n = n0
+    let rows: u64 = 12
+    let sides: u64 = 16
+    for i in 0..rows {
+        for k in 0..sides {
+            let t0 = i.to_f32() / 3.0
+            let t1 = (i + 1).to_f32() / 3.0
+            let q0 = std.f32.TAU * k.to_f32() / sides.to_f32()
+            let q1 = std.f32.TAU * (k + 1).to_f32() / sides.to_f32()
+            n = patch4(mut out, n, on_wing(p, s, t0, q0), wing_normal(q0), on_wing(p, s, t1, q0), wing_normal(q0), on_wing(p, s, t1, q1), wing_normal(q1), on_wing(p, s, t0, q1), wing_normal(q1), STONE, 0.0)
+        }
+    }
+    n
+}
+fn on_wing(p: [f32; 60], s: f32, t: f32, q: f32) -> math.Vec3 {
+    let (sq, cq) = q.sin_cos()
+    let z = curve(p, 5, t, 0)
+    v(curve(p, 5, t, 1) + cq * curve(p, 5, t, 2), 0.03 * z * z + sq * curve(p, 5, t, 3), s * z)
+}
+fn wing_normal(q: f32) -> math.Vec3 {
+    let (s, c) = q.sin_cos()
+    v(c * 0.25, s, 0.0).normalize_or_zero()
+}
+
+/// Écrit le modèle `id` dans `out` et renvoie son nombre de sommets.
+pub fn model(id: u64, mut out: [f32]) -> u64 {
+    match id {
+        0 => straight(mut out),
+        1 => corner(mut out, 1.0),
+        2 => corner(mut out, -1.0),
+        3 => router(mut out),
+        4 => cross(mut out),
+        5 => miner(mut out),
+        6 => drill(mut out),
+        7 => smelter(mut out),
+        8 => maker(mut out),
+        9 => press(mut out),
+        10 => assembler(mut out),
+        11 => arm(mut out),
+        12 => generator(mut out),
+        13 => fan(mut out),
+        14 => hub(mut out),
+        15 => rocket(mut out),
+        16 => patch(mut out),
+        17 => ingot(mut out),
+        18 => plates(mut out),
+        19 => rods(mut out),
+        20 => boulder(mut out, 0, v(0.0, 0.13, 0.0), v(0.20, 0.16, 0.18), 77, 16, 10, STONE),
+        21 => coil(mut out),
+        22 => crate(mut out),
+        23 => tree(mut out, false),
+        24 => boulder(mut out, 0, v(0.0, 0.18, 0.0), v(0.88, 0.62, 0.74), 5, 44, 26, STONE),
+        25 => arrow(mut out),
+        26 => mark(mut out),
+        27 => lump(mut out, 0, math.Vec3.ZERO, v(0.5, 0.5, 0.5), 0.0, 14, 9, PAINT),
+        28 => pole(mut out, RISE),
+        29 => pole(mut out, RISE * 2.0),
+        30 => lift(mut out, RISE),
+        31 => lift(mut out, RISE * 2.0),
+        32 => gun(mut out),
+        33 => giant(mut out, false),
+        34 => shroom(mut out),
+        35 => cactus(mut out),
+        36 => palm(mut out),
+        37 => reed(mut out),
+        38 => coral(mut out),
+        39 => wreck(mut out),
+        40 => {
+            // Grappe de cristaux.
+            let n = cone(mut out, 0, 1, v(0.0, 0.0, 0.0), 0.17, 0.02, 0.62, 6, GLOW)
+            n = cone(mut out, n, 1, v(0.0, -0.30, 0.0), 0.02, 0.17, 0.30, 6, GLOW)
+            for i in 0..5u64 {
+                let (s, c) = (i.to_f32() * 1.2566).sin_cos()
+                n = hose(mut out, n, v(c * 0.04, -0.08, s * 0.04), v(c * 0.16, 0.05, s * 0.16), v(c * 0.30, 0.22 + 0.06 * (i % 2).to_f32(), s * 0.30), 0.075, 0.004, 2, 6, 0.0, GLOW)
+            }
+            n
+        }
+        41 => buggy(mut out),
+        42 => boat(mut out),
+        43 => fish(mut out),
+        44 => sky_ray(mut out),
+        45 => grass(mut out),
+        46 => cone(mut out, 0, 1, v(0.0, 2.0, 0.0), 0.16, 0.05, 60.0, 8, PAINT),
+        47 => pine(mut out, false),
+        48 => tree(mut out, true),
+        49 => giant(mut out, true),
+        50 => pine(mut out, true),
+        51 => fern(mut out),
+        52 => kelp(mut out),
+        _ => 0,
+    }
+}

@@ -1,0 +1,349 @@
+/// Le joueur à pied : élan, saut, glissade, échelles, propulseur, et gestes que l'on maintient.
+namespace filon
+
+// Touches enfoncées, transmises par la page.
+pub const RUN: u32 = 1
+pub const JUMP: u32 = 2
+pub const CROUCH: u32 = 4
+/// Mouvements d'écran réduits, selon le réglage du système.
+pub const CALM: u32 = 8
+
+// Gestes maintenus.
+pub const DIG: u32 = 1
+pub const DISMANTLE: u32 = 2
+pub const CRAFT: u32 = 3
+pub const SEARCH: u32 = 4
+
+/// Commandes livrées avant de recevoir le propulseur dorsal.
+pub const JET_TIER: u32 = 3
+
+/// Profondeur des pieds quand on flotte, et autonomie sous l'eau en secondes.
+const AFLOAT: f32 = 1.15
+const BREATH: f32 = 28.0
+
+/// Marche franchie sans sauter, et taille du joueur.
+const STEP: f32 = 0.5
+const TALL: f32 = 1.68
+
+/// Volume plein d'un bâtiment au point (x, z) : bas et haut. Vide si les deux sont égaux.
+pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
+    let (lo, hi) = span(b.kind, b.z, b.z2)
+    let base = lo.to_f32() * RISE
+    let under = if lo == 0 { 0.0 } else { base + 0.12 }
+    let px = x - b.x.to_f32() - 0.5
+    let pz = z - b.y.to_f32() - 0.5
+    match b.kind {
+        BELT | CROSS => (under, base + DECK),
+        ROUTER => (under, base + 0.92),
+        LIFT => (under, hi.to_f32() * RISE + 1.2),
+        MINER => (0.0, if px.abs() < 0.75 && pz.abs() < 0.65 { 3.27 } else { 2.65 }),
+        SMELTER => (0.0, 1.89),
+        MAKER => (0.0, 2.38),
+        ASSEMBLER => (0.0, 2.15),
+        GENERATOR => (0.0, 1.60),
+        HUB => {
+            // On marche sur le quai ; le local, la caisse et la fusée arrêtent le joueur.
+            let room = px > -2.2 && px < -0.1 && pz > -2.1 && pz < 0.2
+            let crate = px > -2.0 && px < -0.9 && pz > 0.9 && pz < 1.8
+            let ship = (px - 0.9) * (px - 0.9) + (pz - 0.9) * (pz - 0.9) < 0.36 && w.launch <= 0.0
+            (0.0, if room { 2.08 } else if crate { 0.98 } else if ship { 4.7 } else { 0.35 })
+        }
+        _ => (0.0, 0.0),
+    }
+}
+
+fn reach(k: u32) -> (f32, f32) { if k < 4 { (0.28 * dx(k).to_f32(), 0.28 * dy(k).to_f32()) } else { (0.0, 0.0) } }
+
+/// Type du bâtiment qui empêche de se tenir en (x, z) à la hauteur `y`, ou 0.
+pub fn blocked(w: World, x: f32, z: f32, y: f32) -> u32 {
+    for k in 0..5u32 {
+        let (rx, rz) = reach(k)
+        for level in 0..LEVELS {
+            let id = at_level(w, (x + rx).floor().to_i32(), (z + rz).floor().to_i32(), level)
+            if id == 0 { continue }
+            let b = w.blds[(id - 1).to_u64()]
+            let (lo, hi) = bulk(w, b, x + rx, z + rz)
+            if hi > y + STEP + 0.01 && lo < y + TALL { return b.kind }
+        }
+    }
+    0
+}
+
+/// Sol sous les pieds, pour un joueur à la hauteur `y`.
+pub fn floor_at(w: World, x: f32, z: f32, y: f32) -> f32 {
+    let best = ground(w, x, z)
+    for k in 0..5u32 {
+        let (rx, rz) = reach(k)
+        for level in 0..LEVELS {
+            let id = at_level(w, (x + rx).floor().to_i32(), (z + rz).floor().to_i32(), level)
+            if id == 0 { continue }
+            let (_, hi) = bulk(w, w.blds[(id - 1).to_u64()], x + rx, z + rz)
+            if hi <= y + STEP + 0.01 && hi > best { best = hi }
+        }
+    }
+    best
+}
+
+/// Vitesse du convoyeur sur lequel on se tient.
+fn carry(w: World, y: f32) -> (f32, f32) {
+    for level in 0..LEVELS {
+        let id = at_level(w, w.px.floor().to_i32(), w.pz.floor().to_i32(), level)
+        if id == 0 { continue }
+        let b = w.blds[(id - 1).to_u64()]
+        if b.kind == BELT && (level.to_f32() * RISE + DECK - y).abs() < 0.12 {
+            return (belt_speed(w) * dx(b.dir).to_f32(), belt_speed(w) * dy(b.dir).to_f32())
+        }
+    }
+    (0.0, 0.0)
+}
+
+/// Un arbre barre-t-il le passage ?
+fn wooded(w: World, x: f32, z: f32) -> bool {
+    for i in 0..TREES {
+        let t = w.trees[i]
+        let r = trunk(t)
+        if t.scale > 0.0 && r > 0.0 && (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < r * r { return true }
+    }
+    false
+}
+
+fn toward(a: f32, goal: f32, k: f32) -> f32 { a + (goal - a) * clampf(k, 0.0, 1.0) }
+
+/// Marche (ou vol du drone). `fwd` et `side` valent entre -1 et 1.
+pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
+    let (s, c) = w.yaw.sin_cos()
+    let ux = c * fwd - s * side
+    let uz = s * fwd + c * side
+    if w.drone == 1 {
+        // Le drone reste à portée de son pilote.
+        w.px = clampf(w.px + ux * w.zoom * 0.9 * dt, w.ax - 80.0, w.ax + 80.0)
+        w.pz = clampf(w.pz + uz * w.zoom * 0.9 * dt, w.az - 80.0, w.az + 80.0)
+        return
+    }
+    explore(mut w)
+    if w.riding != 0 {
+        drive(mut w, fwd, side, flags & JUMP != 0, dt)
+        return
+    }
+    shove(mut w)
+    if floor_at(w, w.px, w.pz, w.py) < WATER - AFLOAT && w.py < WATER - 0.95 {
+        swim(mut w, fwd, side, flags, dt)
+        return
+    }
+    w.body.swim = 0
+    w.body.breath = std.f32.min(w.body.breath + dt / 2.0, 1.0)
+    let b = w.body
+    let pushing = fwd != 0.0 || side != 0.0
+    let crouch = flags & CROUCH != 0
+    let jump = flags & JUMP != 0
+    let under = floor_at(w, w.px, w.pz, w.py)
+    let grounded = w.py <= under + 0.03 && w.vy <= 0.0
+    let speed = (b.vx * b.vx + b.vz * b.vz).sqrt()
+
+    // S'accroupir en pleine course lance une glissade ; un saut en garde l'élan.
+    if crouch && b.crouch == 0 && grounded && speed > 6.5 {
+        b.slide = 1
+        b.vx *= 13.0 / speed
+        b.vz *= 13.0 / speed
+    }
+    if !crouch || speed < 3.5 { b.slide = 0 }
+    b.crouch = if crouch { 1 } else { 0 }
+    let boots: f32 = if has_up(w, UP_BOOTS) { 1.25 } else { 1.0 }
+    let pace: f32 = if b.slide == 1 { 0.0 } else if crouch { 2.8 } else if flags & RUN != 0 { 9.5 * boots } else { 5.5 }
+    let grip: f32 = if !grounded { if pushing { 2.0 } else { 0.3 } } else if b.slide == 1 { 0.9 } else { 12.0 }
+    b.vx = toward(b.vx, ux * pace, dt * grip)
+    b.vz = toward(b.vz, uz * pace, dt * grip)
+
+    let (gx, gz): (f32, f32) = if grounded && w.py < under + 0.02 && (under - ground(w, w.px, w.pz)).abs() < 0.02 { slope(w, w.px, w.pz) } else { (0.0, 0.0) }
+    if b.slide == 1 {
+        // La glissade file dans les descentes.
+        b.vx -= gx * 16.0 * dt
+        b.vz -= gz * 16.0 * dt
+    }
+    let (bx, bz): (f32, f32) = if grounded { carry(w, w.py) } else { (0.0, 0.0) }
+    let stuck = blocked(w, w.px, w.pz, w.py) != 0 || wooded(w, w.px, w.pz)
+    let nx = clampf(w.px + (b.vx + bx) * dt, -265.0, 361.0)
+    if stuck || blocked(w, nx, w.pz, w.py) == 0 && !wooded(w, nx, w.pz) && !cliff(w, nx, w.pz) { w.px = nx } else { b.vx = 0.0 }
+    let nz = clampf(w.pz + (b.vz + bz) * dt, -265.0, 361.0)
+    if stuck || blocked(w, w.px, nz, w.py) == 0 && !wooded(w, w.px, nz) && !cliff(w, w.px, nz) { w.pz = nz } else { b.vz = 0.0 }
+
+    // Les barreaux d'un élévateur servent d'échelle.
+    let climbing = pushing && blocked(w, w.px + ux * 0.2, w.pz + uz * 0.2, w.py) == LIFT
+    b.thrust = 0
+    if climbing {
+        w.vy = 4.2
+    } else if jump && b.jump == 0 && (grounded || b.air < 0.12) {
+        w.vy = if has_up(w, UP_BOOTS) { 9.0 } else { 7.6 }
+        b.air = 1.0
+    } else if jump && !grounded && b.air > 0.2 && w.level >= JET_TIER && b.fuel > 0.0 {
+        b.thrust = 1
+        b.fuel -= dt / (if has_up(w, UP_TANK) { 3.6 } else { 1.8 })
+        w.vy = std.f32.min(w.vy + 42.0 * dt, 6.0)
+    }
+    b.jump = if jump { 1 } else { 0 }
+    if !climbing { w.vy -= 20.0 * dt }
+
+    let ny = w.py + w.vy * dt
+    if w.vy > 0.0 && !stuck && blocked(w, w.px, w.pz, ny) != 0 {
+        // La tête touche un convoyeur.
+        ny = w.py
+        w.vy = 0.0
+    }
+    let base = floor_at(w, w.px, w.pz, w.py)
+    // Dans une descente, on garde le pied au sol au lieu de sautiller.
+    if grounded && w.vy <= 0.0 && ny > base && ny - base < 0.30 { ny = base }
+    if ny <= base {
+        if w.vy < -4.0 {
+            b.dip = std.f32.min(-w.vy * 0.03, 0.4)
+            b.lands += 1
+        }
+        w.py = if w.py >= base { base } else { toward(w.py, base, dt * 16.0) }
+        w.vy = 0.0
+        b.air = 0.0
+        b.fuel = std.f32.min(b.fuel + dt / 1.2, 1.0)
+    } else {
+        w.py = ny
+        b.air += dt
+    }
+    w.body = b
+    sway(mut w, speed, grounded, flags & CALM != 0, dt)
+}
+
+/// Trop raide pour monter à pied ?
+fn cliff(w: World, x: f32, z: f32) -> bool {
+    let rise = ground(w, x, z) - w.py
+    if rise < 0.02 { return false }
+    let (gx, gz) = slope(w, x, z)
+    rise > STEP || gx * gx + gz * gz > 1.7
+}
+
+/// Nage : on flotte seul, le regard et C font plonger, Espace remonte.
+fn swim(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
+    let b = w.body
+    let (s, c) = w.yaw.sin_cos()
+    let (sp, cp) = w.pitch.sin_cos()
+    let pace: f32 = if flags & RUN != 0 { 6.0 } else { 3.8 }
+    let float = WATER - AFLOAT
+    let under = w.py < float - 0.25
+    let level: f32 = if under { cp } else { 1.0 }
+    b.vx = toward(b.vx, (c * fwd * level - s * side) * pace, dt * 3.5)
+    b.vz = toward(b.vz, (s * fwd * level + c * side) * pace, dt * 3.5)
+    let dive = flags & CROUCH != 0 || fwd > 0.0 && w.pitch < -0.45
+    let lift = (if flags & JUMP != 0 { 3.4 } else { 0.0 }) - (if flags & CROUCH != 0 { 3.4 } else { 0.0 })
+    let goal = if under || dive { sp * fwd * pace + lift + (if under && !dive && flags & JUMP == 0 { 0.35 } else { 0.0 }) } else { (float - w.py) * 5.0 }
+    w.vy = toward(w.vy, goal, dt * 5.0)
+    // En surface, un appui sur Espace hisse sur la rive ou sur un quai.
+    if !under && flags & JUMP != 0 && b.jump == 0 { w.vy = 6.4 }
+    b.jump = if flags & JUMP != 0 { 1 } else { 0 }
+    let nx = clampf(w.px + b.vx * dt, -265.0, 361.0)
+    if blocked(w, nx, w.pz, w.py) == 0 { w.px = nx }
+    let nz = clampf(w.pz + b.vz * dt, -265.0, 361.0)
+    if blocked(w, w.px, nz, w.py) == 0 { w.pz = nz }
+    w.py = std.f32.max(w.py + w.vy * dt, floor_at(w, w.px, w.pz, w.py) + 0.1)
+    if under && w.py > float && w.vy < 5.0 { w.vy = std.f32.min(w.vy, 1.0) }
+    b.swim = 1
+    b.slide = 0
+    b.air = 1.0
+    b.low = toward(b.low, 0.0, dt * 8.0)
+    if w.py + 1.65 < WATER { b.breath -= dt / (if has_up(w, UP_BREATH) { BREATH * 3.0 } else { BREATH }) } else { b.breath = std.f32.min(b.breath + dt / 2.0, 1.0) }
+    w.body = b
+    if b.breath <= 0.0 {
+        // À bout de souffle : la base récupère son pionnier.
+        w.rescues += 1
+        w.body.breath = 1.0
+        w.px = 44.0
+        w.pz = 54.5
+        w.py = 0.0
+        w.vy = 0.0
+    }
+    sway(mut w, 0.0, false, flags & CALM != 0, dt)
+}
+
+/// Épave à portée de main et encore pleine, ou `WRECKS`.
+pub fn near_wreck(w: World) -> u64 {
+    for i in 0..WRECKS {
+        if !has_up(w, i.to_u32()) && far_from(w.px, w.pz, WRECK[i].x, WRECK[i].z) < 4.6 && w.drone == 0 && w.riding == 0 { return i }
+    }
+    WRECKS
+}
+
+/// Balancement de la tête et de l'outil, sans effet sur la partie.
+fn sway(mut w: World, speed: f32, grounded: bool, calm: bool, dt: f32) {
+    let b = w.body
+    let stepping = grounded && b.slide == 0 && speed > 0.8
+    if stepping {
+        let before = b.phase
+        b.phase += dt * (2.6 + speed * 0.95)
+        if (before < std.f32.PI) != (b.phase < std.f32.PI) || b.phase >= std.f32.TAU { b.steps += 1 }
+        if b.phase >= std.f32.TAU { b.phase -= std.f32.TAU }
+    }
+    b.gait = toward(b.gait, if stepping && !calm { clampf(speed / 9.5, 0.0, 1.0) } else { 0.0 }, dt * 9.0)
+    b.dip = if calm { 0.0 } else { toward(b.dip, 0.0, dt * 8.0) }
+    b.low = toward(b.low, if b.slide == 1 { 0.9 } else if b.crouch == 1 { 0.6 } else { 0.0 }, dt * 11.0)
+    b.rush = toward(b.rush, if calm { 0.0 } else { clampf((speed - 5.5) / 6.0, 0.0, 1.0) }, dt * 7.0)
+    b.lag_x = toward(b.lag_x, 0.0, dt * 9.0)
+    b.lag_y = toward(b.lag_y, 0.0, dt * 9.0)
+    b.raise = toward(b.raise, if w.tool != 0 || b.what == DIG || b.what == SEARCH { 1.0 } else { 0.0 }, dt * 9.0)
+    w.body = b
+}
+
+/// Peut-on extraire à la main le gisement visé ?
+pub fn can_dig(w: World) -> bool {
+    if w.tool != 0 || w.hover != 0 || !inside(w.hx, w.hy) || node_at(w.hx, w.hy) >= NODES { return false }
+    let x = w.hx.to_f32() + 0.5 - w.px
+    let z = w.hy.to_f32() + 0.5 - w.pz
+    w.drone == 1 || w.riding == 0 && x * x + z * z < 30.0
+}
+
+/// Une recette peut-elle se faire à l'établi ? L'acier demande une vraie fonderie.
+pub fn by_hand(w: World, id: u32) -> bool {
+    let r = recipe(id)
+    r.machine != 0 && r.tier <= w.level && r.out.item != STEEL
+}
+
+/// Fait progresser un geste maintenu : extraire, démonter, ou fabriquer la recette `arg` à l'établi.
+pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
+    let r = recipe(arg)
+    let target: u32 = match what {
+        DIG => if can_dig(w) { node_at(w.hx, w.hy).to_u32() + 1 } else { 0 },
+        DISMANTLE => if w.tool == REMOVE && w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind != HUB { w.hover } else { 0 },
+        CRAFT => if by_hand(w, arg) { arg } else { 0 },
+        SEARCH => if near_wreck(w) < WRECKS { near_wreck(w).to_u32() + 1 } else { 0 },
+        _ => 0,
+    }
+    if what != w.body.what { w.body.chain = 0 }
+    if what != w.body.what || target != w.body.target || target == 0 { w.body.hold = 0.0 }
+    w.body.what = if target == 0 && what != DISMANTLE { 0 } else { what }
+    w.body.target = target
+    if target == 0 { return NOTHING }
+    let need = Three { a: r.a, b: r.b, c: Lot { item: 0, n: 0 } }
+    if what == CRAFT && !can_pay(w, need, 1) {
+        w.body.hold = 0.0
+        return LACKING
+    }
+    // Le premier démontage se confirme ; les suivants s'enchaînent.
+    let quick: f32 = if has_up(w, UP_HANDS) { 0.5 } else { 1.0 }
+    let time: f32 = if what == DIG { 0.5 * quick } else if what == CRAFT { r.time * 0.4 * quick } else if what == SEARCH { 1.6 } else if w.body.chain == 1 { 0.06 } else { 0.3 }
+    w.body.hold += dt / time
+    if w.body.hold < 1.0 { return NOTHING }
+    w.body.hold = 0.0
+    if what == DISMANTLE {
+        w.body.chain = 1
+        return remove(mut w)
+    }
+    if what == SEARCH {
+        w.found = w.found | (1 << (target - 1))
+        // Quelques pièces récupérées dans la carcasse.
+        w.stock[PLATE.to_u64()] += 40
+        w.stock[ROD.to_u64()] += 25
+        w.stock[SCREW.to_u64()] += 60
+        return FOUND
+    }
+    if what == DIG {
+        w.stock[NODE[(target - 1).to_u64()].item.to_u64()] += 1
+    } else {
+        pay(mut w, need)
+        w.stock[r.out.item.to_u64()] += r.out.n
+    }
+    GAINED
+}

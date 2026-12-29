@@ -1,0 +1,457 @@
+/// État de la partie et simulation : convoyeurs, machines, énergie. Aucun accès à l'extérieur.
+///
+/// Directions : 0 = +x, 1 = +y, 2 = -x, 3 = -y. Un objet « entre » dans une case avec sa
+/// direction de déplacement. Les bâtiments sont carrés et repérés par leur case centrale.
+///
+/// Étages : 0 au sol, 1 à hauteur de passage, 2 au-dessus des machines. Une machine occupe
+/// les étages 0 et 1 et n'échange des objets qu'au sol ; la base occupe les trois.
+namespace filon
+
+/// Côté de la grille, et sa plus petite coordonnée. La plaine de départ va de 0 à 96.
+pub const SIZE: i32 = 512
+pub const LOW: i32 = -208
+pub const CELLS: u64 = 262144
+pub const LEVELS: u32 = 3
+pub const MAX_BLDS: u64 = 4000
+pub const MAX_PATH: u64 = 120
+pub const TREES: u64 = 5400
+/// Côté de la fenêtre où l'on cherche un détour.
+pub const WINDOW: i32 = 192
+pub const VERSION: u32 = 3
+/// Cases parcourues par seconde sur un convoyeur, à deux objets par case au plus.
+pub const BELT_SPEED: f32 = 1.5
+
+@repr(C) @derive(Copy)
+pub struct Bld {
+    kind: u32, x: i32, y: i32, dir: u32,
+    /// Étage d'entrée et étage de sortie ; ils ne diffèrent que pour un élévateur.
+    z: u32, z2: u32,
+    recipe: u32,
+    /// Avancement de la fabrication, de 0 (arrêt) à 1.
+    t: f32,
+    /// Réserves d'entrée et de sortie.
+    a: u32, b: u32, out: u32,
+    /// Objets en transit : 0 est devant, 1 derrière (ou les deux axes d'un croisement).
+    item0: u32, item1: u32, pos0: f32, pos1: f32, from0: u32, from1: u32,
+    turn: u32,
+    /// Activité lissée et rotation des pièces mobiles, pour l'affichage.
+    busy: f32, spin: f32,
+}
+
+@repr(C) @derive(Copy)
+pub struct Tree { x: f32, z: f32, scale: f32, yaw: f32, kind: u32 }
+
+@repr(C) @derive(Copy)
+pub struct Step { x: i32, y: i32, dir: u32, from: u32, kind: u32, z: u32, z2: u32 }
+
+/// Corps du joueur et geste en cours.
+@repr(C) @derive(Copy)
+pub struct Body {
+    vx: f32, vz: f32,
+    /// Temps passé en l'air, et carburant du propulseur entre 0 et 1.
+    air: f32, fuel: f32, thrust: u32,
+    slide: u32, crouch: u32, jump: u32,
+    /// Affichage : balancement, choc à la réception, tête baissée, élan, retard et levée de l'outil.
+    phase: f32, gait: f32, dip: f32, low: f32, rush: f32, lag_x: f32, lag_y: f32, raise: f32,
+    /// Compteurs de pas et de réceptions, pour le son.
+    steps: u32, lands: u32,
+    /// Air restant sous l'eau, entre 0 et 1, et nage en cours.
+    breath: f32, swim: u32,
+    /// Geste maintenu, sa cible et son avancement ; `chain` vaut 1 après un premier démontage.
+    what: u32, target: u32, chain: u32, hold: f32,
+}
+pub const RESTED: Body = Body {
+    vx: 0.0, vz: 0.0, air: 0.0, fuel: 1.0, thrust: 0, slide: 0, crouch: 0, jump: 0,
+    phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+    steps: 0, lands: 0, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+}
+
+@repr(C)
+pub struct World {
+    version: u32, seed: u32, t: f32,
+    level: u32, launch: f32,
+    supply: f32, demand: f32, ratio: f32,
+    // Joueur : position au sol, hauteur, regard. `drone` = vue de dessus.
+    px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
+    // Outil en main, case visée, et tracé de convoyeur en cours.
+    tool: u32, dir: u32, hover: u32, hx: i32, hy: i32,
+    laying: u32, sx: i32, sy: i32, sdir: u32, sz: u32,
+    /// Étage choisi pour les convoyeurs et les répartiteurs.
+    height: u32,
+    path_n: u32, path_state: u32,
+    top: u32,
+    stock: [u32; 24],
+    body: Body,
+    /// Où se tient le joueur pendant que le drone vole.
+    ax: f32, az: f32,
+    /// Épaves fouillées, cristaux ramassés, biomes visités : un bit chacun.
+    found: u32, gems: u32, places: u32,
+    /// Chocs de véhicule et secours reçus, comptés pour le son et les messages.
+    bumps: u32, rescues: u32,
+    /// Véhicule conduit : son numéro plus un, ou 0.
+    riding: u32,
+    cars: [Car; 8],
+    seen: [u32; 4096],
+    blds: [Bld; 4000],
+    /// Matérialisation de chaque bâtiment, de 0 (posé à l'instant) à 1. Négatif : pas commencée.
+    age: [f32; 4000],
+    grid: [u16; 786432],
+    // À partir d'ici, tout se recalcule : la sauvegarde s'arrête avant (voir `kept`).
+    path: [Step; 120],
+    dist: [u32; 36864],
+    queue: [u32; 36864],
+    land: [f32; 103041],
+    trees: [Tree; 5400],
+}
+
+/// Nombre d'octets à sauvegarder, au début de `World`.
+pub fn kept() -> u32 {
+    let tail = std.mem.size_of<Step>() * MAX_PATH + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES
+    (std.mem.size_of<World>() - tail).to_u32()
+}
+
+pub const NO_BLD: Bld = Bld {
+    kind: 0, x: 0, y: 0, dir: 0, z: 0, z2: 0, recipe: 0, t: 0.0, a: 0, b: 0, out: 0, item0: 0, item1: 0,
+    pos0: 0.0, pos1: 0.0, from0: 0, from1: 0, turn: 0, busy: 0.0, spin: 0.0,
+}
+
+pub fn clampf(x: f32, lo: f32, hi: f32) -> f32 { if x < lo { lo } else if x > hi { hi } else { x } }
+pub fn dx(d: u32) -> i32 { if d == 0 { 1 } else if d == 2 { -1 } else { 0 } }
+pub fn dy(d: u32) -> i32 { if d == 1 { 1 } else if d == 3 { -1 } else { 0 } }
+pub fn back(d: u32) -> u32 { (d + 2) % 4 }
+
+pub fn inside(x: i32, y: i32) -> bool { x >= LOW && y >= LOW && x < LOW + SIZE && y < LOW + SIZE }
+pub fn cell(x: i32, y: i32) -> u64 { ((y - LOW) * SIZE + x - LOW).to_u64() }
+/// Bâtiment présent au sol sur la case : son numéro plus un, ou 0.
+pub fn at(w: World, x: i32, y: i32) -> u32 { at_level(w, x, y, 0) }
+pub fn at_level(w: World, x: i32, y: i32, z: u32) -> u32 { if inside(x, y) { w.grid[z.to_u64() * CELLS + cell(x, y)].to_u32() } else { 0 } }
+
+/// Étages occupés par un bâtiment, du plus bas au plus haut.
+pub fn span(kind: u32, z: u32, z2: u32) -> (u32, u32) {
+    if kind == HUB { (0, 2) } else if half(kind) > 0 { (0, 1) } else if z < z2 { (z, z2) } else { (z2, z) }
+}
+
+/// Le bâtiment numéro `id` recouvre-t-il la case, vu de dessus ?
+pub fn covers(w: World, id: u32, x: i32, y: i32) -> bool {
+    if id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    let h = half(b.kind)
+    (b.x - x).abs() <= h && (b.y - y).abs() <= h
+}
+
+/// Demi-côté d'un bâtiment, sans compter la case centrale.
+pub fn half(kind: u32) -> i32 {
+    match kind {
+        BELT | ROUTER | CROSS | LIFT => 0,
+        HUB => 2,
+        _ => 1,
+    }
+}
+
+/// Indice du gisement qui couvre la case, ou `NODES`.
+pub fn node_at(x: i32, y: i32) -> u64 {
+    for i in 0..NODES {
+        if (NODE[i].x - x).abs() <= 1 && (NODE[i].y - y).abs() <= 1 { return i }
+    }
+    NODES
+}
+
+@overflow(wrap)
+pub fn rnd(mut w: World) -> f32 {
+    let v: u32 = w.seed
+    v = v ^ (v << 13)
+    v = v ^ (v >> 17)
+    v = v ^ (v << 5)
+    w.seed = v
+    (v >> 8).to_f32() / 16777216.0
+}
+
+/// Nouvelle partie : la base et un petit stock. Le terrain vient ensuite, avec `shape`.
+pub fn reset(mut w: World, seed: u32) {
+    w.version = VERSION
+    w.seed = if seed == 0 { 1 } else { seed }
+    w.t = 0.0
+    w.level = 0
+    w.launch = 0.0
+    w.supply = HUB_POWER
+    w.demand = 0.0
+    w.ratio = 1.0
+    w.px = 44.0
+    w.pz = 54.5
+    w.py = 0.0
+    w.vy = 0.0
+    w.yaw = -0.93
+    w.pitch = 0.045
+    w.zoom = 24.0
+    w.drone = 0
+    w.tool = 0
+    w.dir = 0
+    w.hover = 0
+    w.hx = -1
+    w.hy = -1
+    w.laying = 0
+    w.sx = 0
+    w.sy = 0
+    w.sdir = 0
+    w.sz = 0
+    w.height = 0
+    w.path_n = 0
+    w.path_state = 0
+    w.top = 0
+    w.ax = w.px
+    w.az = w.pz
+    w.found = 0
+    w.gems = 0
+    w.places = 1
+    w.bumps = 0
+    w.rescues = 0
+    w.riding = 0
+    for i in 0..CARS { w.cars[i] = NO_CAR }
+    for i in 0..4096u64 { w.seen[i] = 0 }
+    for i in 0..ITEMS { w.stock[i] = 0 }
+    for i in 0..MAX_BLDS { w.blds[i] = NO_BLD }
+    for i in 0..CELLS * LEVELS.to_u64() { w.grid[i] = 0 }
+    w.stock[PLATE.to_u64()] = 150
+    w.stock[ROD.to_u64()] = 40
+    put_bld(mut w, HUB, 48, 48, 0)
+    w.body = RESTED
+    for i in 0..MAX_BLDS { w.age[i] = 1.0 }
+}
+
+/// Inscrit un bâtiment au sol, sans rien vérifier.
+pub fn put_bld(mut w: World, kind: u32, x: i32, y: i32, dir: u32) -> bool { put_at(mut w, kind, x, y, dir, 0, 0) }
+
+/// Inscrit un bâtiment sans rien vérifier. Renvoie faux si la limite est atteinte.
+pub fn put_at(mut w: World, kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32) -> bool {
+    let slot = MAX_BLDS
+    for i in 0..MAX_BLDS {
+        if w.blds[i].kind == 0 {
+            slot = i
+            break
+        }
+    }
+    if slot == MAX_BLDS { return false }
+    let node = node_at(x, y)
+    w.blds[slot] = Bld { kind, x, y, dir, z, z2, recipe: if kind == MINER && node < NODES { NODE[node].item } else { 0 }, ..NO_BLD }
+    w.age[slot] = 0.0
+    if slot.to_u32() + 1 > w.top { w.top = slot.to_u32() + 1 }
+    occupy(mut w, w.blds[slot], slot.to_u32() + 1)
+    fell(mut w, x, y, half(kind).to_f32() + 0.9)
+    true
+}
+
+/// Écrit `id` sur toutes les cases du bâtiment, à tous ses étages.
+fn occupy(mut w: World, b: Bld, id: u32) {
+    let h = half(b.kind)
+    let (lo, hi) = span(b.kind, b.z, b.z2)
+    for z in lo..hi + 1 {
+        for q in 0..2 * h + 1 {
+            for p in 0..2 * h + 1 { w.grid[z.to_u64() * CELLS + cell(b.x - h + p, b.y - h + q)] = id.to_u16() }
+        }
+    }
+}
+
+pub fn erase(mut w: World, i: u64) {
+    occupy(mut w, w.blds[i], 0)
+    w.blds[i] = NO_BLD
+}
+
+/// Case où une machine dépose sa production.
+pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
+pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
+pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+
+/// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
+pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
+
+pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool {
+    let id = at_level(w, x, y, z)
+    if id == 0 { return false }
+    let i = (id - 1).to_u64()
+    let b = w.blds[i]
+    if z != b.z { return false }
+    match b.kind {
+        BELT | LIFT => {
+            if b.kind == BELT && b.dir == back(m) { return false }
+            if b.item0 == 0 {
+                b.item0 = item
+                b.pos0 = 0.0
+                b.from0 = m
+            } else if b.item1 == 0 && b.pos0 >= 0.5 {
+                b.item1 = item
+                b.pos1 = 0.0
+                b.from1 = m
+            } else {
+                return false
+            }
+        }
+        ROUTER => {
+            if b.item0 != 0 { return false }
+            b.item0 = item
+            b.pos0 = 0.0
+            b.from0 = m
+        }
+        CROSS => {
+            if m % 2 == 0 {
+                if b.item0 != 0 { return false }
+                b.item0 = item
+                b.pos0 = 0.0
+                b.from0 = m
+            } else {
+                if b.item1 != 0 { return false }
+                b.item1 = item
+                b.pos1 = 0.0
+                b.from1 = m
+            }
+        }
+        HUB => {
+            let k = item.to_u64()
+            if w.stock[k] < 99999 { w.stock[k] += 1 }
+            return true
+        }
+        GENERATOR => {
+            if item != COAL || b.a >= 8 { return false }
+            b.a += 1
+        }
+        SMELTER | MAKER | ASSEMBLER => {
+            // Une machine neuve adopte la première recette compatible avec ce qui arrive.
+            if b.recipe == 0 { b.recipe = guess(b.kind, w.level, item) }
+            if b.recipe == 0 { return false }
+            let r = recipe(b.recipe)
+            if item == r.a.item && b.a < r.a.n * 2 + 1 {
+                b.a += 1
+            } else if item == r.b.item && b.b < r.b.n * 2 + 1 {
+                b.b += 1
+            } else {
+                w.blds[i].recipe = b.recipe
+                return false
+            }
+        }
+        _ => return false,
+    }
+    w.blds[i] = b
+    true
+}
+
+fn guess(kind: u32, level: u32, item: u32) -> u32 {
+    for id in 1..RECIPES + 1 {
+        let r = recipe(id)
+        if r.machine == kind && r.tier <= level && (r.a.item == item || r.b.item == item) { return id }
+    }
+    0
+}
+
+/// Avance toute l'usine de `dt` secondes.
+pub fn simulate(mut w: World, dt: f32) {
+    w.t += dt
+    if w.launch > 0.0 { w.launch += dt }
+    w.ratio = if w.demand > w.supply { w.supply / w.demand } else { 1.0 }
+    let demand: f32 = 0.0
+    let supply: f32 = hub_power(w)
+    for i in 0..w.top.to_u64() {
+        if w.age[i] < 1.0 { w.age[i] = std.f32.min(w.age[i] + dt / 0.7, 1.0) }
+        match w.blds[i].kind {
+            0 | HUB => {}
+            BELT | LIFT => run_belt(mut w, i, dt)
+            ROUTER => run_router(mut w, i, dt)
+            CROSS => run_cross(mut w, i, dt)
+            GENERATOR => supply += run_generator(mut w, i, dt)
+            _ => demand += run_machine(mut w, i, dt)
+        }
+    }
+    w.demand = demand
+    w.supply = supply
+}
+
+fn run_belt(mut w: World, i: u64, dt: f32) {
+    let b = w.blds[i]
+    if b.item0 == 0 { return }
+    let v = belt_speed(w) * dt
+    b.pos0 = clampf(b.pos0 + v, 0.0, 1.0)
+    if b.item1 != 0 { b.pos1 = clampf(b.pos1 + v, 0.0, std.f32.max(b.pos1, b.pos0 - 0.5)) }
+    if b.pos0 >= 1.0 && push_at(mut w, b.x + dx(b.dir), b.y + dy(b.dir), b.z2, b.dir, b.item0) {
+        b.item0 = b.item1
+        b.pos0 = b.pos1
+        b.from0 = b.from1
+        b.item1 = 0
+    }
+    w.blds[i] = b
+}
+
+fn run_router(mut w: World, i: u64, dt: f32) {
+    let b = w.blds[i]
+    if b.item0 == 0 { return }
+    b.pos0 = clampf(b.pos0 + belt_speed(w) * 2.0 * dt, 0.0, 1.0)
+    if b.pos0 >= 1.0 {
+        for k in 0..4u32 {
+            let d = (b.turn + k) % 4
+            if d == back(b.from0) { continue }
+            if push_at(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0) {
+                b.turn = (d + 1) % 4
+                b.item0 = 0
+                break
+            }
+        }
+    }
+    w.blds[i] = b
+}
+
+fn run_cross(mut w: World, i: u64, dt: f32) {
+    let b = w.blds[i]
+    let v = belt_speed(w) * dt
+    if b.item0 != 0 {
+        b.pos0 = clampf(b.pos0 + v, 0.0, 1.0)
+        if b.pos0 >= 1.0 && push_at(mut w, b.x + dx(b.from0), b.y, b.z, b.from0, b.item0) { b.item0 = 0 }
+    }
+    if b.item1 != 0 {
+        b.pos1 = clampf(b.pos1 + v, 0.0, 1.0)
+        if b.pos1 >= 1.0 && push_at(mut w, b.x, b.y + dy(b.from1), b.z, b.from1, b.item1) { b.item1 = 0 }
+    }
+    w.blds[i] = b
+}
+
+/// Brûle un charbon toutes les 5 secondes. Renvoie la puissance fournie.
+fn run_generator(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    if b.t <= 0.0 && b.a > 0 {
+        b.a -= 1
+        b.t = 1.0
+    }
+    let on = b.t > 0.0
+    b.t = clampf(b.t - dt / 5.0, 0.0, 1.0)
+    animate(mut b, on, 1.0, dt)
+    w.blds[i] = b
+    if on { COAL_POWER } else { 0.0 }
+}
+
+fn animate(mut b: Bld, on: bool, speed: f32, dt: f32) {
+    let goal = if on { speed } else { 0.0 }
+    b.busy += (goal - b.busy) * clampf(dt * 4.0, 0.0, 1.0)
+    b.spin += b.busy * dt * 5.0
+    if b.spin > std.f32.TAU { b.spin -= std.f32.TAU }
+}
+
+/// Foreuse, fonderie, constructeur ou assembleuse. Renvoie la puissance demandée.
+fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
+    let b = w.blds[i]
+    if b.recipe == 0 { return 0.0 }
+    let mine = b.kind == MINER
+    let r = if mine { Recipe { machine: MINER, tier: 0, time: (if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }), a: lot(0, 0), b: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) } } else { recipe(b.recipe) }
+    if b.t <= 0.0 && b.a >= r.a.n && b.b >= r.b.n && b.out <= r.out.n {
+        b.a -= r.a.n
+        b.b -= r.b.n
+        b.t = 0.0001
+    }
+    let on = b.t > 0.0
+    if on {
+        b.t += dt * w.ratio / r.time
+        if b.t >= 1.0 {
+            b.t = 0.0
+            b.out += r.out.n
+        }
+    }
+    animate(mut b, on, w.ratio, dt)
+    if b.out > 0 && push(mut w, exit_x(b), exit_y(b), b.dir, r.out.item) { b.out -= 1 }
+    w.blds[i] = b
+    if on { watts(b.kind) } else { 0.0 }
+}

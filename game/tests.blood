@@ -1,0 +1,697 @@
+namespace filon
+
+const DT: f32 = 0.0333
+
+/// Partie neuve sur un terrain entièrement plat et nu.
+fn blank_world() -> World {
+    let w = World {
+        version: 0, seed: 1, t: 0.0, level: 0, launch: 0.0, supply: 0.0, demand: 0.0, ratio: 0.0,
+        px: 0.0, pz: 0.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 0.0, drone: 0,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0, height: 0,
+        path_n: 0, path_state: 0, top: 0, stock: [0; 24], blds: [NO_BLD; 4000], grid: [0; 786432],
+        trees: [Tree { x: 0.0, z: 0.0, scale: 0.0, yaw: 0.0, kind: 0 }; 5400],
+        path: [Step { x: 0, y: 0, dir: 0, from: 0, kind: 0, z: 0, z2: 0 }; 120], dist: [0; 36864], queue: [0; 36864],
+        body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
+        cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041],
+    }
+    reset(mut w, 5)
+    w
+}
+
+/// Vise une case puis clique, comme le ferait le joueur.
+fn click_at(mut w: World, x: i32, y: i32) -> u32 {
+    w.hx = x
+    w.hy = y
+    w.hover = at(w, x, y)
+    aim(mut w)
+    click(mut w)
+}
+
+fn run(mut w: World, seconds: u64) { for _ in 0..seconds * 30 { simulate(mut w, DT) } }
+
+fn have(w: World, item: u32) -> u32 { w.stock[item.to_u64()] }
+
+fn count(w: World, kind: u32) -> u64 {
+    let n: u64 = 0
+    for i in 0..MAX_BLDS { if w.blds[i].kind == kind { n += 1 } }
+    n
+}
+
+test "du gisement à la base : le fer devient lingots et ouvre le niveau 1" {
+    let w = blank_world()
+    take(mut w, MINER)
+    // À côté du centre : la foreuse s'aimante au gisement (33, 46).
+    assert click_at(mut w, 34, 47) == PLACED
+    take(mut w, SMELTER)
+    assert click_at(mut w, 40, 47) == PLACED
+    take(mut w, BELT)
+    assert click_at(mut w, 33, 46) == STARTED
+    assert click_at(mut w, 40, 47) == PLACED
+    assert w.laying == 0
+    assert click_at(mut w, 40, 47) == STARTED
+    assert click_at(mut w, 48, 48) == PLACED
+    run(mut w, 70)
+    assert have(w, IRON) >= 20 && have(w, IRON_ORE) == 0
+    assert ready(w) && ship(mut w)
+    assert w.level == 1
+}
+
+test "poser coûte des matériaux et démonter les rend" {
+    let w = blank_world()
+    let plates = have(w, PLATE)
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    assert have(w, PLATE) == plates - 8
+    assert click_at(mut w, 21, 21) == BLOCKED
+    take(mut w, REMOVE)
+    assert click_at(mut w, 21, 21) == REMOVED
+    assert have(w, PLATE) == plates && at(w, 20, 20) == 0
+    assert click_at(mut w, 48, 48) == BLOCKED
+}
+
+test "une foreuse exige un gisement et un bâtiment verrouillé reste indisponible" {
+    let w = blank_world()
+    take(mut w, MINER)
+    assert click_at(mut w, 10, 10) == BLOCKED
+    take(mut w, ASSEMBLER)
+    assert w.tool == 0
+}
+
+test "sans matériaux, rien n'est posé" {
+    let w = blank_world()
+    w.stock[PLATE.to_u64()] = 3
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == LACKING
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 20) == STARTED
+    assert click_at(mut w, 30, 20) == LACKING
+    assert count(w, BELT) == 0 && have(w, PLATE) == 3
+}
+
+test "deux lignes se croisent sans se mélanger" {
+    let w = blank_world()
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 20) == STARTED
+    assert click_at(mut w, 30, 20) == PLACED
+    take(mut w, BELT)
+    assert click_at(mut w, 25, 15) == STARTED
+    assert click_at(mut w, 25, 25) == PLACED
+    assert count(w, CROSS) == 1
+    assert push(mut w, 20, 20, 0, IRON) && push(mut w, 25, 15, 1, COPPER)
+    run(mut w, 12)
+    assert w.blds[(at(w, 30, 20) - 1).to_u64()].item0 == IRON
+    assert w.blds[(at(w, 25, 25) - 1).to_u64()].item0 == COPPER
+}
+
+test "le tracé contourne un obstacle" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 25, 20) == PLACED
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 20) == STARTED
+    assert click_at(mut w, 30, 20) == PLACED
+    assert push(mut w, 20, 20, 0, IRON)
+    run(mut w, 20)
+    assert w.blds[(at(w, 30, 20) - 1).to_u64()].item0 == IRON
+}
+
+test "un répartiteur partage équitablement" {
+    let w = blank_world()
+    w.level = 1
+    let _ = put_bld(mut w, ROUTER, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    let _ = put_bld(mut w, BELT, 20, 21, 1)
+    let _ = put_bld(mut w, BELT, 20, 19, 3)
+    for _ in 0..3u64 {
+        assert push(mut w, 20, 20, 0, IRON)
+        run(mut w, 1)
+    }
+    assert w.blds[(at(w, 21, 20) - 1).to_u64()].item0 == IRON
+    assert w.blds[(at(w, 20, 21) - 1).to_u64()].item0 == IRON
+    assert w.blds[(at(w, 20, 19) - 1).to_u64()].item0 == IRON
+}
+
+test "un convoyeur bouché ne perd ni ne crée d'objets" {
+    let w = blank_world()
+    for i in 0..6i32 { let _ = put_bld(mut w, BELT, 20 + i, 20, 0) }
+    let sent: u64 = 0
+    for _ in 0..600u64 {
+        if push(mut w, 20, 20, 0, IRON) { sent += 1 }
+        simulate(mut w, DT)
+    }
+    let held: u64 = 0
+    for i in 0..MAX_BLDS {
+        if w.blds[i].item0 != 0 { held += 1 }
+        if w.blds[i].item1 != 0 { held += 1 }
+    }
+    assert sent == held && held == 12
+}
+
+test "une assembleuse attend ses deux ingrédients" {
+    let w = blank_world()
+    w.level = 3
+    let _ = put_bld(mut w, ASSEMBLER, 48, 52, 3)
+    // Sortie vers -y : la base est juste devant.
+    let id = at(w, 48, 52)
+    assert set_recipe(mut w, id, 11)
+    for _ in 0..4u64 { assert push(mut w, 48, 52, 3, PLATE) }
+    run(mut w, 10)
+    assert have(w, REINFORCED) == 0
+    for _ in 0..6u64 { assert push(mut w, 48, 52, 3, SCREW) }
+    run(mut w, 10)
+    assert have(w, REINFORCED) == 1
+}
+
+test "le manque de courant ralentit, le charbon rétablit" {
+    let w = blank_world()
+    w.level = 3
+    for i in 0..6i32 {
+        let _ = put_bld(mut w, ASSEMBLER, 10 + i * 4, 10, 0)
+        let id = at(w, 10 + i * 4, 10)
+        assert set_recipe(mut w, id, 11)
+        w.blds[(id - 1).to_u64()].a = 8
+        w.blds[(id - 1).to_u64()].b = 12
+    }
+    run(mut w, 1)
+    assert w.demand == 72.0 && w.ratio < 0.7
+    let _ = put_bld(mut w, GENERATOR, 10, 20, 0)
+    assert push(mut w, 10, 20, 0, COAL) && !push(mut w, 10, 20, 0, IRON)
+    run(mut w, 1)
+    assert w.supply == HUB_POWER + COAL_POWER && w.ratio == 1.0
+}
+
+test "la recette est refusée si le niveau ne l'ouvre pas" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    assert !set_recipe(mut w, at(w, 20, 20), 3)
+    assert !push(mut w, 19, 20, 0, COPPER_ORE)
+    w.level = 4
+    assert set_recipe(mut w, at(w, 20, 20), 3)
+}
+
+test "chaque objet demandé peut être fabriqué au niveau où on le demande" {
+    for level in 0..ORDERS {
+        let o = order(level)
+        for l in [o.a, o.b, o.c] {
+            if l.n == 0 { continue }
+            assert reachable(l.item, level)
+        }
+        for kind in 1..GENERATOR + 1 {
+            if tier_of(kind) != level { continue }
+            let c = cost(kind)
+            for l in [c.a, c.b, c.c] { assert l.n == 0 || level == 0 || reachable(l.item, level) }
+        }
+    }
+}
+
+fn reachable(item: u32, level: u32) -> bool {
+    if item <= COAL { return true }
+    for id in 1..RECIPES + 1 {
+        let r = recipe(id)
+        if r.out.item == item && r.tier <= level && tier_of(r.machine) <= level {
+            return reachable(r.a.item, level) && (r.b.n == 0 || reachable(r.b.item, level))
+        }
+    }
+    false
+}
+
+test "des clics au hasard gardent une grille cohérente" (seed: u64, mut random: std.Tape) {
+    let w = blank_world()
+    w.level = 5
+    w.seed = seed.to_u32() | 1
+    for i in 0..ITEMS { w.stock[i] = 5000 }
+    for _ in 0..60u64 {
+        if random.pick(3) == 0 { take(mut w, 1 + random.pick(10).to_u32()) }
+        if random.pick(3) == 0 { rotate(mut w, 1) }
+        if random.pick(3) == 0 { set_height(mut w, random.pick(3).to_u32()) }
+        let _ = click_at(mut w, 28 + random.pick(20).to_i32(), 38 + random.pick(20).to_i32())
+        for _ in 0..5u64 { simulate(mut w, DT) }
+    }
+    for i in 0..CELLS * 3 {
+        let id = w.grid[i].to_u32()
+        assert id == 0 || w.blds[(id - 1).to_u64()].kind != 0
+    }
+    for i in 0..MAX_BLDS {
+        let b = w.blds[i]
+        assert b.kind == 0 || at_level(w, b.x, b.y, b.z) == i.to_u32() + 1
+    }
+}
+
+test "les modèles ont des normales unitaires" {
+    let out = Vec.filled<f32>(60000 * 8, 0.0)
+    for id in 0..MODELS {
+        let n = model(id, mut out)
+        assert n > 0 && n % 3 == 0 && n < 60000
+        for i in 0..n {
+            assert (math.Vec3.new(out[i * 8 + 3], out[i * 8 + 4], out[i * 8 + 5]).length() - 1.0).abs() < 0.002
+        }
+    }
+}
+
+test "viser l'écran trouve la bonne case, au sol comme en drone" {
+    let w = blank_world()
+    // Regard droit vers la base, qui commence à x = 46.
+    w.px = 42.0
+    w.pz = 48.5
+    w.yaw = 0.0
+    w.pitch = 0.0
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hx == 46 && w.hy == 48 && w.hover != 0
+    set_drone(mut w, true)
+    w.px = 30.5
+    w.pz = 30.5
+    pick(mut w, 0.0, 0.0, 1.6)
+    assert w.hx == 30 && w.hy == 30 && w.hover == 0
+}
+
+test "on ne traverse pas les machines" {
+    let w = blank_world()
+    put_bld(mut w, SMELTER, 46, 60, 0)
+    w.px = 40.0
+    w.pz = 60.5
+    w.yaw = 0.0
+    for _ in 0..90u64 { walk(mut w, 1.0, 0.0, RUN, DT) }
+    assert w.px < 45.0 && w.px > 44.5 && w.py == 0.0
+}
+
+test "l'image d'une usine tient dans son tampon" {
+    let w = blank_world()
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    take(mut w, SMELTER)
+    let _ = click_at(mut w, 20, 20)
+    assert draw(w, 1.6, mut out) == frame_floats()
+    for i in 0..out.len() { assert out[i].abs() < 1000000.0 }
+}
+
+test "le stock de départ ne suffit à aucune commande" {
+    let w = blank_world()
+    for level in 0..ORDERS {
+        w.level = level
+        assert !ready(w)
+    }
+}
+
+test "le décollage passe en vue drone face à la base" {
+    let w = blank_world()
+    w.level = ORDERS - 1
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    assert ship(mut w) && w.launch > 0.0 && w.drone == 1
+    run(mut w, 5)
+    assert w.launch > 4.9 && !ship(mut w)
+}
+
+test "une ligne en hauteur monte, survole une machine et redescend à la base" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 30, 48) == PLACED && click_at(mut w, 38, 48) == PLACED
+    take(mut w, BELT)
+    set_height(mut w, 2)
+    let plates = have(w, PLATE)
+    let rods = have(w, ROD)
+    assert click_at(mut w, 30, 48) == STARTED
+    assert click_at(mut w, 48, 48) == PLACED
+    // De x = 32 à x = 45 : deux élévateurs et douze convoyeurs, tout droit au-dessus de l'obstacle.
+    assert count(w, LIFT) == 2 && count(w, BELT) == 12 && at_level(w, 38, 48, 2) != 0
+    assert have(w, PLATE) == plates - 18 && have(w, ROD) == rods - 2
+    assert push(mut w, 32, 48, 0, IRON)
+    run(mut w, 14)
+    assert have(w, IRON) == 1
+}
+
+test "l'étage 1 passe au-dessus des convoyeurs mais pas des machines" {
+    let w = blank_world()
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 30, 20) == PLACED
+    take(mut w, SMELTER)
+    assert click_at(mut w, 25, 26) == PLACED
+    take(mut w, BELT)
+    set_height(mut w, 1)
+    assert click_at(mut w, 25, 15) == STARTED && click_at(mut w, 25, 23) == PLACED
+    assert count(w, CROSS) == 0 && at_level(w, 25, 20, 1) != 0 && at(w, 25, 20) != 0
+    assert at_level(w, 25, 26, 1) == at(w, 25, 26) && at_level(w, 25, 26, 2) == 0
+    // Le tracé s'arrête contre la machine : il faut donc la contourner.
+    assert click_at(mut w, 25, 32) == PLACED
+    assert at_level(w, 25, 26, 1) == at(w, 25, 26)
+}
+
+test "démonter un élévateur libère tous ses étages et rend son coût" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    let plates = have(w, PLATE)
+    let rods = have(w, ROD)
+    take(mut w, BELT)
+    set_height(mut w, 2)
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 30, 20) == PLACED
+    take(mut w, REMOVE)
+    for x in 22..31i32 {
+        for z in 0..3u32 {
+            let id = at_level(w, x, 20, z)
+            if id != 0 {
+                w.hover = id
+                let _ = click(mut w)
+            }
+        }
+    }
+    for x in 22..31i32 { for z in 0..3u32 { assert at_level(w, x, 20, z) == 0 } }
+    assert have(w, PLATE) == plates && have(w, ROD) == rods
+}
+
+test "un trajet d'une case entre deux machines reste au sol" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED && click_at(mut w, 24, 20) == PLACED
+    take(mut w, BELT)
+    set_height(mut w, 2)
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 24, 20) == PLACED
+    assert count(w, LIFT) == 0 && count(w, BELT) == 1 && at(w, 22, 20) != 0
+}
+
+test "un répartiteur en hauteur partage à son étage" {
+    let w = blank_world()
+    let _ = put_at(mut w, ROUTER, 20, 20, 0, 1, 1)
+    let _ = put_at(mut w, BELT, 21, 20, 0, 1, 1)
+    let _ = put_at(mut w, BELT, 20, 21, 1, 1, 1)
+    let _ = put_at(mut w, BELT, 20, 19, 3, 0, 0)
+    for _ in 0..2u64 {
+        assert push_at(mut w, 20, 20, 1, 0, IRON)
+        run(mut w, 1)
+    }
+    assert w.blds[(at_level(w, 21, 20, 1) - 1).to_u64()].item0 == IRON
+    assert w.blds[(at_level(w, 20, 21, 1) - 1).to_u64()].item0 == IRON
+    assert w.blds[(at(w, 20, 19) - 1).to_u64()].item0 == 0
+}
+
+test "en drone, le curseur suit l'étage et touche les convoyeurs suspendus" {
+    let w = blank_world()
+    set_drone(mut w, true)
+    w.px = 30.5
+    w.pz = 30.5
+    let _ = put_at(mut w, BELT, 30, 30, 0, 2, 2)
+    pick(mut w, 0.0, 0.0, 1.6)
+    let ground = w.hover
+    take(mut w, BELT)
+    set_height(mut w, 2)
+    w.px = 20.5
+    w.pz = 20.5
+    pick(mut w, 0.0, 0.0, 1.6)
+    // Le regard descend vers (20, 20) au sol : il coupe l'étage 2 un peu avant.
+    assert w.hover == 0 && w.path[0].z == 2 && (w.hx != 20 || w.hy != 20)
+    assert ground == 0 || w.blds[(ground - 1).to_u64()].z == 2
+}
+
+/// Place le joueur, tourné vers +x, sans arbre alentour.
+fn stand(mut w: World, x: f32, z: f32) {
+    for i in 0..TREES { w.trees[i].scale = 0.0 }
+    w.px = x
+    w.pz = z
+    w.yaw = 0.0
+}
+fn go(mut w: World, fwd: f32, flags: u32, frames: u64) { for _ in 0..frames { walk(mut w, fwd, 0.0, flags, 0.0167) } }
+
+test "un convoyeur emporte celui qui se tient dessus" {
+    let w = blank_world()
+    for x in 20..30i32 { put_bld(mut w, BELT, x, 20, 0) }
+    stand(mut w, 21.5, 20.5)
+    go(mut w, 0.0, 0, 120)
+    assert (w.py - DECK).abs() < 0.02
+    assert w.px > 23.5 && w.px < 25.0
+}
+
+test "la course prend de l'élan et la glissade va plus vite" {
+    let w = blank_world()
+    stand(mut w, 5.0, 10.5)
+    go(mut w, 1.0, RUN, 2)
+    assert w.body.vx < 5.0
+    go(mut w, 1.0, RUN, 60)
+    assert w.body.vx > 9.0
+    go(mut w, 1.0, RUN | CROUCH, 3)
+    assert w.body.slide == 1 && w.body.vx > 11.0
+    go(mut w, 1.0, RUN | CROUCH, 180)
+    assert w.body.slide == 0 && w.body.vx < 3.0
+}
+
+test "sauter une fois par appui, sans propulseur avant son niveau" {
+    let w = blank_world()
+    stand(mut w, 10.0, 10.5)
+    let top: f32 = 0.0
+    for _ in 0..240u64 {
+        go(mut w, 0.0, JUMP, 1)
+        top = std.f32.max(top, w.py)
+    }
+    assert top > 1.2 && top < 1.7 && w.py == 0.0 && w.body.lands == 1
+    w.level = JET_TIER
+    go(mut w, 0.0, 0, 5)
+    for _ in 0..90u64 {
+        go(mut w, 0.0, JUMP, 1)
+        top = std.f32.max(top, w.py)
+    }
+    assert top > 4.0 && w.body.fuel < 0.5
+}
+
+test "un élévateur se grimpe et mène au convoyeur suspendu" {
+    let w = blank_world()
+    let _ = put_at(mut w, LIFT, 20, 20, 0, 0, 1)
+    for x in 21..30i32 { let _ = put_at(mut w, BELT, x, 20, 0, 1, 1) }
+    stand(mut w, 18.0, 20.5)
+    go(mut w, 1.0, 0, 130)
+    assert w.px > 21.0 && (w.py - RISE - DECK).abs() < 0.05
+}
+
+test "on passe sous un convoyeur du premier étage" {
+    let w = blank_world()
+    for z in 18..24i32 { let _ = put_at(mut w, BELT, 20, z, 1, 1, 1) }
+    stand(mut w, 18.0, 20.5)
+    go(mut w, 1.0, 0, 60)
+    assert w.px > 22.0 && w.py == 0.0
+}
+
+test "extraire et fabriquer à la main remplit le stock" {
+    let w = blank_world()
+    stand(mut w, 30.5, 46.5)
+    w.hx = 33
+    w.hy = 46
+    w.hover = 0
+    let got: u32 = 0
+    for _ in 0..125u64 { if hold(mut w, DIG, 0, 0.0167) == GAINED { got += 1 } }
+    assert got == 4 && have(w, IRON_ORE) == 4
+    for _ in 0..60u64 { let _ = hold(mut w, CRAFT, 1, 0.0167) }
+    assert have(w, IRON) == 1 && have(w, IRON_ORE) == 3
+    // Trop loin, ou recette d'un niveau supérieur : rien.
+    w.px = 10.0
+    assert !can_dig(w) && !by_hand(w, 4) && !by_hand(w, 3)
+}
+
+test "démonter demande de maintenir, puis s'enchaîne" {
+    let w = blank_world()
+    put_bld(mut w, BELT, 20, 20, 0)
+    put_bld(mut w, BELT, 21, 20, 0)
+    take(mut w, REMOVE)
+    w.hover = at(w, 20, 20)
+    assert hold(mut w, DISMANTLE, 0, 0.1) == NOTHING
+    assert hold(mut w, DISMANTLE, 0, 0.25) == REMOVED
+    w.hover = at(w, 21, 20)
+    assert hold(mut w, DISMANTLE, 0, 0.07) == REMOVED
+    w.hover = at(w, 48, 48)
+    assert hold(mut w, DISMANTLE, 0, 9.0) == NOTHING && count(w, HUB) == 1
+}
+
+test "un bâtiment posé se matérialise puis reste plein" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    let i = (at(w, 20, 20) - 1).to_u64()
+    assert w.age[i] < 0.1
+    run(mut w, 1)
+    assert w.age[i] == 1.0
+}
+
+test "l'île réunit cinq biomes, de l'eau et des gisements constructibles" {
+    let w = blank_world()
+    shape(mut w)
+    assert ground(w, 48.0, 48.0) == 0.0 && ground(w, 1.0, 95.0) == 0.0
+    let met: u32 = 0
+    for j in 0..60u64 { for i in 0..60u64 { met = met | (1 << biome(w, -180.0 + 7.6 * i.to_f32(), -180.0 + 7.6 * j.to_f32())) } }
+    assert met == 63
+    for i in 0..NODES { assert fits(w, MINER, NODE[i].x, NODE[i].y, 0) }
+    // Chaque épave est dans la grille ; une au moins est sous l'eau.
+    let sunk: u32 = 0
+    for i in 0..WRECKS {
+        assert inside(WRECK[i].x.to_i32(), WRECK[i].z.to_i32())
+        if ground(w, WRECK[i].x, WRECK[i].z) < WATER - 2.0 { sunk += 1 }
+    }
+    assert sunk >= 1 && sunk <= 3
+    let out = Vec.filled<f32>(LAND_POINTS * 8, 0.0)
+    assert terrain(w, mut out) == LAND_POINTS
+}
+
+/// Creuse un bassin de profondeur `h` pour x compris entre 0 et 90, sur toute la largeur.
+fn flood(mut w: World, h: f32) {
+    for j in 0..LAND { for i in 136..181u64 { w.land[j * LAND + i] = h } }
+}
+
+test "au sol on ne bâtit pas sur l'eau, mais un convoyeur en hauteur la franchit" {
+    let w = blank_world()
+    flood(mut w, -4.0)
+    assert !fits(w, BELT, 40, 80, 0) && fits(w, BELT, 40, 80, 1) && fits(w, BELT, 92, 80, 0)
+}
+
+test "on flotte, on plonge avec C, et sans air la base vient au secours" {
+    let w = blank_world()
+    flood(mut w, -8.0)
+    stand(mut w, 40.0, 80.0)
+    go(mut w, 0.0, 0, 200)
+    assert w.body.swim == 1 && (w.py + 1.65 > WATER) && w.body.breath == 1.0
+    go(mut w, 0.0, CROUCH, 180)
+    assert w.py < -5.0 && w.body.breath < 1.0
+    go(mut w, 0.0, JUMP, 240)
+    assert w.py + 1.65 > WATER
+    go(mut w, 0.0, CROUCH, 1900)
+    assert w.rescues == 1
+}
+
+test "le buggy roule, s'arrête devant l'eau, et se range contre ses matériaux" {
+    let w = blank_world()
+    w.level = 2
+    w.stock[SCREW.to_u64()] = 100
+    stand(mut w, 100.0, 80.0)
+    take(mut w, BUGGY)
+    w.dir = 0
+    assert click_at(mut w, 102, 80) == PLACED && w.tool == 0
+    let plates = have(w, PLATE)
+    assert board(mut w) && w.riding == 1
+    go(mut w, 1.0, 0, 180)
+    assert w.cars[0].speed > 14.0 && w.px > 120.0
+    flood(mut w, -4.0)
+    go(mut w, -1.0, 0, 900)
+    assert w.px > 88.0
+    assert pack_up(mut w) && w.riding == 0 && have(w, PLATE) == plates + 30
+}
+
+test "un véhicule garé arrête le marcheur" {
+    let w = blank_world()
+    stand(mut w, 100.0, 80.0)
+    w.dir = 0
+    assert add_car(mut w, BUGGY, 104.0, 80.0)
+    go(mut w, 1.0, 0, 120)
+    assert w.px < 102.2 && w.px > 101.5 && near_car(w) == 1
+}
+
+test "le bateau ne va que sur l'eau" {
+    let w = blank_world()
+    flood(mut w, -4.0)
+    assert !car_fits(w, BOAT, 110.5, 80.5) && car_fits(w, BOAT, 40.5, 80.5) && !car_fits(w, BUGGY, 40.5, 80.5)
+    let _ = add_car(mut w, BOAT, 40.5, 80.5)
+    w.px = 41.0
+    w.pz = 80.5
+    w.py = WATER - 1.0
+    for i in 0..TREES { w.trees[i].scale = 0.0 }
+    assert board(mut w)
+    w.cars[0].yaw = 0.0
+    go(mut w, 1.0, 0, 600)
+    assert w.px > 80.0 && w.px < 91.0
+}
+
+test "fouiller une épave donne son amélioration une seule fois" {
+    let w = blank_world()
+    stand(mut w, WRECK[1].x + 3.0, WRECK[1].z)
+    let got: u32 = 0
+    for _ in 0..300u64 { if hold(mut w, SEARCH, 0, 0.0167) == FOUND { got += 1 } }
+    assert got == 1 && has_up(w, UP_BELT) && belt_speed(w) > BELT_SPEED
+}
+
+test "les cristaux se ramassent en passant et renforcent la base" {
+    let w = blank_world()
+    let (x, z) = gem_at(3)
+    stand(mut w, x - 4.0, z)
+    go(mut w, 1.0, 0, 90)
+    assert w.gems == 8 && hub_power(w) == HUB_POWER + 3.0
+}
+
+test "le drone laisse le joueur où il est" {
+    let w = blank_world()
+    stand(mut w, 20.0, 20.0)
+    set_drone(mut w, true)
+    go(mut w, 1.0, 0, 600)
+    assert w.px > 60.0 && w.px <= 100.1
+    set_drone(mut w, false)
+    assert w.px == 20.0 && w.pz == 20.0
+}
+
+test "un outil repris en main vise toujours le sol" {
+    let w = blank_world()
+    take(mut w, BELT)
+    set_height(mut w, 1)
+    take(mut w, 0)
+    take(mut w, BELT)
+    assert w.height == 0
+}
+
+test "les poissons restent dans l'eau" {
+    let w = blank_world()
+    shape(mut w)
+    let base = HEADER + base_of(M_FISH) * STRIDE
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let seen: u32 = 0
+    for i in 0..400i32 {
+        w.px = -200.0 + 26.0 * (i % 20).to_f32()
+        w.pz = -200.0 + 26.0 * (i / 20).to_f32()
+        w.t = i.to_f32() * 0.7
+        let _ = draw(w, 1.6, mut out)
+        for k in 0..out[COUNTS + M_FISH].to_u64() {
+            let o = base + k * STRIDE
+            assert ground(w, out[o], out[o + 2]) < out[o + 1] - 0.2 && out[o + 1] < WATER - 0.3
+            seen += 1
+        }
+    }
+    assert seen > 100
+}
+
+test "la dernière case d'un convoyeur s'oriente avant la pose" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 30, 24) == PLACED
+    take(mut w, BELT)
+    // La ligne passe au-dessus de la fonderie ; on tourne sa fin vers la machine.
+    assert click_at(mut w, 20, 22) == STARTED
+    w.hx = 30
+    w.hy = 22
+    w.hover = 0
+    aim(mut w)
+    let last = (w.path_n - 1).to_u64()
+    assert w.path[last].dir == 0 && w.path_state == 1
+    rotate(mut w, 1)
+    assert w.path[last].dir == 1 && w.path_state == 1
+    // Le demi-tour est sauté, dans un sens comme dans l'autre.
+    rotate(mut w, 1)
+    assert w.path[last].dir == 3
+    rotate(mut w, 3)
+    assert w.path[last].dir == 1
+    assert click(mut w) == PLACED && w.laying == 0
+    let end = w.blds[(at(w, 30, 22) - 1).to_u64()]
+    assert end.dir == 1 && covers(w, at(w, 30, 24), exit_x(end), exit_y(end))
+}
+
+test "en visant une machine, on choisit le côté d'entrée" {
+    let w = blank_world()
+    take(mut w, SMELTER)
+    assert click_at(mut w, 30, 24) == PLACED
+    let goal = at(w, 30, 24)
+    take(mut w, BELT)
+    assert click_at(mut w, 20, 24) == STARTED
+    w.hx = 30
+    w.hy = 24
+    w.hover = goal
+    aim(mut w)
+    assert w.path[(w.path_n - 1).to_u64()].dir == 0
+    rotate(mut w, 1)
+    let end = w.path[(w.path_n - 1).to_u64()]
+    assert end.dir == 1 && end.y == 22 && w.path_state == 1
+    // Du côté de la sortie, la ligne entre à côté de la case de sortie, jamais dessus.
+    rotate(mut w, 1)
+    let far = w.path[(w.path_n - 1).to_u64()]
+    assert far.dir == 2 && far.x == 32 && far.y != 24
+    rotate(mut w, 1)
+    assert w.path[(w.path_n - 1).to_u64()].dir == 3
+    assert click(mut w) == PLACED && w.laying == 0
+}

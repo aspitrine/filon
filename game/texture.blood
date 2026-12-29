@@ -1,0 +1,208 @@
+/// Textures calculées au démarrage : matière, relief fin, et atlas de feuillage. Toutes se répètent
+/// sans raccord, sauf l'atlas.
+namespace filon
+
+pub const TEX: u64 = 512
+pub const ATLAS: u64 = 1024
+
+fn byte(x: f32) -> u8 { (clampf(x, 0.0, 1.0) * 255.0).to_u8() }
+
+/// Bruit de période `p`.
+fn tiled(x: f32, y: f32, p: i32, seed: i32) -> f32 {
+    let i = x.floor()
+    let j = y.floor()
+    let u = smooth(x - i)
+    let w = smooth(y - j)
+    let a = i.to_i32() % p
+    let b = j.to_i32() % p
+    let c = (a + 1) % p
+    let d = (b + 1) % p
+    mix(mix(hash(a + seed, b), hash(c + seed, b), u), mix(hash(a + seed, d), hash(c + seed, d), u), w)
+}
+fn cloudy(x: f32, y: f32, p: i32, octaves: u32, seed: i32) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let q = p
+    for k in 0..octaves {
+        sum += amp * tiled(x * q.to_f32(), y * q.to_f32(), q, seed + k.to_i32() * 71)
+        amp *= 0.5
+        q *= 2
+    }
+    sum
+}
+/// Écart entre les deux germes les plus proches : des fissures là où il est nul.
+fn cracks(x: f32, y: f32, p: i32) -> f32 {
+    let fx = x * p.to_f32()
+    let fy = y * p.to_f32()
+    let i = fx.floor()
+    let j = fy.floor()
+    let one: f32 = 9.0
+    let two: f32 = 9.0
+    for q in -1..2i32 {
+        for r in -1..2i32 {
+            let a = (i.to_i32() + r + p) % p
+            let b = (j.to_i32() + q + p) % p
+            let ex = i + r.to_f32() + 0.15 + 0.7 * hash(a + 400, b) - fx
+            let ey = j + q.to_f32() + 0.15 + 0.7 * hash(a + 900, b) - fy
+            let d = ex * ex + ey * ey
+            if d < one {
+                two = one
+                one = d
+            } else if d < two { two = d }
+        }
+    }
+    two.sqrt() - one.sqrt()
+}
+
+/// Matière : grands nuages, grain, métal brossé, fissures.
+pub fn surface(mut out: [u8]) {
+    for j in 0..TEX {
+        for i in 0..TEX {
+            let x = i.to_f32() / TEX.to_f32()
+            let y = j.to_f32() / TEX.to_f32()
+            let o = (j * TEX + i) * 4
+            out[o] = byte(cloudy(x, y, 4, 6, 0) * 1.05)
+            out[o + 1] = byte(0.6 * tiled(x * 96.0, y * 96.0, 96, 11) + 0.4 * tiled(x * 210.0, y * 210.0, 210, 12))
+            out[o + 2] = byte(0.5 * tiled(x * 3.0, y * 230.0, 230, 21) + 0.3 * tiled(x * 9.0, y * 120.0, 120, 22) + 0.2 * tiled(x * 40.0, y * 40.0, 40, 23))
+            out[o + 3] = byte(cracks(x + 0.02 * tiled(x * 12.0, y * 12.0, 12, 31), y + 0.02 * tiled(x * 12.0, y * 12.0, 12, 32), 9) * 1.6)
+        }
+    }
+}
+
+fn stony(x: f32, y: f32) -> f32 { 1.0 * cloudy(x, y, 6, 6, 5) + 0.07 * std.f32.min(cracks(x, y, 7) * 3.0, 1.0) }
+fn earthy(x: f32, y: f32) -> f32 { 0.75 * cloudy(x, y, 12, 5, 6) }
+
+/// Relief fin : pentes de la roche (rouge, vert) et de la terre (bleu, alpha).
+pub fn bumps(mut out: [u8]) {
+    let e = 1.0 / TEX.to_f32()
+    for j in 0..TEX {
+        for i in 0..TEX {
+            let x = i.to_f32() * e
+            let y = j.to_f32() * e
+            let o = (j * TEX + i) * 4
+            let a = stony(x, y)
+            let b = earthy(x, y)
+            out[o] = byte(0.5 + 9.0 * (a - stony(x + e, y)))
+            out[o + 1] = byte(0.5 + 9.0 * (a - stony(x, y + e)))
+            out[o + 2] = byte(0.5 + 6.0 * (b - earthy(x + e, y)))
+            out[o + 3] = byte(0.5 + 6.0 * (b - earthy(x, y + e)))
+        }
+    }
+}
+
+/// Peint une feuille dans une tuile : pied (x, y), direction `a`, longueur, demi-largeur, clarté.
+/// Rouge : clarté ; vert : épaisseur ; bleu : teinte ; alpha : découpe.
+fn leaf(mut out: [u8], tile: u64, x: f32, y: f32, a: f32, len: f32, wide: f32, tone: f32) {
+    let half_side = ATLAS / 2
+    let px = half_side.to_f32()
+    let (s, c) = a.sin_cos()
+    let ex = x + c * len
+    let ey = y + s * len
+    let x0 = clampf((std.f32.min(x, ex) - wide) * px, 2.0, px - 3.0).to_u64()
+    let x1 = clampf((std.f32.max(x, ex) + wide) * px, 2.0, px - 3.0).to_u64()
+    let y0 = clampf((std.f32.min(y, ey) - wide) * px, 2.0, px - 3.0).to_u64()
+    let y1 = clampf((std.f32.max(y, ey) + wide) * px, 2.0, px - 3.0).to_u64()
+    for j in y0..y1 + 1 {
+        for i in x0..x1 + 1 {
+            let dx0 = (i.to_f32() + 0.5) / px - x
+            let dy0 = (j.to_f32() + 0.5) / px - y
+            let t = (dx0 * c + dy0 * s) / len
+            if t <= 0.0 || t >= 1.0 { continue }
+            let q = (dy0 * c - dx0 * s) / wide
+            // Contour : large au premier tiers, pointu au bout.
+            let edge = 2.6 * t.sqrt() * (1.0 - t) * (1.0 - 0.25 * t)
+            let gap = edge - q.abs()
+            if gap <= 0.0 { continue }
+            let vein = smooth(1.0 - q.abs() * 9.0) * 0.22 + 0.06 * ((t * 40.0 + q.abs() * 9.0).sin())
+            let o = ((j + (tile / 2) * half_side) * ATLAS + i + (tile % 2) * half_side) * 4
+            out[o] = byte(tone * (0.72 + 0.28 * t + 0.10 * q) + vein * 0.5)
+            out[o + 1] = byte(0.55 + 0.45 * (1.0 - gap) - vein)
+            out[o + 2] = byte(tone * 0.5 + 0.35 * t)
+            out[o + 3] = std.num.max(out[o + 3], byte(gap * wide * px * 0.9 + 0.2))
+        }
+    }
+}
+
+/// Atlas : 0 rameau feuillu, 1 branche de conifère, 2 palme, 3 brins d'herbe.
+pub fn foliage(mut out: [u8]) {
+    for i in 0..ATLAS * ATLAS {
+        out[i * 4] = 120
+        out[i * 4 + 1] = 140
+        out[i * 4 + 2] = 110
+        out[i * 4 + 3] = 0
+    }
+    // Rameau : des feuilles en rosettes, les plus sombres dessous.
+    for i in 0..420i32 {
+        let k = i.to_f32() / 420.0
+        let r = 0.47 * hash(i, 1).sqrt() * (1.0 - 0.2 * k)
+        let a = hash(i, 2) * std.f32.TAU
+        let turn = a + (hash(i, 3) - 0.5) * 2.0
+        leaf(mut out, 0, 0.5 + r * a.cos() * 0.86, 0.5 + r * a.sin() * 0.86, turn, 0.060 + 0.035 * hash(i, 4), 0.012 + 0.006 * hash(i, 5), 0.34 + 0.40 * k + 0.20 * hash(i, 6))
+    }
+    // Conifère : une tige, des rameaux, des aiguilles serrées.
+    for i in 0..15i32 {
+        let k = i.to_f32() / 15.0
+        for side in 0..2i32 {
+            let w: f32 = if side == 0 { 1.0 } else { -1.0 }
+            let base = std.f32.HALF_PI - w * (0.95 - 0.25 * k)
+            let len = 0.42 * (1.0 - k * 0.80)
+            let y = 0.05 + 0.80 * k
+            for q in 0..26i32 {
+                let t = q.to_f32() / 26.0
+                let nx = 0.5 + base.cos() * len * t
+                let ny = y + base.sin() * len * t
+                for u in 0..2i32 { leaf(mut out, 1, nx, ny, base + (if u == 0 { 0.75 } else { -0.75 }), 0.062, 0.0065, 0.45 + 0.5 * hash(i * 31 + q, u + side * 2)) }
+            }
+            leaf(mut out, 1, 0.5, y, base, len, 0.007, 0.35)
+        }
+    }
+    leaf(mut out, 1, 0.5, 0.02, std.f32.HALF_PI, 0.96, 0.010, 0.30)
+    // Palme : une nervure et ses folioles.
+    for i in 0..44i32 {
+        let k = i.to_f32() / 44.0
+        for side in 0..2i32 {
+            let w: f32 = if side == 0 { 1.0 } else { -1.0 }
+            leaf(mut out, 2, 0.5, 0.03 + 0.90 * k, std.f32.HALF_PI - w * (1.15 - 0.55 * k), 0.46 * (0.35 + 1.9 * k * (1.0 - k) * 1.4) , 0.0095, 0.45 + 0.42 * hash(i, side + 60))
+        }
+    }
+    leaf(mut out, 2, 0.5, 0.0, std.f32.HALF_PI, 0.99, 0.011, 0.75)
+    // Herbe : des brins qui se courbent, peints par petits segments.
+    for i in 0..34i32 {
+        let x = 0.12 + 0.76 * hash(i, 80)
+        let ear = i % 11 == 0
+        let tall: f32 = if ear { 0.82 + 0.045 * hash(i, 81) } else { 0.32 + 0.49 * hash(i, 81) }
+        let lean = (hash(i, 82) - 0.5) * 0.55 + (x - 0.5) * 0.35
+        let tone = 0.45 + 0.5 * hash(i, 83)
+        for q in 0..150i32 {
+            let t = q.to_f32() / 150.0
+            let w = if ear { 0.0035 } else { 0.0085 * (1.0 - t * 0.92) }
+            strand(mut out, x + lean * t * t, tall * t, w, tone * (0.45 + 0.6 * t), t)
+        }
+        // Épillets effilés au bout des tiges les plus hautes.
+        if ear {
+            for j in 0..15i32 {
+                let t = j.to_f32() / 15.0
+                let side: f32 = if j % 2 == 0 { -1.0 } else { 1.0 }
+                let tip = x + lean + lean * 0.22 * t
+                strand(mut out, tip + side * 0.006 * (1.0 - t), tall + 0.09 * t, 0.009 - 0.006 * t, 0.96, 1.0)
+            }
+        }
+    }
+}
+fn strand(mut out: [u8], x: f32, y: f32, w: f32, tone: f32, t: f32) {
+    let half_side = ATLAS / 2
+    let px = half_side.to_f32()
+    let j0 = (y * px).to_u64()
+    let i0 = clampf((x - w) * px, 1.0, px - 2.0).to_u64()
+    let i1 = clampf((x + w) * px, 1.0, px - 2.0).to_u64()
+    for j in j0..std.num.min(j0 + 5, half_side - 1) {
+        for i in i0..i1 + 1 {
+            let q = ((i.to_f32() + 0.5) / px - x) / w
+            let o = ((j + half_side) * ATLAS + i + half_side) * 4
+            out[o] = byte(tone * (0.9 + 0.2 * q))
+            out[o + 1] = 190
+            out[o + 2] = byte(0.3 + 0.5 * t)
+            out[o + 3] = 255
+        }
+    }
+}

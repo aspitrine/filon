@@ -1,0 +1,758 @@
+// ── Interface ───────────────────────────────────────────────────────────────
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const cache = {};
+/** N'exécute `apply` que si la valeur affichée a changé. */
+function set(key, value, apply) { if (cache[key] !== value) { cache[key] = value; apply(value); } }
+const forget = (prefix) => { for (const k in cache) if (k.startsWith(prefix)) delete cache[k]; };
+let toastTimer, bannerTimer;
+function toast(text, ms = 2200) { $("toast").textContent = text; $("toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), ms); }
+function banner(over, title, ms = 4200) { $("bannerS").textContent = over; $("bannerT").textContent = title; $("banner").classList.add("on"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => $("banner").classList.remove("on"), ms); }
+
+// Les touches sont repérées par leur position ; on affiche la lettre gravée sur le clavier du joueur.
+const engraved = /^fr/i.test(navigator.language) ? { KeyQ: "A", KeyW: "Z", KeyA: "Q", KeyZ: "W" } : {};
+navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, k] of m) if (code.startsWith("Key")) engraved[code] = k.toUpperCase(); labelKeys(); }).catch(() => {});
+const kb = (code) => engraved[code] ?? code.replace(/^Key/, "");
+function labelKeys() {
+  document.querySelectorAll("[data-key]").forEach((k) => { k.textContent = kb(k.dataset.key); });
+  const move = ["KeyW", "KeyA", "KeyS", "KeyD"].map(kb).join(" ");
+  const help = coarse
+    ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire"]]
+    : [[move, "marcher, conduire"], ["Maj", "courir"], ["Espace", "sauter, propulseur"], [kb("KeyC"), "glisser, plonger"], [kb("KeyE"), "utiliser, extraire"], [kb("KeyQ"), "construire"], ["Molette", "tourner"], [kb("KeyT"), "hauteur des convoyeurs"], [kb("KeyF"), "démonter"], ["Tab", "inventaire"], ["M", "carte"], [kb("KeyV"), "vue drone"], ["Échap", "annuler, pause"]];
+  for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
+  forget("held");
+}
+
+const icons = { item: [], kind: [] };
+function makeIcons() {
+  const parts = { 1: [5, 6], 2: [0], 3: [7], 4: [8, 9], 5: [3], 6: [10, 11], 7: [12, 13], 9: [14, 15], 12: [41], 13: [42] };
+  for (const k in parts) icons.kind[k] = renderer.icon(parts[k], game.paint(Number(k)));
+  ITEM.forEach((_, i) => { if (i) { const { model, color } = game.itemLook(i); icons.item[i] = renderer.icon([model], color); } });
+}
+const img = (src, cls = "ic") => { const e = el("img", cls); e.src = src; e.alt = ""; e.draggable = false; return e; };
+const itemIcon = (i) => img(icons.item[i]);
+
+// ── Barre de raccourcis ─────────────────────────────────────────────────────
+let slots = [1, 2, 3, 4, 5, 6, 7, 12, 13, 0];
+try { const s = JSON.parse(localStorage.getItem("filon.bar")); if (Array.isArray(s) && s.length === 10) slots = s.map((k) => (ABOUT[k] ? k : 0)); } catch {}
+const shortName = (k) => (k === GENERATOR ? "Centrale" : KIND[k]);
+function buildBar() {
+  forget("bar");
+  const key = (k, label, tool) => {
+    const b = el("button", "", el("span", "k", label), tool === REMOVE ? removeIcon() : tool ? img(icons.kind[tool]) : el("span", "ic"), el("span", "n", tool ? shortName(tool) : ""));
+    b.dataset.tool = tool;
+    b.setAttribute("aria-label", tool ? KIND[tool] : "Emplacement vide");
+    b.onclick = () => { if (tool) choose(tool); else openBuild(); b.blur(); };
+    return b;
+  };
+  $("bar").replaceChildren(...slots.map((tool, i) => key(i, String((i + 1) % 10), tool)), key(10, kb("KeyF"), REMOVE));
+}
+function removeIcon() { const s = el("span", "ic"); s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#ff7d5c" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'; return s; }
+function assign(i, tool) { slots = slots.map((k) => (k === tool ? 0 : k)); slots[i] = tool; try { localStorage.setItem("filon.bar", JSON.stringify(slots)); } catch {} buildBar(); sound.act(R.STARTED); }
+const lacks = (k) => game.kinds[k].cost.some(([item, n]) => f[STOCK + item] < n);
+const lockedKind = (k) => game.kinds[k].tier > f[48];
+function refreshBar() {
+  [...$("bar").children].forEach((b, i) => {
+    const k = Number(b.dataset.tool);
+    set("bar" + i, `${f[36] === k && k > 0}|${k > 0 && lockedKind(k)}|${k > 0 && lacks(k)}`, (v) => {
+      const [on, off, lack] = v.split("|");
+      b.setAttribute("aria-pressed", on);
+      b.classList.toggle("off", off === "true");
+      b.classList.toggle("lack", lack === "true" && off !== "true");
+    });
+  });
+}
+const costList = (cost) => cost.map(([item, n]) => el("li", f[STOCK + item] < n ? "lack" : "", itemIcon(item), ITEM[item], el("span", "", `${number.format(f[STOCK + item])} / ${n}`)));
+
+/** Panneau de l'outil en main : ce qu'il coûte et ce qu'on peut faire. */
+function refreshHeld() {
+  const k = f[36], stock = k && k !== REMOVE ? game.kinds[k].cost.map(([i]) => f[STOCK + i]).join() : "";
+  set("held", `${k}|${stock}|${f[71]}|${drone}|${f[53]}`, () => {
+    $("held").hidden = !k || coarse;
+    if (!k) return;
+    $("heldT").textContent = KIND[k];
+    $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
+    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
+    if (k === BELT || k === ROUTER) rows.push([kb("KeyT"), `hauteur : ${LEVEL[f[71]]}`]);
+    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kb("KeyR"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
+    rows.push(["Clic droit", "ranger"]);
+    $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
+  });
+}
+
+// ── Objectif en cours ───────────────────────────────────────────────────────
+function refreshOrder() {
+  const level = f[48];
+  set("level", level, () => {
+    const lots = game.orders[level] ?? [];
+    $("orderT").textContent = level < 6 ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
+    $("needs").replaceChildren(...lots.map(([item]) => el("li", "", itemIcon(item), ITEM[item], el("span"), el("i", "", el("b")))));
+    forget("need");
+  });
+  (game.orders[level] ?? []).forEach(([item, n], i) => set("need" + i, Math.min(f[STOCK + item], n), (v) => {
+    const li = $("needs").children[i];
+    li.classList.toggle("done", v >= n);
+    li.children[1].textContent = `${v} / ${n}`;
+    li.querySelector("b").style.transform = `scaleX(${v / n})`;
+  }));
+  set("ready", f[49] === 1, (v) => { $("ship").disabled = !v; });
+  set("hint", hint(), (v) => { $("hint").textContent = v; $("hint").hidden = !v; });
+  const supply = Math.round(f[46]), demand = Math.round(f[47]);
+  set("mw", `${demand} / ${supply} MW`, (v) => { $("mw").textContent = v; });
+  set("over", demand > supply, (v) => $("power").classList.toggle("over", v));
+}
+function hint() {
+  const n = (k) => f[72 + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
+  if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
+  if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
+  if (f[47] > f[46]) return level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
+  if (level === 0) {
+    if (!n(MINER)) return "Prenez la foreuse et posez-la sur un gisement de fer, à l'ouest de la base.";
+    if (!n(SMELTER)) return "Posez une fonderie entre la foreuse et la base.";
+    if (n(BELT) < 2) return `Prenez le convoyeur. ${tap} sur la foreuse, puis sur la fonderie.`;
+    if (!f[STOCK + 5]) return "Reliez de même la fonderie à la base. Les lingots livrés y sont stockés.";
+    return "Les lingots arrivent. Pour aller plus vite, fondez du minerai à l'établi de la base.";
+  }
+  if (level === 1 && n(4) && wreck) return "Les traits de lumière à l'horizon signalent des épaves. Chacune cache une amélioration.";
+  if (level === 1) return "Le constructeur transforme les lingots en plaques ou en tiges. Le bateau est disponible : l'océan entoure l'île.";
+  if (level === 2) return `Le cuivre est au nord, le calcaire à l'est. ${wreck ? "Le buggy vous mènera aux épaves." : "Le câble demande deux étapes : fil, puis câble."}`;
+  if (level === 3) return "Propulseur dorsal reçu : maintenez Espace en l'air. L'assembleuse prend deux ingrédients, chacun sur son convoyeur.";
+  if (level === 4) return "L'acier se fait à la fonderie avec du fer et du charbon. Réglez sa recette.";
+  if (level === 5) return "Le moteur réunit un rotor et un stator. Une grosse usine demande plusieurs centrales.";
+  return "";
+}
+
+// ── Invite sous le viseur ───────────────────────────────────────────────────
+function describe() {
+  const tool = f[36], step = f[54], kind = f[38], P = (i) => f[PLAYER + i];
+  const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
+  const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kb("KeyE")}</kbd> ${t}`);
+  if (P(18)) return coarse ? use("descendre") : `<kbd>${kb("KeyE")}</kbd> descendre · <kbd>${kb("KeyF")}</kbd> ranger le véhicule`;
+  if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
+  if (tool) {
+    const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kb("KeyT")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
+    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
+    if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
+    return drone ? `${name} · ${act} pour poser` : "";
+  }
+  if (P(22) < 8) return use("maintenir pour fouiller l'épave");
+  if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
+  if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
+  const name = `<strong>${KIND[kind]}</strong>`;
+  if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
+  if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
+  const [text, good] = status();
+  return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
+}
+/** État de la machine visée : texte, et vrai si tout va bien. */
+function status() {
+  const kind = f[38];
+  if (kind === GENERATOR) return f[44] > 0.1 ? ["75 MW", true] : ["attend du charbon", false];
+  if (kind === MINER) return f[43] > 1 ? ["sortie bloquée", false] : ["en marche", true];
+  if (!f[39]) return ["sans recette", false];
+  const r = game.recipes[f[39]], missing = [];
+  if (f[41] < r.na) missing.push(ITEM[r.a]);
+  if (f[42] < r.nb) missing.push(ITEM[r.b]);
+  return f[40] > 0 ? ["en marche", true] : f[43] > r.n ? ["sortie bloquée", false] : missing.length ? [`attend : ${missing.join(", ").toLowerCase()}`, false] : ["prête", true];
+}
+
+// ── Boussole ────────────────────────────────────────────────────────────────
+const compass = $("compass").getContext("2d");
+/** Visite les instances affichées d'un modèle : position et couleur. */
+function spots(model, visit) {
+  const o = HEADER + game.base(model) * STRIDE;
+  for (let i = 0; i < f[FIRST_COUNT + model]; i++) visit(f[o + i * STRIDE], f[o + i * STRIDE + 2], o + i * STRIDE);
+}
+function drawCompass() {
+  // La toile suit la taille affichée : les lettres gardent leurs proportions sur un écran étroit.
+  const c = compass, H = c.canvas.height, W = Math.max(2, Math.round((H * c.canvas.clientWidth) / Math.max(1, c.canvas.clientHeight)));
+  if (c.canvas.width !== W) c.canvas.width = W;
+  const half = Math.min(70, Math.max(40, W / 8)), deg = 180 / Math.PI;
+  // Rien n'a bougé : le dessin précédent reste valable.
+  let still = `${W}|${f[60]}|${f[62]}|${f[PLAYER + 24]}|${f[PLAYER + 25]}|${f[PLAYER + 12]}`;
+  for (const m of [41, 42]) spots(m, (x, z) => { still += `|${x},${z}`; });
+  if (cache.compass === still) return;
+  cache.compass = still;
+  const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+  const at = (a) => { const d = wrap(a - facing); return Math.abs(d) < half ? W / 2 + (d / half) * (W / 2) : null; };
+  const fade = (x) => Math.min(1, (1 - Math.abs(x / (W / 2) - 1)) * 4);
+  c.clearRect(0, 0, W, H);
+  c.textAlign = "center";
+  c.shadowColor = "#000b"; c.shadowBlur = 5;
+  for (let a = 0; a < 360; a += 15) {
+    const x = at(a);
+    if (x === null) continue;
+    c.globalAlpha = fade(x);
+    const name = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO" }[a];
+    c.fillStyle = "#f1efea";
+    if (name) { c.font = `${name.length > 1 ? "500 24" : "700 34"}px "Avenir Next", system-ui, sans-serif`; c.fillText(name, x, 32); } else c.fillRect(x - 1.5, 12, 3, 16);
+  }
+  const px = f[PLAYER + 24], pz = f[PLAYER + 25];
+  const mark = (x, z, color, square) => {
+    const d = Math.hypot(x - px, z - pz), p = at(Math.atan2(x - px, pz - z) * deg);
+    if (p === null) return;
+    c.globalAlpha = fade(p);
+    c.fillStyle = color;
+    c.beginPath();
+    if (square) c.rect(p - 8, 44, 16, 16); else { c.moveTo(p, 41); c.lineTo(p + 11, 52); c.lineTo(p, 63); c.lineTo(p - 11, 52); }
+    c.fill();
+    c.font = '500 21px "Avenir Next", system-ui, sans-serif';
+    c.fillText(`${Math.round(d)} m`, p, 84);
+  };
+  mark(48.5, 48.5, "#f59331", true);
+  for (const m of [41, 42]) spots(m, (x, z) => mark(x, z, "#f1efea", true));
+  // Signal de l'épave la plus proche encore pleine.
+  let best = null;
+  game.wrecks.forEach((w, i) => { const d = Math.hypot(w.x - px, w.z - pz); if (!((f[PLAYER + 12] >> i) & 1) && d < 210 && (!best || d < best.d)) best = { ...w, d }; });
+  if (best) mark(best.x, best.z, "#5ff0d6");
+  c.globalAlpha = 1;
+}
+
+// ── Carte ───────────────────────────────────────────────────────────────────
+const relief = document.createElement("canvas");
+relief.width = relief.height = LAND;
+/** Peint l'île vue de haut, une fois par partie. */
+function paintMap() {
+  const v = game.terrain(), image = new ImageData(LAND, LAND), mix = (p, q, k) => p.map((c, i) => c + (q[i] - c) * k);
+  for (let i = 0; i < LAND * LAND; i++) {
+    const y = v[i * 8 + 1], a = v[i * 8 + 6], b = v[i * 8 + 7];
+    let c;
+    if (y < WATER) { const d = Math.min(1, -y / 15); c = [52 - 34 * d, 150 - 92 * d, 168 - 66 * d]; }
+    else {
+      c = mix(mix(mix(mix([110, 125, 60], [220, 175, 100], Math.max(a, 0)), [40, 95, 45], Math.max(-a, 0)), [225, 232, 240], Math.max(b, 0)), [95, 105, 75], Math.max(-b, 0));
+      const k = 0.84 + v[i * 8 + 3] * 0.45 - v[i * 8 + 5] * 0.4;
+      c = c.map((n) => n * k);
+    }
+    image.data.set([...c, 255], i * 4);
+  }
+  relief.getContext("2d").putImageData(image, 0, 0);
+}
+function refreshMap() {
+  const c = $("big").getContext("2d"), W = 1024, k = W / 512, X = (x) => (x + 208) * k;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(relief, 32, 32, 256, 256, 0, 0, W, W);
+  const seen = game.seen(), known = (x, z) => seen[Math.floor((z + 208) / 8) * 64 + Math.floor((x + 208) / 8)] > 0;
+  const fog = document.createElement("canvas"), g = fog.getContext("2d"), cloud = new ImageData(64, 64);
+  fog.width = fog.height = 64;
+  for (let i = 0; i < 4096; i++) cloud.data.set([24, 28, 32, seen[i] ? 0 : 244], i * 4);
+  const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
+  for (const n of game.nodes) if (known(n.x, n.z)) dot(n.x, n.z, n.rich ? 11 : 8, game.color(n.item), "#f1efea");
+  c.fillStyle = "#f1efea";
+  for (const m of [0, 1, 2, 3, 4, 30, 31]) spots(m, (x, z) => c.fillRect(X(x) - 1.5, X(z) - 1.5, 3, 3));
+  c.fillStyle = "#f59331";
+  for (const m of [5, 7, 8, 10, 12]) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
+  g.putImageData(cloud, 0, 0);
+  c.drawImage(fog, 0, 0, W, W);
+  game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), X(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
+  c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
+  c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
+  for (const m of [41, 42]) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, X(z) - 8, 16, 16); c.strokeRect(X(x) - 8, X(z) - 8, 16, 16); });
+  c.save();
+  c.translate(X(f[PLAYER + 24]), X(f[PLAYER + 25]));
+  c.rotate(Math.atan2(f[62], f[60]));
+  c.beginPath(); c.moveTo(19, 0); c.lineTo(-12, 13); c.lineTo(-6, 0); c.lineTo(-12, -13); c.closePath();
+  c.fillStyle = "#fff"; c.lineWidth = 4; c.stroke(); c.fill();
+  c.restore();
+}
+const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
+function fillMapSide() {
+  const line = (color, text, n) => { const i = el("i"); i.style.background = color; return el("li", "", i, text, el("span", "", n ?? "")); };
+  const places = f[PLAYER + 14];
+  $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / 8`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / 30`));
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#f1efea", "Véhicules"), ...[1, 2, 3, 4].map((i) => line(game.color(i), ITEM[i])));
+  const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
+  $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
+}
+
+// ── Panneaux ────────────────────────────────────────────────────────────────
+const panel = () => document.querySelector("dialog[open]");
+function open(id) { digging = mouse.down = false; keys.clear(); $(id).showModal(); if (locked()) document.exitPointerLock(); sound.act(R.STARTED); }
+
+let shown = 0;
+function openBuild() {
+  $("groups").replaceChildren(...GROUPS.map(([title, kinds]) => el("section", "", el("h3", "", title), el("div", "slots", ...kinds.map((k) => {
+    const off = lockedKind(k), b = el("button", off ? "slot off" : "slot", img(icons.kind[k]), KIND[k]);
+    b.dataset.build = k;
+    b.onmouseenter = b.onfocus = () => detail(k);
+    b.onclick = () => { if (lockedKind(k)) { sound.act(R.BLOCKED); return; } $("build").close(); if (f[36] !== k) game.tool(k); };
+    return b;
+  })))));
+  open("build");
+  detail(shown && !lockedKind(shown) ? shown : 1);
+}
+function detail(k) {
+  shown = k;
+  const { tier, watts } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
+  if (lockedKind(k)) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
+  if (watts) bits.push(el("p", "", `Consomme ${watts} MW.`));
+  bits.push(el("ul", "costs", ...costList(game.kinds[k].cost)));
+  if (!coarse) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
+  $("detail").replaceChildren(...bits);
+}
+
+function refreshInventory() {
+  const seen = ITEM.map((_, i) => i).filter((i) => i && f[STOCK + i] > 0);
+  set("inv", seen.map((i) => f[STOCK + i]).join() + seen.join("-"), () => {
+    $("invP").textContent = seen.length ? "" : "Rien pour l'instant.";
+    $("items").replaceChildren(...seen.map((i) => el("div", "slot", itemIcon(i), el("b", "", number.format(f[STOCK + i])), ITEM[i])));
+  });
+}
+
+let machine = 0;
+const perMinute = (n, time) => `${number.format(Math.round((n * 600) / time) / 10)} / min`;
+function openMachine() {
+  const kind = f[38];
+  if (kind === HUB) { openHub(); return; }
+  if (![MINER, SMELTER, 4, 6, GENERATOR].includes(kind)) return;
+  machine = f[55];
+  $("machT").textContent = KIND[kind];
+  const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
+  $("recipesT").hidden = !list.length;
+  $("recipes").replaceChildren(...list.map((r) => {
+    const from = [[r.a, r.na], [r.b, r.nb]].filter(([, n]) => n).map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
+    const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time)}`));
+    b.dataset.recipe = r.id;
+    b.onclick = () => { game.setRecipe(machine, r.id); sound.act(R.STARTED); };
+    return b;
+  }));
+  forget("flow");
+  open("mach");
+}
+function refreshMachine() {
+  const kind = f[38], id = f[39];
+  if (f[55] !== machine) { $("mach").close(); return; }
+  const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
+  const r = game.recipes[id] ?? {}, [text, good] = status(), drill = (f[PLAYER + 12] & 1) ? 1 : 1.5;
+  set("flow", [id, f[41], f[42], f[43], text, Math.round(f[44] * 20)].join(), () => {
+    let ins = [], outs = [], watts = game.kinds[kind].watts;
+    if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
+    else if (kind === GENERATOR) ins = [slot(4, f[41], "12 / min")];
+    else if (id) { ins = [slot(r.a, f[41], perMinute(r.na, r.time))]; if (r.nb) ins.push(slot(r.b, f[42], perMinute(r.nb, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
+    const bar = el("i", "", el("b", "p"));
+    $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, el("div", "soft", kind === GENERATOR ? "Fournit 75 MW" : `Consomme ${watts} MW`), el("div", "soft", `Activité ${Math.round(Math.min(1, f[44]) * 100)} %`)), el("div", "side", ...outs));
+    $("recipes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.recipe) === id)));
+  });
+  $("flow").querySelector(".p").style.transform = `scaleX(${f[40]})`;
+}
+
+let bench = 1, crafting = false;
+function openHub() {
+  forget("hub");
+  open("hubD");
+}
+function refreshHub() {
+  const level = f[48], lots = game.orders[level] ?? [];
+  const list = game.recipes.filter((r) => r.id && r.tier <= level && r.id !== 3);
+  if (!list.some((r) => r.id === bench)) bench = 1;
+  set("hub", [level, f[49], bench, ...ITEM.map((_, i) => f[STOCK + i])].join(), () => {
+    $("hubO").textContent = level < 6 ? `Palier ${level + 1} : ${ORDER[level]}` : "Tous les paliers sont livrés";
+    $("hubN").replaceChildren(...costList(lots));
+    $("hubS").hidden = level >= 6;
+    $("hubS").disabled = f[49] !== 1;
+    $("hubP").textContent = level < 5 ? `Débloque : ${NEWS[level + 1].replace(/ débloqué.*/, "").toLowerCase()}.` : level === 5 ? "Dernier palier : la fusée décolle." : "";
+    const focus = document.activeElement?.dataset?.craft;
+    $("bench").replaceChildren(...list.map((r) => {
+      const from = [[r.a, r.na], [r.b, r.nb]].filter(([, n]) => n);
+      const small = el("small", from.some(([i, n]) => f[STOCK + i] < n) ? "bad" : "", from.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + "));
+      const b = el("button", "", itemIcon(r.out), el("strong", "", `${ITEM[r.out]}${r.n > 1 ? ` × ${r.n}` : ""}`), small);
+      b.dataset.craft = r.id;
+      b.setAttribute("aria-current", String(r.id === bench));
+      b.onclick = () => { bench = r.id; };
+      return b;
+    }));
+    if (focus) $("bench").querySelector(`[data-craft="${focus}"]`)?.focus();
+    const r = game.recipes[bench];
+    $("craft").disabled = f[STOCK + r.a] < r.na || f[STOCK + r.b] < r.nb;
+    $("craftT").textContent = `Maintenir pour fabriquer : ${ITEM[r.out].toLowerCase()} (${number.format(f[STOCK + r.out])} en stock)`;
+  });
+  $("craft").firstElementChild.style.transform = `scaleX(${f[PLAYER + 6] === CRAFT ? f[PLAYER + 5] : 0})`;
+}
+function bindPanels() {
+  for (const d of document.querySelectorAll("dialog")) {
+    d.querySelector(".x")?.addEventListener("click", () => d.close());
+    d.addEventListener("close", () => { crafting = false; if (state === "play") grab(); });
+  }
+  const c = $("craft"), start = (e) => { crafting = true; e.preventDefault(); }, stop = () => { crafting = false; };
+  c.addEventListener("pointerdown", start);
+  c.addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "Enter") start(e); });
+  for (const type of ["pointerup", "pointercancel", "pointerleave", "blur", "keyup"]) c.addEventListener(type, stop);
+  $("hubS").onclick = () => { $("hubD").close(); ship(); };
+}
+
+/** Petite fiche « +1 » en bas à gauche. */
+function gain(item, n) {
+  const box = $("gains"), old = [...box.children].find((e) => Number(e.dataset.item) === item);
+  const total = n + Number(old?.dataset.n ?? 0), e = el("div", "", itemIcon(item), `+${number.format(total)} ${ITEM[item].toLowerCase()}`);
+  e.dataset.item = item; e.dataset.n = total;
+  if (old) { clearTimeout(old.timer); old.replaceWith(e); } else box.append(e);
+  e.timer = setTimeout(() => e.remove(), 2200);
+}
+
+// ── Partie ──────────────────────────────────────────────────────────────────
+let game, renderer, state = "menu", drone = coarse, f, saved = null, won = false, digging = false;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const locked = () => document.pointerLockElement === canvas;
+const keys = new Set();
+const mouse = { x: 0, y: 0, down: false, turning: false, sx: -1, sy: -1, last: 0 };
+const pad = { x: 0, y: 0, jump: false, dive: false };
+/** Dernières valeurs des compteurs du joueur, pour réagir à leurs changements. */
+let was = null;
+
+function show(next) {
+  state = next;
+  for (const id of ["menu", "pause", "win"]) $(id).hidden = next !== id;
+  $("hud").hidden = next !== "play";
+  keys.clear();
+  mouse.down = mouse.turning = digging = false;
+  if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); if (locked()) document.exitPointerLock(); }
+  const b = { menu: $("cont").hidden ? "fresh" : "cont", pause: "resume", win: "onward" }[next];
+  if (b) $(b).focus({ preventScroll: true });
+}
+async function grab() {
+  if (drone || coarse || locked()) return;
+  try { await canvas.requestPointerLock(); }
+  catch { if (state === "play" && !panel()) toast("Cliquez dans l'image pour regarder autour de vous"); }
+}
+function play() { sound.unlock(); last = performance.now(); show("play"); document.activeElement?.blur(); grab(); }
+function setDrone(on) {
+  drone = on;
+  game.drone(drone);
+  showDrone();
+  if (state !== "play") return;
+  if (drone) { if (locked()) document.exitPointerLock(); } else grab();
+}
+function showDrone() {
+  $("drone").setAttribute("aria-pressed", String(drone));
+  $("hud").classList.toggle("walk", !drone);
+  for (const id of ["tUse", "tJump", "tDive"]) $(id).hidden = drone;
+}
+function begin() { was = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); }
+function fresh() {
+  won = false;
+  game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
+  begin();
+  drone = false;
+  setDrone(coarse);
+  play();
+  save();
+  banner("Atterrissage réussi", PLACE[0][0]);
+}
+function resumeSave() {
+  if (!game.restore(saved)) { toast("Cette sauvegarde est illisible"); return; }
+  begin();
+  game.tool(0);
+  const g = game.draw(1);
+  won = g[48] >= 6;
+  drone = g[52] === 1;
+  if (coarse && !drone && !g[PLAYER + 18]) { drone = true; game.drone(true); }
+  showDrone();
+  play();
+}
+function pause() { if (state === "play" && !panel()) { save(); show("pause"); } }
+
+function choose(tool) {
+  if (state !== "play") return;
+  if (f[PLAYER + 18]) { toast("Descendez du véhicule pour construire"); return; }
+  if (tool !== REMOVE && lockedKind(tool)) { toast(`${KIND[tool]} : débloqué après le palier ${game.kinds[tool].tier}`); sound.act(R.BLOCKED); return; }
+  game.tool(f[36] === tool ? 0 : tool);
+}
+function changeHeight(by = 1) {
+  if (f[36] !== BELT && f[36] !== ROUTER) { choose(BELT); return; }
+  game.height((f[71] + by + 3) % 3);
+  sound.act(R.STARTED);
+}
+function act() {
+  const r = game.click();
+  sound.act(r);
+  if (r === R.LACKING) toast("Matériaux insuffisants");
+  if (r === R.OPENED && (drone || coarse)) openMachine();
+  return r;
+}
+/** Touche E : véhicule, épave, machine ou gisement, selon ce qui se trouve à portée. */
+function interact() {
+  if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
+  if (f[36]) game.tool(0);
+  if (f[PLAYER + 22] < 8) { digging = true; return; }
+  if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
+  if (f[55]) openMachine(); else digging = true;
+}
+/** Pipette : reprend en main le bâtiment visé. */
+function sample() {
+  const k = { [CROSS]: BELT, [LIFT]: BELT }[f[38]] ?? f[38];
+  if (k && k !== HUB && f[36] !== k) choose(k);
+}
+function ship() {
+  if (!game.ship()) return;
+  const level = f[48] + 1;
+  sound.ship();
+  if (level === 6) {
+    drone = true;
+    showDrone();
+    if (locked()) document.exitPointerLock();
+    sound.launch(); toast("Mise à feu", 4000);
+  } else banner(`Palier ${level} livré`, NEWS[level], 5500);
+  save();
+}
+
+// ── Entrées ─────────────────────────────────────────────────────────────────
+const MOVE = { KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], ArrowLeft: [0, -1], KeyD: [0, 1], ArrowRight: [0, 1] };
+let lockedAt = 0;
+const cancel = () => game.tool(f[53] ? f[36] : 0);
+
+function pressed() {
+  mouse.down = true;
+  if (f[36] === REMOVE) return;
+  const r = act();
+  [mouse.sx, mouse.sy] = r === R.STARTED ? [f[57], f[58]] : [-1, -1];
+}
+function released() {
+  // Glisser d'une machine à l'autre vaut deux clics.
+  if (mouse.down && f[53] && mouse.sx > -999 && (f[57] !== mouse.sx || f[58] !== mouse.sy) && mouse.sx !== -1) act();
+  mouse.down = false;
+}
+const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Number(m[1]) + 9) % 10 : -1; };
+/** Touches quand un panneau est ouvert : la même touche le referme. */
+function panelKey(e, d) {
+  const same = { build: e.code === "KeyQ", inv: e.code === "Tab", mapD: e.key.toLowerCase() === "m", mach: e.code === "KeyE", hubD: e.code === "KeyE" }[d.id];
+  if (same && !e.repeat) { d.close(); e.preventDefault(); }
+  if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
+}
+function bindKeys() {
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (panel()) { panelKey(e, panel()); return; }
+    if (e.code === "Escape" && !e.repeat) { if (state === "play") { if (f[36]) cancel(); else pause(); } else if (state === "pause") play(); return; }
+    if (state !== "play") return;
+    const digit = digitOf(e.code);
+    if (MOVE[e.code] || e.code === "Space" || e.code === "KeyC" || e.code.startsWith("Shift")) keys.add(e.code);
+    else if (e.repeat) { if (e.code === "Tab") e.preventDefault(); return; }
+    else if (digit >= 0) { if (slots[digit]) choose(slots[digit]); }
+    else if (e.code === "KeyQ" || e.code === "KeyB") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
+    else if (e.code === "Tab") open("inv");
+    else if (e.code === "KeyF") { if (f[PLAYER + 18]) { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } } else choose(REMOVE); }
+    else if (e.code === "KeyR") { game.rotate(); sound.act(R.STARTED); }
+    else if (e.code === "KeyT") changeHeight();
+    else if (e.code === "KeyV") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour lancer le drone"); else setDrone(!drone); }
+    else if (e.code === "KeyE") interact();
+    else if (e.code === "KeyX") cancel();
+    else if (e.code === "Enter") ship();
+    else if (e.key.toLowerCase() === "m") openMap();
+    else return;
+    e.preventDefault();
+  });
+  addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "KeyE") digging = false; });
+}
+function openMap() { open("mapD"); fillMapSide(); refreshMap(); }
+function bindMouse() {
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("mousedown", (e) => {
+    if (coarse || state !== "play") return;
+    sound.unlock();
+    if (!drone && !locked()) { grab(); return; }
+    if (e.button === 0) pressed();
+    else if (e.button === 1) { e.preventDefault(); sample(); }
+    else if (e.button === 2 && f[36]) cancel();
+    else if (drone) mouse.turning = true;
+  });
+  addEventListener("mouseup", (e) => { if (coarse) return; if (e.button === 0) released(); else mouse.turning = false; });
+  addEventListener("mousemove", (e) => {
+    if (coarse) return;
+    mouse.x = (e.clientX / innerWidth) * 2 - 1;
+    mouse.y = 1 - (e.clientY / innerHeight) * 2;
+    if (state === "play" && (locked() || mouse.turning)) game.look(e.movementX * 0.0023, -e.movementY * 0.0023);
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (state !== "play") return;
+    if (drone) { game.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003)); return; }
+    // À pied, la molette tourne l'hologramme. La hauteur a sa propre touche : un effleurement du pavé tactile la changeait.
+    if (e.timeStamp - mouse.last < 110 || Math.abs(e.deltaY) < 4 || !f[36] || f[36] === REMOVE) return;
+    mouse.last = e.timeStamp;
+    game.rotate(e.deltaY < 0 ? 3 : 1);
+    sound.act(R.STARTED);
+  }, { passive: false });
+  document.addEventListener("pointerlockchange", () => {
+    if (locked()) { lockedAt = performance.now(); return; }
+    if (drone || state !== "play" || panel()) return;
+    // Une capture perdue aussitôt obtenue vient du navigateur, pas d'une demande de pause.
+    if (performance.now() - lockedAt < 400) toast("Cliquez dans l'image pour regarder autour de vous"); else pause();
+  });
+}
+function bindTouch() {
+  const touches = new Map();
+  let travel = 0;
+  const place = (t) => { mouse.x = drone ? (t.x / innerWidth) * 2 - 1 : 0; mouse.y = drone ? 1 - (t.y / innerHeight) * 2 : 0; game.pick(mouse.x, mouse.y, innerWidth / innerHeight); };
+  const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" || state !== "play") return;
+    sound.unlock();
+    if (!touches.size) travel = 0;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, stick: !drone && e.clientX < innerWidth / 2 });
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    const before = drone && touches.size === 2 ? spread() : null, dx = e.clientX - t.x, dy = e.clientY - t.y;
+    Object.assign(t, { x: e.clientX, y: e.clientY });
+    travel += Math.abs(dx) + Math.abs(dy);
+    if (!drone) {
+      // À pied : le pouce gauche marche, le droit regarde.
+      if (t.stick) { const x = (t.x - t.ox) / 55, y = (t.oy - t.y) / 55, l = Math.max(1, Math.hypot(x, y)); pad.x = x / l; pad.y = y / l; pad.run = l > 1.25; } else game.look(dx * 0.006, -dy * 0.006);
+    } else if (before) {
+      const now = spread();
+      game.zoom(before.d / Math.max(now.d, 1));
+      const turn = now.a - before.a;
+      if (Math.abs(turn) < 1) game.look(-turn, 0);
+      travel = 99;
+    } else if (touches.size === 1 && travel > 9) game.walk((dy / innerHeight) * 1.3, (-dx / innerHeight) * 1.1, 0, 1);
+  });
+  const up = (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    touches.delete(e.pointerId);
+    if (t.stick) pad.x = pad.y = 0;
+    if (e.type === "pointerup" && travel <= 9 && state === "play") {
+      place(t);
+      f = game.draw(innerWidth / innerHeight);
+      // Le doigt est levé : sans ça, l'aperçu resterait en rouge sur ce qu'on vient de poser.
+      if (act() === R.PLACED && drone) mouse.y = 50;
+    }
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  const holdButton = (id, on, off) => { $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); on(); }); for (const type of ["pointerup", "pointercancel", "pointerleave"]) $(id).addEventListener(type, off); };
+  holdButton("tUse", interact, () => { digging = false; });
+  holdButton("tJump", () => { pad.jump = true; }, () => { pad.jump = false; });
+  holdButton("tDive", () => { pad.dive = true; }, () => { pad.dive = false; });
+}
+function bindButtons() {
+  $("fresh").onclick = () => (saved ? $("sure").showModal() : fresh());
+  $("yes").onclick = () => { $("sure").close(); fresh(); };
+  $("no").onclick = () => $("sure").close();
+  $("cont").onclick = resumeSave;
+  $("resume").onclick = play;
+  $("onward").onclick = play;
+  $("quit").onclick = async () => { await save(); saved = await readSave(); $("cont").hidden = !saved; show("menu"); };
+  $("ship").onclick = () => { ship(); $("ship").blur(); };
+  $("drone").onclick = () => { setDrone(!drone); $("drone").blur(); };
+  $("bBuild").onclick = openBuild;
+  $("bInv").onclick = () => open("inv");
+  $("bMap").onclick = openMap;
+  $("menuB").onclick = pause;
+  $("tRotate").onclick = () => game.rotate();
+  $("tHeight").onclick = () => changeHeight();
+  $("tCancel").onclick = cancel;
+  $("touch").hidden = !coarse;
+  const mute = $("mute"), sync = () => mute.setAttribute("aria-pressed", String(sound.muted));
+  mute.onclick = () => { sound.toggle(); sync(); mute.textContent = sound.muted ? "Remettre le son" : "Couper le son"; };
+  sync();
+  const rate = $("rate"), showRate = () => { rate.textContent = swift ? "Images : rythme de l'écran" : "Images : 60 par seconde"; };
+  rate.onclick = () => { swift = !swift; try { localStorage.setItem("filon.swift", swift ? "1" : "0"); } catch {} showRate(); };
+  showRate();
+  if (sound.muted) mute.textContent = "Remettre le son";
+  labelKeys();
+}
+
+// ── Boucle ──────────────────────────────────────────────────────────────────
+const TICK = 1 / 30;
+/** Vrai : suivre l'écran, même à 120 Hz. Faux : 60 images par seconde environ, bien assez et deux fois moins de travail. */
+let swift = false, paused = false, skipped = 0, tickedAt = 0;
+try { swift = localStorage.getItem("filon.swift") === "1"; } catch {}
+const beats = [];
+/** Faut-il sauter ce rafraîchissement de l'écran ? On en garde un sur n, jamais moins de 58 par seconde : le rythme reste régulier. */
+function skip(now) {
+  beats.push(now - tickedAt);
+  tickedAt = now;
+  if (beats.length > 15) beats.shift();
+  if (swift && state === "play" && !panel()) { skipped = 0; return false; }
+  const period = beats.slice().sort((a, b) => a - b)[beats.length >> 1];
+  if (++skipped < Math.floor(17.2 / Math.max(period, 1))) return true;
+  skipped = 0;
+  return false;
+}
+let mapped = 0, last = 0, debt = 0, slow = 0, sinceSave = 0;
+function movePlayer(elapsed) {
+  let fwd = pad.y, side = pad.x;
+  for (const k of keys) if (MOVE[k]) { fwd += MOVE[k][0]; side += MOVE[k][1]; }
+  const l = Math.max(1, Math.hypot(fwd, side));
+  const flags = (keys.has("ShiftLeft") || keys.has("ShiftRight") || pad.run ? RUN : 0) | (keys.has("Space") || pad.jump ? JUMP : 0) | (keys.has("KeyC") || pad.dive ? CROUCH : 0) | (calm.matches ? CALM : 0);
+  // Les grands pas de temps sont découpés pour ne rien traverser.
+  for (let t = Math.min(elapsed, 0.1); t > 0; t -= 1 / 60) if (!coarse || !drone) game.walk(fwd / l, side / l, flags, Math.min(t, 1 / 60));
+}
+/** Geste maintenu, et ce qu'il rapporte. */
+function holdGesture(elapsed) {
+  const wreck = f[PLAYER + 22], item = f[45];
+  const what = crafting ? CRAFT : digging ? (wreck < 8 ? SEARCH : DIG) : mouse.down && f[36] === REMOVE && !panel() ? DISMANTLE : 0;
+  const r = game.hold(what, bench, elapsed);
+  if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
+  if (r === R.REMOVED) sound.act(r);
+  if (r === R.FOUND) { digging = false; sound.discover(); banner(`Épave fouillée : ${UPGRADE[wreck][1]}`, UPGRADE[wreck][0], 6000); gain(8, 40); gain(9, 25); gain(10, 60); save(); }
+}
+/** Sons et annonces déclenchés par les compteurs du joueur. */
+function react() {
+  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11) };
+  if (was) {
+    if (now.steps !== was.steps) sound.step(P(9) < -0.75);
+    if (now.lands !== was.lands) sound.land();
+    if (now.swim && !was.swim) sound.step(true);
+    if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
+    if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / 30)`); }
+    if (now.rescues !== was.rescues) toast("À bout de souffle. La base vous a récupéré.", 4000);
+    const met = now.places & ~was.places;
+    if (met) { sound.discover(); PLACE.forEach(([name], i) => { if ((met >> i) & 1) banner(`Région découverte (${ones(now.places)} / 6)`, name); }); }
+  }
+  was = now;
+  const under = f[17] < WATER, speed = P(18) ? Math.abs(P(21)) : P(0);
+  sound.ambience(P(21), P(18) > 0, P(2) ? 0.35 : under ? 0.12 : Math.min(0.09, Math.max(0, speed - 5) * 0.006), P(2) ? 1100 : under ? 180 : 600);
+}
+function refreshGauges() {
+  const P = (i) => f[PLAYER + i];
+  set("gAir", drone || P(10) > 0.995 ? -1 : Math.round(P(10) * 200), (v) => { $("gAir").hidden = v < 0; $("gAir").querySelector("b").style.transform = `scaleX(${v / 200})`; });
+  set("gJet", drone || f[48] < JET_TIER || P(18) ? -1 : Math.round(P(1) * 200), (v) => { $("gJet").hidden = v < 0; $("gJet").querySelector("b").style.transform = `scaleX(${v / 200})`; });
+  set("kmh", P(18) ? Math.round(Math.abs(P(21)) * 3.6) : -1, (v) => { $("speed").hidden = v < 0; $("kmh").textContent = v; });
+  set("ring", P(6) && P(6) !== CRAFT ? Math.round(P(5) * 60) / 60 : 0, (v) => { $("cross").firstElementChild.style.strokeDashoffset = 113.1 * (1 - v); });
+  set("cross", drone || P(18) > 0, (v) => { $("cross").style.visibility = v ? "hidden" : ""; });
+  set("bare", locked(), (v) => { $("tools").hidden = v; });
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (skip(now)) return;
+  const elapsed = Math.min((now - last) / 1000, 0.25);
+  last = now;
+  // En pause, tout est immobile : l'image déjà affichée suffit, sauf si la fenêtre change de taille.
+  if (state === "pause" && paused && !renderer.resized()) return;
+  paused = state === "pause";
+  const d = panel();
+  if (state === "play" || state === "win") {
+    for (debt += elapsed; debt >= TICK; debt -= TICK) game.simulate(TICK);
+  } else if (state === "menu") game.look(elapsed * 0.03, 0);
+  if (state === "play") {
+    movePlayer(elapsed);
+    if (!d) game.pick(drone ? mouse.x : 0, drone ? mouse.y : 0, canvas.clientWidth / canvas.clientHeight);
+    holdGesture(elapsed);
+  }
+  f = renderer.render();
+  if (state === "play") {
+    react();
+    refreshBar(); refreshHeld(); refreshOrder(); refreshGauges();
+    set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
+    drawCompass();
+    if (d?.id === "inv") refreshInventory();
+    if (d?.id === "mach") refreshMachine();
+    if (d?.id === "hubD") refreshHub();
+    if (d?.id === "mapD" && now - mapped > 200) { mapped = now; refreshMap(); }
+    sound.hum(Math.min(0.12, f[47] * 0.0012));
+    if ((sinceSave += elapsed) > 10) { sinceSave = 0; save(); }
+    if (f[51] > 11 && !won) {
+      won = true;
+      const t = Math.max(1, Math.round(f[19] / 60));
+      $("winP").textContent = `Votre usine l'a construite en ${t} minute${t > 1 ? "s" : ""}. L'île reste à explorer : ${ones(f[PLAYER + 12])} épaves fouillées sur 8, ${f[PLAYER + 13]} cristaux sur 30.`;
+      panel()?.close();
+      show("win");
+    }
+  }
+  if (elapsed > 0.024 && elapsed < 0.2) slow++; else slow = Math.max(0, slow - 1);
+  if (slow > 45) { slow = 0; renderer.lowerQuality(); }
+}
+

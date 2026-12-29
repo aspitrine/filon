@@ -1,0 +1,836 @@
+/// Regard, visée, et remplissage des tampons d'affichage.
+namespace filon
+
+pub const HEADER: u64 = 240
+/// Dans l'en-tête : instances par modèle, stock, repère de l'outil en main, état du joueur.
+const COUNTS: u64 = 84
+const STOCK: u64 = 148
+const POSE: u64 = 172
+const PLAYER: u64 = 188
+const FAR_SUN: u64 = 224
+pub const STRIDE: u64 = 12
+pub const MODELS: u64 = 53
+/// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
+pub const CAP: [u32; 53] = [
+    3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
+    1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
+    1800, 1800, 500, 500, 1,
+    300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
+    900, 1800, 900, 900, 700, 700,
+]
+
+const M_STRAIGHT: u64 = 0
+const M_LEFT: u64 = 1
+const M_RIGHT: u64 = 2
+const M_ROUTER: u64 = 3
+const M_CROSS: u64 = 4
+const M_MINER: u64 = 5
+const M_DRILL: u64 = 6
+const M_SMELTER: u64 = 7
+const M_MAKER: u64 = 8
+const M_PRESS: u64 = 9
+const M_ASSEMBLER: u64 = 10
+const M_ARM: u64 = 11
+const M_GENERATOR: u64 = 12
+const M_FAN: u64 = 13
+const M_HUB: u64 = 14
+const M_ROCKET: u64 = 15
+const M_PATCH: u64 = 16
+const M_INGOT: u64 = 17
+const M_PLATE: u64 = 18
+const M_ROD: u64 = 19
+const M_CHUNK: u64 = 20
+const M_COIL: u64 = 21
+const M_CRATE: u64 = 22
+const M_TREE: u64 = 23
+const M_ROCK: u64 = 24
+const M_ARROW: u64 = 25
+const M_MARK: u64 = 26
+const M_PUFF: u64 = 27
+const M_POLE: u64 = 28 // et 29 pour le deuxième étage
+const M_LIFT: u64 = 30 // et 31 pour deux étages d'un coup
+const M_GUN: u64 = 32
+const M_GIANT: u64 = 33
+const M_SHROOM: u64 = 34
+const M_CACTUS: u64 = 35
+const M_PALM: u64 = 36
+const M_REED: u64 = 37
+const M_CORAL: u64 = 38
+const M_WRECK: u64 = 39
+const M_GEM: u64 = 40
+const M_BUGGY: u64 = 41
+const M_BOAT: u64 = 42
+const M_FISH: u64 = 43
+const M_RAY: u64 = 44
+const M_GRASS: u64 = 45
+const M_BEACON: u64 = 46
+const M_PINE: u64 = 47
+/// Versions légères des arbres, au-delà de `DETAIL` mètres.
+const M_TREE_FAR: u64 = 48
+const M_GIANT_FAR: u64 = 49
+const M_PINE_FAR: u64 = 50
+const M_FERN: u64 = 51
+const M_KELP: u64 = 52
+const DETAIL: f32 = 42.0
+
+pub const DECK: f32 = 0.42
+/// Hauteur entre deux étages.
+pub const RISE: f32 = 2.0
+const EYE: f32 = 1.65
+
+pub fn item_color(item: u32) -> math.Vec3 {
+    match item {
+        IRON_ORE => math.Vec3.new(0.42, 0.20, 0.15),
+        COPPER_ORE => math.Vec3.new(0.75, 0.30, 0.10),
+        LIMESTONE => math.Vec3.new(0.72, 0.68, 0.55),
+        COAL => math.Vec3.new(0.035, 0.035, 0.045),
+        IRON => math.Vec3.new(0.50, 0.53, 0.58),
+        COPPER => math.Vec3.new(0.85, 0.36, 0.16),
+        STEEL => math.Vec3.new(0.20, 0.26, 0.36),
+        PLATE => math.Vec3.new(0.60, 0.64, 0.70),
+        ROD => math.Vec3.new(0.55, 0.58, 0.64),
+        SCREW => math.Vec3.new(0.80, 0.70, 0.40),
+        WIRE => math.Vec3.new(0.95, 0.42, 0.18),
+        CABLE => math.Vec3.new(0.06, 0.07, 0.09),
+        CONCRETE => math.Vec3.new(0.62, 0.61, 0.58),
+        REINFORCED => math.Vec3.new(0.26, 0.40, 0.62),
+        ROTOR => math.Vec3.new(0.75, 0.16, 0.12),
+        PIPE => math.Vec3.new(0.22, 0.30, 0.42),
+        FRAME => math.Vec3.new(0.95, 0.52, 0.08),
+        STATOR => math.Vec3.new(0.12, 0.55, 0.50),
+        MOTOR => math.Vec3.new(0.50, 0.20, 0.65),
+        _ => math.Vec3.ONE,
+    }
+}
+
+pub fn item_model(item: u32) -> u64 {
+    if item <= COAL { M_CHUNK } else if item <= STEEL { M_INGOT } else {
+        match item {
+            PLATE | REINFORCED => M_PLATE,
+            ROD | SCREW | PIPE => M_ROD,
+            WIRE | CABLE => M_COIL,
+            _ => M_CRATE,
+        }
+    }
+}
+
+pub fn paint(kind: u32) -> math.Vec3 {
+    match kind {
+        MINER => math.Vec3.new(0.90, 0.42, 0.06),
+        SMELTER => math.Vec3.new(0.72, 0.16, 0.08),
+        MAKER => math.Vec3.new(0.10, 0.36, 0.50),
+        ASSEMBLER => math.Vec3.new(0.16, 0.42, 0.26),
+        GENERATOR => math.Vec3.new(0.80, 0.52, 0.06),
+        BOAT => math.Vec3.new(0.80, 0.80, 0.76),
+        _ => math.Vec3.new(0.90, 0.42, 0.06),
+    }
+}
+
+/// Hauteur utile pour viser un bâtiment.
+fn tall(kind: u32) -> f32 {
+    match kind {
+        0 => 0.0,
+        BELT | CROSS | LIFT => 0.6,
+        ROUTER => 0.9,
+        MINER => 3.4,
+        SMELTER => 2.4,
+        _ => 2.3,
+    }
+}
+
+// ── Joueur ──────────────────────────────────────────────────────────────────
+
+fn heading(w: World) -> math.Vec3 {
+    let (sy, cy) = w.yaw.sin_cos()
+    let (sp, cp) = w.pitch.sin_cos()
+    math.Vec3.new(cy * cp, sp, sy * cp)
+}
+
+pub fn look(mut w: World, dyaw: f32, dpitch: f32) {
+    w.yaw += dyaw
+    if w.yaw > std.f32.PI { w.yaw -= std.f32.TAU }
+    if w.yaw < -std.f32.PI { w.yaw += std.f32.TAU }
+    let (lo, hi): (f32, f32) = if w.drone == 1 { (-1.45, -0.45) } else { (-1.5, 1.45) }
+    w.pitch = clampf(w.pitch + dpitch, lo, hi)
+    // L'outil suit le regard avec un léger retard.
+    w.body.lag_x = clampf(w.body.lag_x + dyaw * 0.25, -0.09, 0.09)
+    w.body.lag_y = clampf(w.body.lag_y + dpitch * 0.25, -0.09, 0.09)
+}
+
+/// Lance le drone, ou le rappelle : le joueur n'a pas bougé entre-temps.
+pub fn set_drone(mut w: World, on: bool) {
+    if on == (w.drone == 1) { return }
+    w.drone = if on { 1 } else { 0 }
+    w.pitch = if on { -0.95 } else { -0.1 }
+    if on {
+        w.ax = w.px
+        w.az = w.pz
+        return
+    }
+    w.px = w.ax
+    w.pz = w.az
+    if w.riding == 0 && blocked(w, w.px, w.pz, w.py) != 0 {
+        // Un chantier a pris la place : retour devant la base.
+        w.px = 44.0
+        w.pz = 54.5
+        w.py = 0.0
+        w.vy = 0.0
+    }
+}
+
+@derive(Copy)
+struct Cam { eye: math.Vec3, f: math.Vec3, r: math.Vec3, u: math.Vec3, tan: f32 }
+
+fn eye_of(w: World, f: math.Vec3, r: math.Vec3) -> math.Vec3 {
+    let soil = std.f32.max(ground(w, w.px, w.pz), WATER)
+    let e = math.Vec3.new(w.px, 0.0, w.pz)
+    if w.drone == 1 {
+        e = math.Vec3.new(w.px, std.f32.max(soil, 0.0), w.pz).sub(f.scale(w.zoom))
+    } else if w.riding != 0 {
+        // Caméra de poursuite.
+        e = math.Vec3.new(w.px, w.py + 1.9, w.pz).sub(f.scale(6.8 + 1.4 * w.body.rush))
+    } else {
+        let h = w.body
+        let step = h.gait * 0.05
+        return math.Vec3.new(w.px, EYE + w.py - h.low - h.dip + step * (h.phase * 2.0).cos(), w.pz).add(r.scale(step * 0.7 * h.phase.sin()))
+    }
+    math.Vec3.new(e.x, std.f32.max(e.y, std.f32.max(ground(w, e.x, e.z), WATER) + 0.5), e.z)
+}
+
+fn camera(w: World, aspect: f32) -> Cam {
+    let f = heading(w)
+    let r = math.Vec3.new(-w.yaw.sin(), 0.0, w.yaw.cos())
+    let eye = eye_of(w, f, r)
+    let half_fov: f32 = if w.drone == 1 { 0.42 } else { 0.60 + 0.055 * w.body.rush }
+    let tan = half_fov.sin() / half_fov.cos()
+    Cam { eye, f, r, u: r.cross(f), tan: if aspect < 1.0 { tan * 1.25 } else { tan } }
+}
+
+/// Lance un rayon depuis l'écran (coordonnées entre -1 et 1) et met à jour la case visée.
+pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
+    let c = camera(w, aspect)
+    let dir = c.f.add(c.r.scale(ndc_x * c.tan * aspect)).add(c.u.scale(ndc_y * c.tan)).normalize_or_zero()
+    let t: f32 = 0.0
+    let far: f32 = if w.drone == 1 { 160.0 } else { 18.0 }
+    // Pour mettre un bateau à l'eau, on vise la surface et non le fond.
+    let boating = w.tool == BOAT
+    let x: i32 = -1
+    let y: i32 = -1
+    let id: u32 = 0
+    while t < far {
+        let p = c.eye.add(dir.scale(t))
+        let cx = p.x.floor().to_i32()
+        let cy = p.z.floor().to_i32()
+        let here = struck(w, cx, cy, p)
+        if here != 0 || p.y <= std.f32.max(ground(w, p.x, p.z), if boating { WATER } else { -99.0 }) {
+            if inside(cx, cy) {
+                x = cx
+                y = cy
+                id = here
+            }
+            break
+        }
+        t += 0.12
+    }
+    if id == 0 && w.height > 0 && dir.y < -0.01 && (w.tool == BELT || w.tool == ROUTER) {
+        // Le curseur suit l'étage choisi et non le sol en dessous.
+        let q = c.eye.add(dir.scale((DECK + w.height.to_f32() * RISE - c.eye.y) / dir.y))
+        x = q.x.floor().to_i32()
+        y = q.z.floor().to_i32()
+        if !inside(x, y) || c.eye.sub(q).length() > far + 12.0 { x = -1 }
+    }
+    let moved = x != w.hx || y != w.hy || id != w.hover
+    w.hx = x
+    w.hy = y
+    w.hover = id
+    if moved { aim(mut w) }
+}
+
+/// Bâtiment de la case touché au point `p`, ou 0.
+fn struck(w: World, x: i32, y: i32, p: math.Vec3) -> u32 {
+    for z in 0..LEVELS {
+        let id = at_level(w, x, y, z)
+        if id == 0 { continue }
+        let b = w.blds[(id - 1).to_u64()]
+        let (lo, hi) = span(b.kind, b.z, b.z2)
+        let floor = lo.to_f32() * RISE
+        let top = if b.kind == LIFT {
+            hi.to_f32() * RISE + 0.6
+        } else if b.kind == HUB {
+            let (_, roof) = bulk(w, b, p.x, p.z)
+            roof
+        } else {
+            floor + tall(b.kind)
+        }
+        if p.y <= top && (p.y >= floor + 0.1 || lo == 0) { return id }
+    }
+    0
+}
+
+// ── Affichage ───────────────────────────────────────────────────────────────
+
+@derive(Copy)
+struct Inst {
+    p: math.Vec3, scale: f32 = 1.0,
+    /// Cosinus et sinus de l'angle autour de la verticale.
+    c: f32 = 1.0, s: f32 = 0.0, glow: f32 = 0.0, alpha: f32 = 1.0,
+    color: math.Vec3 = math.Vec3.ONE, extra: f32 = 0.0,
+}
+
+fn base_of(m: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..m { n += CAP[i].to_u64() }
+    n
+}
+
+/// Taille du tampon d'image, en flottants.
+pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
+
+fn emit(mut out: [f32], base: [u64; 53], m: u64, i: Inst) {
+    let n = out[COUNTS + m]
+    if n >= CAP[m].to_f32() { return }
+    let o = HEADER + (base[m] + n.to_u64()) * STRIDE
+    out[o] = i.p.x
+    out[o + 1] = i.p.y
+    out[o + 2] = i.p.z
+    out[o + 3] = i.scale
+    out[o + 4] = i.c
+    out[o + 5] = i.s
+    out[o + 6] = i.glow
+    out[o + 7] = i.alpha
+    out[o + 8] = i.color.x
+    out[o + 9] = i.color.y
+    out[o + 10] = i.color.z
+    out[o + 11] = i.extra
+    out[COUNTS + m] = n + 1.0
+}
+
+fn center(x: i32, y: i32) -> math.Vec3 { math.Vec3.new(x.to_f32() + 0.5, 0.0, y.to_f32() + 0.5) }
+
+fn put4(mut out: [f32], o: u64, v: math.Vec4) {
+    out[o] = v.x
+    out[o + 1] = v.y
+    out[o + 2] = v.z
+    out[o + 3] = v.w
+}
+fn put_mat(mut out: [f32], o: u64, m: math.Mat4) {
+    put4(mut out, o, m.x_axis)
+    put4(mut out, o + 4, m.y_axis)
+    put4(mut out, o + 8, m.z_axis)
+    put4(mut out, o + 12, m.w_axis)
+}
+
+pub const SUN: math.Vec3 = math.Vec3 { x: 0.48, y: 0.68, z: 0.55 }
+
+/// Vue du soleil : serrée autour du joueur pour des ombres nettes, large pour le lointain.
+fn sun_view(w: World, wide: bool) -> math.Mat4 {
+    let above = w.drone == 1
+    let reach: f32 = if above { clampf(w.zoom * (if wide { 1.9 } else { 0.75 }), 16.0, 130.0) } else if wide { 95.0 } else { 17.0 }
+    let ahead: f32 = if above { 0.0 } else if wide { 62.0 } else { 9.0 }
+    let mid = math.Vec3.new(w.px + w.yaw.cos() * ahead, if above { 0.0 } else { w.py }, w.pz + w.yaw.sin() * ahead)
+    // Calé sur la grille de la carte d'ombre, pour que les contours ne tremblent pas en marchant.
+    let d = SUN.normalize_or_zero()
+    let a = math.Vec3.Y.cross(d).normalize_or_zero()
+    let b = d.cross(a)
+    let step = reach / 1024.0
+    let u = mid.dot(a)
+    let e = mid.dot(b)
+    let o = mid.add(a.scale((u / step).floor() * step - u)).add(b.scale((e / step).floor() * step - e))
+    let view = math.Mat4.look_at_rh(o.add(d.scale(130.0)), o, math.Vec3.Y)
+    math.Mat4.orthographic_rh_no(-reach, reach, -reach, reach, 1.0, 290.0).mul(view)
+}
+
+/// Prépare une image complète. Renvoie le nombre de flottants utiles.
+pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
+    let base: [u64; 53] = [0; 53]
+    for m in 0..MODELS {
+        base[m] = base_of(m)
+        out[COUNTS + m] = 0.0
+    }
+    let c = camera(w, aspect)
+    let view = math.Mat4.look_at_rh(c.eye, c.eye.add(c.f), math.Vec3.Y)
+    let fov = 2.0 * std.f32.atan(c.tan)
+    put_mat(mut out, 0, math.Mat4.perspective_rh_no(fov, aspect, 0.08, 900.0).mul(view))
+    put4(mut out, 16, c.eye.extend(w.t))
+    put_mat(mut out, 20, sun_view(w, false))
+    put_mat(mut out, FAR_SUN, sun_view(w, true))
+    put4(mut out, 60, c.f.extend(0.0))
+    put4(mut out, 64, c.r.scale(c.tan * aspect).extend(0.0))
+    put4(mut out, 68, c.u.scale(c.tan).extend(0.0))
+    status(w, mut out)
+
+    for i in 0..NODES {
+        let n = NODE[i]
+        emit(mut out, base, M_PATCH, Inst { p: center(n.x, n.y), color: item_color(n.item) })
+    }
+    draw_nature(w, c, mut out, base)
+    for i in 0..w.top.to_u64() {
+        // Les bâtiments très lointains ne se verraient pas.
+        if w.blds[i].kind != 0 && far_from(w.blds[i].x.to_f32(), w.blds[i].y.to_f32(), c.eye.x, c.eye.z) < 260.0 { draw_bld(w, i, mut out, base) }
+    }
+    draw_cars(w, mut out, base)
+    draw_ghost(w, mut out, base)
+    if w.drone == 0 && w.riding == 0 && w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
+    HEADER + base_of(MODELS) * STRIDE
+}
+
+/// L'outil tenu en main, dans le repère de la caméra : x devant, y en haut, z à droite.
+fn draw_gun(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+    let b = w.body
+    let digging = b.what == DIG || b.what == SEARCH
+    let jab = if digging { 0.10 * (b.hold * std.f32.TAU).sin() } else { 0.0 }
+    let side = 0.27 - b.lag_x + 0.014 * b.gait * b.phase.sin()
+    let down = 0.25 + 0.40 * (1.0 - b.raise) - b.dip * 0.2 + b.lag_y + 0.012 * b.gait * (b.phase * 2.0).cos()
+    let at = c.eye.add(c.f.scale(0.66 + jab)).add(c.r.scale(side)).sub(c.u.scale(down))
+    put4(mut out, POSE, c.f.extend(0.0))
+    put4(mut out, POSE + 4, c.u.extend(0.0))
+    put4(mut out, POSE + 8, c.r.extend(0.0))
+    put4(mut out, POSE + 12, at.extend(1.0))
+    let color = if w.tool == REMOVE { math.Vec3.new(0.85, 0.06, 0.03) } else { math.Vec3.new(0.90, 0.42, 0.06) }
+    emit(mut out, base, M_GUN, Inst { p: math.Vec3.ZERO, scale: 0.85, color, glow: if digging { 1.0 } else { 0.35 } })
+}
+
+fn status(w: World, mut out: [f32]) {
+    out[36] = w.tool.to_f32()
+    out[37] = w.dir.to_f32()
+    let b = if w.hover != 0 { w.blds[(w.hover - 1).to_u64()] } else { NO_BLD }
+    out[38] = b.kind.to_f32()
+    out[39] = b.recipe.to_f32()
+    out[40] = b.t
+    out[41] = b.a.to_f32()
+    out[42] = b.b.to_f32()
+    out[43] = b.out.to_f32()
+    out[44] = b.busy
+    let n = if inside(w.hx, w.hy) { node_at(w.hx, w.hy) } else { NODES }
+    out[45] = if n < NODES { NODE[n].item.to_f32() } else { 0.0 }
+    out[46] = w.supply
+    out[47] = w.demand
+    out[48] = w.level.to_f32()
+    out[49] = if ready(w) { 1.0 } else { 0.0 }
+    out[50] = w.path_n.to_f32()
+    out[51] = w.launch
+    out[52] = w.drone.to_f32()
+    out[53] = w.laying.to_f32()
+    out[54] = w.path_state.to_f32()
+    out[55] = w.hover.to_f32()
+    out[56] = b.item0.to_f32()
+    out[57] = w.hx.to_f32()
+    out[58] = w.hy.to_f32()
+    out[59] = w.zoom
+    out[71] = w.height.to_f32()
+    let tally: [u32; 12] = [0; 12]
+    for i in 0..w.top.to_u64() { tally[w.blds[i].kind.to_u64()] += 1 }
+    for k in 0..12u64 { out[72 + k] = tally[k].to_f32() }
+    for k in 0..ITEMS { out[STOCK + k] = w.stock[k].to_f32() }
+    let h = w.body
+    out[PLAYER] = (h.vx * h.vx + h.vz * h.vz).sqrt()
+    out[PLAYER + 1] = h.fuel
+    out[PLAYER + 2] = h.thrust.to_f32()
+    out[PLAYER + 3] = h.steps.to_f32()
+    out[PLAYER + 4] = h.lands.to_f32()
+    out[PLAYER + 5] = h.hold
+    out[PLAYER + 6] = h.what.to_f32()
+    out[PLAYER + 7] = h.slide.to_f32()
+    out[PLAYER + 8] = if can_dig(w) { 1.0 } else { 0.0 }
+    out[PLAYER + 9] = w.py
+    out[PLAYER + 10] = h.breath
+    out[PLAYER + 11] = h.swim.to_f32()
+    out[PLAYER + 12] = w.found.to_f32()
+    out[PLAYER + 13] = ones(w.gems).to_f32()
+    out[PLAYER + 14] = w.places.to_f32()
+    out[PLAYER + 15] = biome(w, w.px, w.pz).to_f32()
+    out[PLAYER + 16] = w.bumps.to_f32()
+    out[PLAYER + 17] = w.rescues.to_f32()
+    out[PLAYER + 18] = w.riding.to_f32()
+    out[PLAYER + 19] = near_car(w).to_f32()
+    let car = w.cars[(if w.riding != 0 { w.riding - 1 } else if near_car(w) != 0 { near_car(w) - 1 } else { 0 }).to_u64()]
+    out[PLAYER + 20] = car.kind.to_f32()
+    out[PLAYER + 21] = if w.riding != 0 { car.speed } else { 0.0 }
+    out[PLAYER + 22] = near_wreck(w).to_f32()
+    out[PLAYER + 23] = belt_speed(w)
+    out[PLAYER + 24] = w.px
+    out[PLAYER + 25] = w.pz
+    out[PLAYER + 26] = if n >= POOR && n < NODES { 1.0 } else { 0.0 }
+}
+
+/// La case voisine alimente-t-elle (x, y) en allant vers `m` ?
+fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
+    let id = at_level(w, x - dx(m), y - dy(m), z)
+    if id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    if b.kind == BELT || b.kind == LIFT { return b.dir == m && b.z2 == z }
+    if b.kind == ROUTER || b.kind == CROSS { return true }
+    z == 0 && has_exit(b.kind) && b.dir == m && exit_x(b) == x && exit_y(b) == y
+}
+
+fn belt_model(w: World, b: Bld) -> u64 {
+    if feeds(w, b.x, b.y, b.z, b.dir) { return M_STRAIGHT }
+    let left = feeds(w, b.x, b.y, b.z, (b.dir + 1) % 4)
+    let right = feeds(w, b.x, b.y, b.z, (b.dir + 3) % 4)
+    if left == right { M_STRAIGHT } else if left { M_LEFT } else { M_RIGHT }
+}
+
+/// Position d'un objet entré vers `m`, sortant vers `d`, à l'avancement `t`.
+fn ride(x: i32, y: i32, m: u32, d: u32, t: f32) -> (math.Vec3, f32) {
+    let o = center(x, y)
+    let vx = dx(d).to_f32()
+    let vz = dy(d).to_f32()
+    if m == d { return (math.Vec3.new(o.x + vx * (t - 0.5), DECK, o.z + vz * (t - 0.5)), 0.0) }
+    let ux = dx(m).to_f32()
+    let uz = dy(m).to_f32()
+    let (s, c) = (t * std.f32.HALF_PI).sin_cos()
+    let p = math.Vec3.new(
+        o.x + 0.5 * (vx - ux) - 0.5 * c * vx + 0.5 * s * ux, DECK,
+        o.z + 0.5 * (vz - uz) - 0.5 * c * vz + 0.5 * s * uz,
+    )
+    (p, t)
+}
+
+/// Objet dans un élévateur : entrée, montée ou descente, puis sortie.
+fn draw_lifted(mut out: [f32], base: [u64; 53], b: Bld, item: u32, m: u32, t: f32) {
+    let k = clampf((t - 0.25) * 2.0, 0.0, 1.0)
+    let back_off = clampf(0.5 - t * 2.0, 0.0, 0.5)
+    let ahead = clampf(t * 2.0 - 1.5, 0.0, 0.5)
+    let o = center(b.x, b.y)
+    let p = math.Vec3.new(
+        o.x - dx(m).to_f32() * back_off + dx(b.dir).to_f32() * ahead,
+        DECK + RISE * (b.z.to_f32() * (1.0 - k) + b.z2.to_f32() * k),
+        o.z - dy(m).to_f32() * back_off + dy(b.dir).to_f32() * ahead,
+    )
+    emit(mut out, base, item_model(item), Inst { p, c: dx(b.dir).to_f32(), s: dy(b.dir).to_f32(), color: item_color(item) })
+}
+
+/// Poteau sous un convoyeur en hauteur, si rien ne gêne dessous.
+fn draw_pole(w: World, mut out: [f32], base: [u64; 53], x: i32, y: i32, z: u32, like: Inst) {
+    if z == 0 { return }
+    for k in 0..z { if at_level(w, x, y, k) != 0 { return } }
+    let g = center(x, y)
+    emit(mut out, base, M_POLE + z.to_u64() - 1, Inst { p: g, ..like })
+}
+
+fn draw_item(mut out: [f32], base: [u64; 53], item: u32, x: i32, y: i32, z: u32, m: u32, d: u32, t: f32) {
+    let (q0, bend) = ride(x, y, m, d, t)
+    let p = q0.add(math.Vec3.new(0.0, z.to_f32() * RISE, 0.0))
+    let ax = dx(m).to_f32() * (1.0 - bend) + dx(d).to_f32() * bend
+    let az = dy(m).to_f32() * (1.0 - bend) + dy(d).to_f32() * bend
+    let q = (ax * ax + az * az).sqrt() + 0.0001
+    emit(mut out, base, item_model(item), Inst { p, c: ax / q, s: az / q, color: item_color(item) })
+}
+
+fn draw_bld(w: World, i: u64, mut out: [f32], base: [u64; 53]) {
+    let b = w.blds[i]
+    let (lo, hi) = span(b.kind, b.z, b.z2)
+    let p = center(b.x, b.y).add(math.Vec3.new(0.0, lo.to_f32() * RISE, 0.0))
+    let c = dx(b.dir).to_f32()
+    let s = dy(b.dir).to_f32()
+    let doomed = w.tool == REMOVE && w.hover == i.to_u32() + 1
+    let color = if doomed { math.Vec3.new(1.0, 0.05, 0.03) } else { paint(b.kind) }
+    let body = Inst { p, c, s, color, glow: b.busy, extra: if doomed { 2.0 } else if w.age[i] < 1.0 { 3.0 + clampf(w.age[i], 0.0, 1.0) } else { 0.0 } }
+    if half(b.kind) == 0 && ((b.x + b.y) % 2 == 0 || b.kind != BELT) { draw_pole(w, mut out, base, b.x, b.y, lo, body) }
+    match b.kind {
+        LIFT => {
+            emit(mut out, base, M_LIFT + (hi - lo).to_u64() - 1, body)
+            if b.item0 != 0 { draw_lifted(mut out, base, b, b.item0, b.from0, b.pos0) }
+            if b.item1 != 0 { draw_lifted(mut out, base, b, b.item1, b.from1, b.pos1) }
+        }
+        BELT => {
+            emit(mut out, base, belt_model(w, b), body)
+            if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.dir, b.pos0) }
+            if b.item1 != 0 { draw_item(mut out, base, b.item1, b.x, b.y, b.z, b.from1, b.dir, b.pos1) }
+        }
+        ROUTER => emit(mut out, base, M_ROUTER, body)
+        CROSS => {
+            emit(mut out, base, M_CROSS, body)
+            if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.from0, b.pos0) }
+            if b.item1 != 0 { draw_item(mut out, base, b.item1, b.x, b.y, b.z, b.from1, b.from1, b.pos1) }
+        }
+        MINER => {
+            emit(mut out, base, M_MINER, body)
+            let (sn, cs) = b.spin.sin_cos()
+            emit(mut out, base, M_DRILL, Inst { p: p.add(math.Vec3.new(0.0, 0.12 * (b.spin * 2.0).sin(), 0.0)), c: cs, s: sn })
+        }
+        SMELTER => {
+            emit(mut out, base, M_SMELTER, body)
+            smoke(w, i, mut out, base, p.add(v(0.0, 3.42, 0.0)), b.busy, 0.55)
+        }
+        MAKER => {
+            emit(mut out, base, M_MAKER, body)
+            let drop = 0.38 * (0.5 + 0.5 * (b.spin * 1.0).cos())
+            emit(mut out, base, M_PRESS, Inst { p: p.add(math.Vec3.new(0.0, drop, 0.0)), c, s, color })
+        }
+        ASSEMBLER => {
+            emit(mut out, base, M_ASSEMBLER, body)
+            let (sn, cs) = b.spin.sin_cos()
+            emit(mut out, base, M_ARM, Inst { p, c: cs, s: sn, color })
+        }
+        GENERATOR => {
+            emit(mut out, base, M_GENERATOR, body)
+            let (sn, cs) = (b.spin * 1.5).sin_cos()
+            emit(mut out, base, M_FAN, Inst { p: local(p, c, s, 0.72, 1.60, 0.0), c: cs, s: sn })
+            smoke(w, i, mut out, base, local(p, c, s, -0.8, 3.7, 0.65), b.busy, 0.8)
+            smoke(w, i + 7, mut out, base, local(p, c, s, -0.8, 3.7, -0.65), b.busy, 0.8)
+        }
+        HUB => {
+            emit(mut out, base, M_HUB, Inst { p, color, glow: 1.0 })
+            let up = 0.45 * w.launch * w.launch
+            if up < 260.0 {
+                emit(mut out, base, M_ROCKET, Inst { p: math.Vec3.new(p.x + 0.9, 0.55 + up, p.z + 0.9), color, glow: if w.launch > 0.0 { 3.0 } else { 0.0 } })
+            }
+            if w.launch > 0.0 && w.launch < 14.0 {
+                for k in 0..60u64 {
+                    let a = k.to_f32() * 2.4
+                    let age = ((w.launch * 0.7 + k.to_f32() * 0.137) % 1.0)
+                    let r = age * (2.0 + (k % 5).to_f32() * 1.5)
+                    let y = if k % 3 == 0 { std.f32.max(0.55 + up - age * 9.0, 0.3) } else { 0.4 + age }
+                    emit(mut out, base, M_PUFF, Inst {
+                        p: math.Vec3.new(p.x + 0.9 + a.cos() * r, y, p.z + 0.9 + a.sin() * r),
+                        scale: 0.5 + age * 1.8, alpha: (1.0 - age) * 0.7, color: math.Vec3.new(0.95, 0.88, 0.80),
+                    })
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Point du repère d'un bâtiment vers le monde.
+fn local(p: math.Vec3, c: f32, s: f32, x: f32, y: f32, z: f32) -> math.Vec3 {
+    math.Vec3.new(p.x + c * x - s * z, p.y + y, p.z + s * x + c * z)
+}
+
+fn smoke(w: World, i: u64, mut out: [f32], base: [u64; 53], p: math.Vec3, busy: f32, dark: f32) {
+    if busy < 0.05 { return }
+    for k in 0..5u64 {
+        let age = (w.t * 0.28 + k.to_f32() * 0.2 + i.to_f32() * 0.37) % 1.0
+        let sway = 0.25 * (age * 5.0 + i.to_f32()).sin()
+        let shade = 0.75 - dark * 0.5
+        emit(mut out, base, M_PUFF, Inst {
+            p: math.Vec3.new(p.x + age * 1.3 + sway * age, p.y + age * 3.2, p.z + age * 0.4), scale: 0.22 + age * 0.75,
+            alpha: (1.0 - age) * 0.55 * busy, color: math.Vec3.new(shade, shade, shade * 1.03),
+        })
+    }
+}
+
+fn flora_model(kind: u32, near_by: bool) -> u64 {
+    match kind {
+        TREE => if near_by { M_TREE } else { M_TREE_FAR },
+        PINE => if near_by { M_PINE } else { M_PINE_FAR },
+        ROCK => M_ROCK,
+        GIANT => if near_by { M_GIANT } else { M_GIANT_FAR },
+        SHROOM => M_SHROOM,
+        CACTUS => M_CACTUS,
+        PALM => M_PALM,
+        REED => M_REED,
+        KELP => M_KELP,
+        _ => M_CORAL,
+    }
+}
+
+/// Dessus d'un rocher : nu au désert, moussu ailleurs, enneigé au sommet.
+fn rock_cover(t: Tree) -> f32 {
+    let (a, b) = climate(t.x, t.z)
+    if b > 0.35 { 2.0 } else if a > 0.3 { 0.0 } else { 1.0 }
+}
+
+fn flora_color(t: Tree, k: f32) -> math.Vec3 {
+    let base = match t.kind {
+        TREE => math.Vec3.new(0.080, 0.135, 0.040),
+        PINE => math.Vec3.new(0.075, 0.150, 0.095),
+        GIANT => math.Vec3.new(0.050, 0.100, 0.034),
+        SHROOM => if k < 0.4 { math.Vec3.new(0.12, 0.55, 0.62) } else if k < 0.75 { math.Vec3.new(0.62, 0.16, 0.30) } else { math.Vec3.new(0.55, 0.42, 0.85) },
+        CACTUS => math.Vec3.new(0.155, 0.225, 0.105),
+        PALM => math.Vec3.new(0.085, 0.135, 0.038),
+        REED => math.Vec3.new(0.130, 0.150, 0.050),
+        KELP => math.Vec3.new(0.10, 0.20, 0.06),
+        CORAL => if k < 0.35 { math.Vec3.new(0.90, 0.24, 0.20) } else if k < 0.7 { math.Vec3.new(0.95, 0.55, 0.12) } else { math.Vec3.new(0.60, 0.22, 0.70) },
+        _ => {
+            let (a, _) = climate(t.x, t.z)
+            if a > 0.3 { math.Vec3.new(0.44, 0.30, 0.18) } else { math.Vec3.new(0.30, 0.275, 0.25) }
+        }
+    }
+    base.scale(0.8 + 0.4 * k)
+}
+
+/// Un point est-il à dessiner ? Derrière la caméra, seules comptent les ombres proches.
+fn visible(c: Cam, x: f32, z: f32, far: f32) -> bool {
+    let vx = x - c.eye.x
+    let vz = z - c.eye.z
+    let d2 = vx * vx + vz * vz
+    d2 < 900.0 || d2 < far * far && vx * c.f.x + vz * c.f.z > 0.0
+}
+
+/// Végétation, épaves, cristaux, faune et herbe.
+fn draw_nature(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+    for i in 0..TREES {
+        let t = w.trees[i]
+        if t.scale <= 0.0 || !visible(c, t.x, t.z, if t.kind == GIANT { 420.0 } else if t.kind == REED || t.kind == KELP || t.kind == CORAL { 110.0 } else { 260.0 }) { continue }
+        let (s, k) = t.yaw.sin_cos()
+        let tone = (t.yaw * 5.0).sin().abs()
+        let size = if t.kind == KELP { t.scale * 2.0 } else { t.scale }
+        let near_by = far_from(t.x, t.z, c.eye.x, c.eye.z) < DETAIL
+        emit(mut out, base, flora_model(t.kind, near_by), Inst { p: math.Vec3.new(t.x, ground(w, t.x, t.z) - 0.05, t.z), scale: size, c: k, s, color: flora_color(t, tone), extra: 1.0, glow: if t.kind == SHROOM { 0.6 } else if t.kind == ROCK { rock_cover(t) } else { 0.0 } })
+    }
+    for i in 0..WRECKS {
+        let e = WRECK[i]
+        let (s, k) = (i.to_f32() * 1.9).sin_cos()
+        let p = math.Vec3.new(e.x, ground(w, e.x, e.z), e.z)
+        let full = !has_up(w, i.to_u32())
+        emit(mut out, base, M_WRECK, Inst { p, c: k, s, color: math.Vec3.new(0.90, 0.42, 0.06), glow: if full { 1.0 } else { 0.0 } })
+        // Un trait de lumière signale de loin les épaves encore pleines.
+        if full { emit(mut out, base, M_BEACON, Inst { p, color: math.Vec3.new(0.2, 1.0, 0.85), alpha: 0.30 + 0.12 * (w.t * 2.0).sin(), extra: 2.0 }) }
+    }
+    for i in 0..GEMS {
+        if (w.gems >> i.to_u32()) & 1 == 1 { continue }
+        let (x, z) = gem_at(i)
+        let (s, k) = (w.t * 0.9 + i.to_f32()).sin_cos()
+        emit(mut out, base, M_GEM, Inst { p: math.Vec3.new(x, ground(w, x, z) + 0.9 + 0.12 * (w.t * 1.6 + i.to_f32()).sin(), z), c: k, s, color: math.Vec3.new(0.25, 0.85, 1.0), glow: 1.0 })
+    }
+    // Raies volantes, en grands cercles au-dessus de l'île.
+    for i in 0..5u64 {
+        let a = w.t * 0.045 + i.to_f32() * 1.257
+        let r = 95.0 + 22.0 * i.to_f32()
+        let turn = a + std.f32.HALF_PI
+        emit(mut out, base, M_RAY, Inst {
+            p: math.Vec3.new(48.0 + r * a.cos(), 44.0 + 6.0 * i.to_f32() + 3.0 * (w.t * 0.3 + i.to_f32()).sin(), 48.0 + r * a.sin()),
+            scale: 1.0 + 0.25 * i.to_f32(), c: turn.cos(), s: turn.sin(), color: math.Vec3.new(0.30, 0.36, 0.48), extra: 1.0, glow: 0.9,
+        })
+    }
+    if w.drone == 1 { return }
+    draw_fish(w, c, mut out, base)
+    draw_grass(w, c, mut out, base)
+}
+
+/// Le cercle parcouru par un banc reste-t-il partout en eau assez profonde ?
+fn roomy(w: World, x: f32, z: f32, r: f32) -> bool {
+    for i in 0..16u64 {
+        let (s, c) = (i.to_f32() * std.f32.TAU / 16.0).sin_cos()
+        if ground(w, x + r * c, z + r * s) > WATER - 1.1 || ground(w, x + 0.7 * r * c, z + 0.7 * r * s) > WATER - 1.1 { return false }
+    }
+    true
+}
+
+fn draw_fish(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+    let cx = (c.eye.x / 12.0).floor().to_i32()
+    let cz = (c.eye.z / 12.0).floor().to_i32()
+    for j in -3..4i32 {
+        for i in -3..4i32 {
+            let k = hash(cx + i, cz + j)
+            let x = ((cx + i).to_f32() + 0.5) * 12.0
+            let z = ((cz + j).to_f32() + 0.5) * 12.0
+            let deep = ground(w, x, z)
+            if k < 0.35 || deep > -2.6 || !roomy(w, x, z, 2.95 + 2.0 * k) { continue }
+            for q in 0..4u64 {
+                let a = w.t * (0.35 + 0.3 * k) + q.to_f32() * 0.42 + k * 40.0
+                let r = 2.6 + 0.35 * (q % 2).to_f32() + 2.0 * k
+                let px = x + r * a.cos()
+                let pz = z + r * a.sin()
+                let turn = a + std.f32.HALF_PI
+                let y = clampf(mix(deep + 0.7, WATER - 0.8, k * 0.8) + 0.25 * (a * 2.0 + q.to_f32()).sin(), ground(w, px, pz) + 0.4, WATER - 0.35)
+                emit(mut out, base, M_FISH, Inst {
+                    p: math.Vec3.new(px, y, pz), scale: 0.7 + 0.6 * hash(cx + i + 5, cz + j), c: turn.cos(), s: turn.sin(),
+                    color: if k < 0.6 { math.Vec3.new(0.95, 0.50, 0.08) } else if k < 0.8 { math.Vec3.new(0.15, 0.45, 0.90) } else { math.Vec3.new(0.85, 0.85, 0.30) }, glow: 1.0,
+                })
+            }
+        }
+    }
+}
+
+/// Touffes d'herbe autour du joueur, toujours aux mêmes endroits.
+fn draw_grass(w: World, c: Cam, mut out: [f32], base: [u64; 53]) {
+    let cx = (c.eye.x / 0.62).floor().to_i32()
+    let cz = (c.eye.z / 0.62).floor().to_i32()
+    for j in -40..41i32 {
+        for i in -40..41i32 {
+            if i * i + j * j > 1600 { continue }
+            let k = hash(cx + i, cz + j)
+            let x = ((cx + i).to_f32() + k) * 0.62
+            let z = ((cz + j).to_f32() + (k * 17.0) % 1.0) * 0.62
+            if i * i + j * j > 9 && (x - c.eye.x) * c.f.x + (z - c.eye.z) * c.f.z < 0.0 { continue }
+            let (a, b) = climate(x, z)
+            let rich = 0.80 - 0.86 * std.f32.max(a, 0.0) - 0.70 * std.f32.max(b, 0.0) + 0.15 * std.f32.max(-a, 0.0)
+            let h = ground(w, x, z)
+            if k > rich || h < WATER + 0.45 || b > 0.30 || at(w, x.floor().to_i32(), z.floor().to_i32()) != 0 { continue }
+            if (ground(w, x + 0.7, z) - h).abs() + (ground(w, x, z + 0.7) - h).abs() > 0.75 { continue }
+            let (s, co) = (k * 50.0).sin_cos()
+            let fade = clampf((40.0 - ((i * i + j * j).to_f32()).sqrt()) / 13.0, 0.0, 1.0)
+            let tone = 0.75 + 0.5 * ((k * 31.0) % 1.0)
+            let dry = std.f32.max(a, 0.0)
+            let color = math.Vec3.new(mix(0.075, 0.20, dry), mix(0.105, 0.155, dry), mix(0.028, 0.070, dry)).add(math.Vec3.new(-0.030, -0.018, -0.006).scale(std.f32.max(-a, 0.0)))
+            // En forêt, une touffe sur douze est une fougère.
+            let plant = if a < -0.4 && k < 0.08 { M_FERN } else { M_GRASS }
+            emit(mut out, base, plant, Inst { p: math.Vec3.new(x, h - 0.02, z), scale: (0.55 + 0.6 * ((k * 53.0) % 1.0)) * fade, c: co, s, color: color.scale(tone), extra: 1.0 })
+        }
+    }
+}
+
+/// `extra` à 5 : `glow` et `alpha` transportent le tangage et le roulis.
+fn draw_cars(w: World, mut out: [f32], base: [u64; 53]) {
+    for i in 0..CARS {
+        let c = w.cars[i]
+        if c.kind == 0 { continue }
+        let y = if c.kind == BOAT && w.riding != i.to_u32() + 1 { WATER + 0.06 * (w.t * 1.5 + i.to_f32()).sin() } else { c.y }
+        emit(mut out, base, if c.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(c.x, y, c.z), c: c.yaw.cos(), s: c.yaw.sin(), color: paint(c.kind), glow: c.pitch, alpha: c.roll, extra: 5.0 })
+        // Gerbe d'écume ou poussière derrière un véhicule lancé.
+        if c.speed.abs() > 4.0 && w.riding == i.to_u32() + 1 && (c.kind == BOAT || c.y < ground(w, c.x, c.z) + 0.2) {
+            for q in 0..9u64 {
+                let age = (w.t * 1.4 + q.to_f32() * 0.111) % 1.0
+                let back_off = 1.4 + age * c.speed.abs() * 0.35
+                let side = (if q % 2 == 0 { 0.7 } else { -0.7 }) * (1.0 + age)
+                let white: f32 = if c.kind == BOAT { 0.95 } else { 0.55 }
+                emit(mut out, base, M_PUFF, Inst {
+                    p: math.Vec3.new(c.x - c.yaw.cos() * back_off - c.yaw.sin() * side, y + 0.15 + age * 0.5, c.z - c.yaw.sin() * back_off + c.yaw.cos() * side),
+                    scale: 0.25 + age * 1.1, alpha: (1.0 - age) * 0.5, color: math.Vec3.new(white, white * 0.95, white * 0.88),
+                })
+            }
+        }
+    }
+}
+
+fn draw_ghost(w: World, mut out: [f32], base: [u64; 53]) {
+    let color = match w.path_state {
+        1 => math.Vec3.new(0.10, 0.85, 0.75),
+        3 => math.Vec3.new(1.0, 0.60, 0.05),
+        _ => math.Vec3.new(1.0, 0.08, 0.05),
+    }
+    for i in 0..w.path_n.to_u64() {
+        let st = w.path[i]
+        if is_car(st.kind) {
+            let p = center(st.x, st.y)
+            emit(mut out, base, if st.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(p.x, car_floor(w, st.kind, p.x, p.z) + 0.03, p.z), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 })
+            continue
+        }
+        let (lo, hi) = span(st.kind, st.z, st.z2)
+        let g = Inst { p: center(st.x, st.y).add(math.Vec3.new(0.0, 0.015 + lo.to_f32() * RISE, 0.0)), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 }
+        let m = match st.kind {
+            MINER => M_MINER,
+            SMELTER => M_SMELTER,
+            MAKER => M_MAKER,
+            ROUTER => M_ROUTER,
+            ASSEMBLER => M_ASSEMBLER,
+            GENERATOR => M_GENERATOR,
+            CROSS => M_CROSS,
+            LIFT => M_LIFT + (hi - lo).to_u64() - 1,
+            _ => if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT },
+        }
+        emit(mut out, base, m, g)
+        if half(st.kind) == 0 { draw_pole(w, mut out, base, st.x, st.y, lo, g) }
+        let h = half(st.kind)
+        let lone = st.kind == BELT && (i % 3 == 0 || i + 1 == w.path_n.to_u64())
+        if has_exit(st.kind) || lone {
+            let up: f32 = if h == 0 { 0.75 } else { 0.5 }
+            let far = if h == 0 { 0.0 } else { h.to_f32() + 1.0 }
+            emit(mut out, base, M_ARROW, Inst { p: local(g.p, g.c, g.s, far, up, 0.0), c: g.c, s: g.s, color, alpha: 0.95, extra: 2.0 })
+        }
+    }
+    if w.tool == 0 && w.hover != 0 {
+        let b = w.blds[(w.hover - 1).to_u64()]
+        let (lo, _) = span(b.kind, b.z, b.z2)
+        let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * RISE, 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
+        emit(mut out, base, M_MARK, mark)
+        if has_exit(b.kind) {
+            let c = dx(b.dir).to_f32()
+            let s = dy(b.dir).to_f32()
+            emit(mut out, base, M_ARROW, Inst { p: local(mark.p, c, s, 2.0, 1.25, 0.0), c, s, color: mark.color, extra: 2.0 })
+        }
+    }
+}

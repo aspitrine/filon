@@ -1,0 +1,412 @@
+/// Formes de base des modèles : volumes biseautés, tournés, tubulaires, galbés, et cartes de feuillage.
+/// Triangles de 8 flottants par sommet : position, normale, matière, puis un repère qui dépend de
+/// la matière (défilement du tapis, arête usée à 1, ou coordonnées de texture d'une carte).
+namespace filon
+
+// Matières, interprétées par le shader.
+const PAINT: f32 = 0.0
+const DARK: f32 = 1.0
+const FIRE: f32 = 2.0
+const RUBBER: f32 = 3.0
+const METAL: f32 = 4.0
+const BARK: f32 = 5.0
+const CREAM: f32 = 6.0
+const SCREEN: f32 = 7.0
+const HAZARD: f32 = 8.0
+const LEAF: f32 = 9.0
+const GLOW: f32 = 10.0
+const GLASS: f32 = 11.0
+/// Carte de feuillage découpée dans l'atlas.
+const CARD: f32 = 12.0
+const STONE: f32 = 13.0
+/// Métal teinté par la couleur de l'objet.
+const ALLOY: f32 = 14.0
+/// Lampe toujours allumée.
+const LAMP: f32 = 15.0
+/// Dalle d'instrumentation avec coordonnées normalisées.
+const DISPLAY: f32 = 16.0
+const TREAD: f32 = 17.0
+
+fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3 { x, y, z } }
+
+fn vert(mut out: [f32], n: u64, p: math.Vec3, q: math.Vec3, mat: f32, u: f32) {
+    let o = n * 8
+    out[o] = p.x
+    out[o + 1] = p.y
+    out[o + 2] = p.z
+    out[o + 3] = q.x
+    out[o + 4] = q.y
+    out[o + 5] = q.z
+    out[o + 6] = mat
+    out[o + 7] = u
+}
+
+/// Quadrilatère a-b-c-d ; `u` défile de l'arête a-d vers l'arête b-c.
+fn quad(mut out: [f32], n: u64, a: math.Vec3, b: math.Vec3, c: math.Vec3, d: math.Vec3, nrm: math.Vec3, mat: f32, u0: f32, u1: f32) -> u64 {
+    vert(mut out, n, a, nrm, mat, u0)
+    vert(mut out, n + 1, b, nrm, mat, u1)
+    vert(mut out, n + 2, c, nrm, mat, u1)
+    vert(mut out, n + 3, a, nrm, mat, u0)
+    vert(mut out, n + 4, c, nrm, mat, u1)
+    vert(mut out, n + 5, d, nrm, mat, u0)
+    // Deux bords du tapis, y compris dans les virages. Le décalage se décode avant interpolation.
+    if mat == TREAD {
+        out[(n + 2) * 8 + 7] += 2.0
+        out[(n + 4) * 8 + 7] += 2.0
+        out[(n + 5) * 8 + 7] += 2.0
+    }
+    n + 6
+}
+
+/// Quadrilatère lissé : une normale à chaque coin.
+fn patch4(mut out: [f32], n: u64, a: math.Vec3, na: math.Vec3, b: math.Vec3, nb: math.Vec3, c: math.Vec3, nc: math.Vec3, d: math.Vec3, nd: math.Vec3, mat: f32, u: f32) -> u64 {
+    vert(mut out, n, a, na, mat, u)
+    vert(mut out, n + 1, b, nb, mat, u)
+    vert(mut out, n + 2, c, nc, mat, u)
+    vert(mut out, n + 3, a, na, mat, u)
+    vert(mut out, n + 4, c, nc, mat, u)
+    vert(mut out, n + 5, d, nd, mat, u)
+    n + 6
+}
+
+fn least(a: f32, b: f32, c: f32) -> f32 { std.f32.min(a, std.f32.min(b, c)) }
+
+/// Pavé aux arêtes adoucies, de centre (x, y, z) et de demi-côtés (a, b, c).
+fn slab(mut out: [f32], n0: u64, x: f32, y: f32, z: f32, a: f32, b: f32, c: f32, mat: f32) -> u64 {
+    block(mut out, n0, x, y, z, a, b, c, std.f32.min(least(a, b, c) * 0.42, 0.05), mat)
+}
+
+/// Pavé dont le biseau `r` se choisit. Les normales passent d'une face à l'autre : la lumière
+/// glisse sur l'arête au lieu de s'y casser.
+fn block(mut out: [f32], n0: u64, x: f32, y: f32, z: f32, a: f32, b: f32, c: f32, r: f32, mat: f32) -> u64 {
+    let n = n0
+    let o = v(x, y, z)
+    // Sans biseau, les faces doivent se rejoindre jusque dans les coins.
+    let inset: f32 = if r < 0.004 { 0.0 } else { r }
+    let ia = a - inset
+    let ib = b - inset
+    let ic = c - inset
+    for k in 0..2u64 {
+        let s: f32 = if k == 0 { -1.0 } else { 1.0 }
+        n = quad(mut out, n, v(x + s * a, y - ib, z - ic), v(x + s * a, y - ib, z + ic), v(x + s * a, y + ib, z + ic), v(x + s * a, y + ib, z - ic), v(s, 0.0, 0.0), mat, 0.0, 0.0)
+        n = quad(mut out, n, v(x - ia, y + s * b, z - ic), v(x + ia, y + s * b, z - ic), v(x + ia, y + s * b, z + ic), v(x - ia, y + s * b, z + ic), v(0.0, s, 0.0), mat, 0.0, 0.0)
+        n = quad(mut out, n, v(x - ia, y - ib, z + s * c), v(x + ia, y - ib, z + s * c), v(x + ia, y + ib, z + s * c), v(x - ia, y + ib, z + s * c), v(0.0, 0.0, s), mat, 0.0, 0.0)
+    }
+    if r < 0.004 { return n }
+    for k in 0..4u64 {
+        let s: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let t: f32 = if k < 2 { -1.0 } else { 1.0 }
+        let nx = v(s, 0.0, 0.0)
+        let ny = v(0.0, s, 0.0)
+        let oy = v(0.0, t, 0.0)
+        let oz = v(0.0, 0.0, t)
+        n = patch4(mut out, n, o.add(v(-ia, s * b, t * ic)), ny, o.add(v(ia, s * b, t * ic)), ny, o.add(v(ia, s * ib, t * c)), oz, o.add(v(-ia, s * ib, t * c)), oz, mat, 1.0)
+        n = patch4(mut out, n, o.add(v(s * a, -ib, t * ic)), nx, o.add(v(s * a, ib, t * ic)), nx, o.add(v(s * ia, ib, t * c)), oz, o.add(v(s * ia, -ib, t * c)), oz, mat, 1.0)
+        n = patch4(mut out, n, o.add(v(s * a, t * ib, -ic)), nx, o.add(v(s * a, t * ib, ic)), nx, o.add(v(s * ia, t * b, ic)), oy, o.add(v(s * ia, t * b, -ic)), oy, mat, 1.0)
+        for q in 0..2u64 {
+            let w: f32 = if q == 0 { -1.0 } else { 1.0 }
+            vert(mut out, n, o.add(v(w * a, s * ib, t * ic)), v(w, 0.0, 0.0), mat, 1.0)
+            vert(mut out, n + 1, o.add(v(w * ia, s * b, t * ic)), v(0.0, s, 0.0), mat, 1.0)
+            vert(mut out, n + 2, o.add(v(w * ia, s * ib, t * c)), v(0.0, 0.0, t), mat, 1.0)
+            n += 3
+        }
+    }
+    n
+}
+
+/// Profilé selon x, biseauté seulement en long : deux profilés voisins se raccordent sans joint.
+fn rail(mut out: [f32], n0: u64, x0: f32, x1: f32, y: f32, z: f32, b: f32, c: f32, r: f32, mat: f32) -> u64 {
+    let n = n0
+    for i in 0..4u64 {
+        let (s0, c0) = (i.to_f32() * std.f32.HALF_PI).sin_cos()
+        // Face, puis arête qui la relie à la suivante.
+        let fy = (if s0.abs() > 0.5 { s0 * b } else { 0.0 })
+        let fz = (if c0.abs() > 0.5 { c0 * c } else { 0.0 })
+        let ty = (if s0.abs() > 0.5 { 0.0 } else { (b - r) * c0 })
+        let tz = (if s0.abs() > 0.5 { (c - r) * -s0 } else { 0.0 })
+        let nrm = v(0.0, s0, c0)
+        n = quad(mut out, n, v(x0, y + fy - ty, z + fz - tz), v(x1, y + fy - ty, z + fz - tz), v(x1, y + fy + ty, z + fz + tz), v(x0, y + fy + ty, z + fz + tz), nrm, mat, 0.0, 0.0)
+        let (s1, c1) = ((i + 1).to_f32() * std.f32.HALF_PI).sin_cos()
+        let nex = v(0.0, s1, c1)
+        let gy = (if s1.abs() > 0.5 { s1 * b } else { s0 * (b - r) })
+        let gz = (if c1.abs() > 0.5 { c1 * c } else { c0 * (c - r) })
+        let hy = (if s0.abs() > 0.5 { s0 * b } else { s1 * (b - r) })
+        let hz = (if c0.abs() > 0.5 { c0 * c } else { c1 * (c - r) })
+        n = patch4(mut out, n, v(x0, y + hy, z + hz), nrm, v(x1, y + hy, z + hz), nrm, v(x1, y + gy, z + gz), nex, v(x0, y + gy, z + gz), nex, mat, 1.0)
+    }
+    n
+}
+
+/// Échange les axes pour coucher une forme : 0 = selon x, 1 = debout, 2 = selon z.
+fn lay(axis: u32, p: math.Vec3) -> math.Vec3 { if axis == 0 { v(p.y, p.x, p.z) } else if axis == 1 { p } else { v(p.x, p.z, p.y) } }
+
+/// Bande de révolution entre deux cercles, avec les pentes de normale voulues à chaque bout.
+fn band(mut out: [f32], n0: u64, axis: u32, o: math.Vec3, r0: f32, h0: f32, m0: (f32, f32), r1: f32, h1: f32, m1: (f32, f32), sides: u64, mat: f32, u: f32) -> u64 {
+    let n = n0
+    let (a0, b0) = m0
+    let (a1, b1) = m1
+    for i in 0..sides {
+        let (s0, c0) = (std.f32.TAU * i.to_f32() / sides.to_f32()).sin_cos()
+        let (s1, c1) = (std.f32.TAU * (i + 1).to_f32() / sides.to_f32()).sin_cos()
+        n = patch4(mut out, n,
+            o.add(lay(axis, v(c0 * r0, h0, s0 * r0))), lay(axis, v(c0 * a0, b0, s0 * a0)), o.add(lay(axis, v(c1 * r0, h0, s1 * r0))), lay(axis, v(c1 * a0, b0, s1 * a0)),
+            o.add(lay(axis, v(c1 * r1, h1, s1 * r1))), lay(axis, v(c1 * a1, b1, s1 * a1)), o.add(lay(axis, v(c0 * r1, h1, s0 * r1))), lay(axis, v(c0 * a1, b1, s0 * a1)), mat, u)
+    }
+    n
+}
+
+fn unit2(a: f32, b: f32) -> (f32, f32) {
+    let l = (a * a + b * b).sqrt() + 0.000001
+    (a / l, b / l)
+}
+
+/// Tronc de cône fermé aux bords chanfreinés, de base `o`, de rayons `r0` puis `r1`, de longueur `h`.
+fn cone(mut out: [f32], n0: u64, axis: u32, o: math.Vec3, r0: f32, r1: f32, h: f32, sides: u64, mat: f32) -> u64 {
+    let n = n0
+    let side = unit2(h, r0 - r1)
+    let e0 = least(0.035, h * 0.25, r0 * 0.3)
+    let e1 = least(0.035, h * 0.25, r1 * 0.3)
+    n = band(mut out, n, axis, o, 0.0, 0.0, (0.0, -1.0), r0 - e0, 0.0, (0.0, -1.0), sides, mat, 0.0)
+    n = band(mut out, n, axis, o, r0 - e0, 0.0, (0.0, -1.0), r0, e0, side, sides, mat, 1.0)
+    n = band(mut out, n, axis, o, r0, e0, side, r1, h - e1, side, sides, mat, 0.0)
+    n = band(mut out, n, axis, o, r1, h - e1, side, r1 - e1, h, (0.0, 1.0), sides, mat, 1.0)
+    band(mut out, n, axis, o, r1 - e1, h, (0.0, 1.0), 0.0, h, (0.0, 1.0), sides, mat, 0.0)
+}
+
+/// Forme tournée : `p` donne `m` couples (rayon, hauteur). Les angles doux sont lissés, les autres marqués.
+fn lathe(mut out: [f32], n0: u64, axis: u32, o: math.Vec3, p: [f32; 24], m: u64, sides: u64, mat: f32) -> u64 {
+    let n = n0
+    for k in 0..m - 1 {
+        let here = turned(p, k)
+        let before = if k > 0 { blend2(here, turned(p, k - 1)) } else { here }
+        let after = if k + 2 < m { blend2(here, turned(p, k + 1)) } else { here }
+        n = band(mut out, n, axis, o, p[k * 2], p[k * 2 + 1], before, p[k * 2 + 2], p[k * 2 + 3], after, sides, mat, 0.0)
+    }
+    n
+}
+fn turned(p: [f32; 24], k: u64) -> (f32, f32) { unit2(p[k * 2 + 3] - p[k * 2 + 1], p[k * 2] - p[k * 2 + 2]) }
+fn blend2(p: (f32, f32), q: (f32, f32)) -> (f32, f32) {
+    let (a, b) = p
+    let (c, d) = q
+    if a * c + b * d < 0.45 { p } else { unit2(a + c, b + d) }
+}
+
+/// Couronne : un tuyau refermé en cercle de rayon `r`, d'épaisseur `e`.
+fn ring(mut out: [f32], n0: u64, axis: u32, o: math.Vec3, r: f32, e: f32, sides: u64, mat: f32) -> u64 {
+    let n = n0
+    for k in 0..8u64 {
+        let (s0, c0) = (std.f32.TAU * k.to_f32() / 8.0).sin_cos()
+        let (s1, c1) = (std.f32.TAU * (k + 1).to_f32() / 8.0).sin_cos()
+        n = band(mut out, n, axis, o, r + e * c0, e * s0, (c0, s0), r + e * c1, e * s1, (c1, s1), sides, mat, 0.0)
+    }
+    n
+}
+
+/// Tuyau courbe de `a` à `c`, attiré par `b`, de rayon `r0` puis `r1`. `ribs` creuse des cannelures.
+fn hose(mut out: [f32], n0: u64, a: math.Vec3, b: math.Vec3, c: math.Vec3, r0: f32, r1: f32, segs: u64, sides: u64, ribs: f32, mat: f32) -> u64 {
+    let n = n0
+    let ref_up = if (c.sub(a)).normalize_or_zero().y.abs() > 0.8 { v(1.0, 0.0, 0.0) } else { math.Vec3.Y }
+    for i in 0..segs {
+        let t0 = i.to_f32() / segs.to_f32()
+        let t1 = (i + 1).to_f32() / segs.to_f32()
+        for k in 0..sides {
+            let q0 = std.f32.TAU * k.to_f32() / sides.to_f32()
+            let q1 = std.f32.TAU * (k + 1).to_f32() / sides.to_f32()
+            let (p00, m00) = on_hose(a, b, c, r0, r1, ref_up, t0, q0, ribs)
+            let (p10, m10) = on_hose(a, b, c, r0, r1, ref_up, t1, q0, ribs)
+            let (p11, m11) = on_hose(a, b, c, r0, r1, ref_up, t1, q1, ribs)
+            let (p01, m01) = on_hose(a, b, c, r0, r1, ref_up, t0, q1, ribs)
+            n = patch4(mut out, n, p00, m00, p10, m10, p11, m11, p01, m01, mat, 0.0)
+        }
+    }
+    n
+}
+fn on_hose(a: math.Vec3, b: math.Vec3, c: math.Vec3, r0: f32, r1: f32, ref_up: math.Vec3, t: f32, q: f32, ribs: f32) -> (math.Vec3, math.Vec3) {
+    let u = 1.0 - t
+    let p = a.scale(u * u).add(b.scale(2.0 * u * t)).add(c.scale(t * t))
+    let along = b.sub(a).scale(u).add(c.sub(b).scale(t)).normalize_or_zero()
+    let side = along.cross(ref_up).normalize_or_zero()
+    let up = side.cross(along)
+    let (s, k) = q.sin_cos()
+    let m = side.scale(k).add(up.scale(s))
+    let groove = if ribs > 0.0 { 1.0 + 0.10 * (q * ribs).cos() } else { 1.0 }
+    // La normale suit les cannelures.
+    let tilt = if ribs > 0.0 { 0.10 * ribs * (q * ribs).sin() } else { 0.0 }
+    (p.add(m.scale((r0 * u + r1 * t) * groove)), m.add(up.scale(k).sub(side.scale(s)).scale(tilt)).normalize_or_zero())
+}
+
+/// Barre droite et ronde entre deux points.
+fn bar(mut out: [f32], n: u64, a: math.Vec3, b: math.Vec3, r: f32, mat: f32) -> u64 { hose(mut out, n, a, a.add(b).scale(0.5), b, r, r, 1, 8, 0.0, mat) }
+
+/// Coque galbée : `m` sections le long de l'axe. Chacune donne position, hauteur du centre,
+/// demi-hauteur, demi-largeur, et carrure (0 = ovale, 1 = carré arrondi).
+fn hull(mut out: [f32], n0: u64, axis: u32, o: math.Vec3, p: [f32; 60], m: u64, sides: u64, mat: f32) -> u64 {
+    let n = n0
+    let rows = (m - 1) * 3
+    let last = (m - 1).to_f32()
+    for i in 0..rows {
+        let t0 = i.to_f32() / 3.0
+        let t1 = (i + 1).to_f32() / 3.0
+        for k in 0..sides {
+            let q0 = std.f32.TAU * k.to_f32() / sides.to_f32()
+            let q1 = std.f32.TAU * (k + 1).to_f32() / sides.to_f32()
+            n = patch4(mut out, n,
+                o.add(lay(axis, on_hull(p, m, t0, q0))), hull_normal(axis, p, m, t0, q0, last), o.add(lay(axis, on_hull(p, m, t1, q0))), hull_normal(axis, p, m, t1, q0, last),
+                o.add(lay(axis, on_hull(p, m, t1, q1))), hull_normal(axis, p, m, t1, q1, last), o.add(lay(axis, on_hull(p, m, t0, q1))), hull_normal(axis, p, m, t0, q1, last), mat, 0.0)
+        }
+    }
+    // Bouts fermés.
+    for e in 0..2u64 {
+        let t: f32 = if e == 0 { 0.0 } else { last }
+        let nrm = lay(axis, v(0.0, if e == 0 { -1.0 } else { 1.0 }, 0.0))
+        let j = (if e == 0 { 0 } else { m - 1 }) * 5
+        let mid = o.add(lay(axis, v(p[j + 1], p[j], 0.0)))
+        for k in 0..sides {
+            vert(mut out, n, mid, nrm, mat, 0.0)
+            vert(mut out, n + 1, o.add(lay(axis, on_hull(p, m, t, std.f32.TAU * k.to_f32() / sides.to_f32()))), nrm, mat, 0.0)
+            vert(mut out, n + 2, o.add(lay(axis, on_hull(p, m, t, std.f32.TAU * (k + 1).to_f32() / sides.to_f32()))), nrm, mat, 0.0)
+            n += 3
+        }
+    }
+    n
+}
+fn curve(p: [f32; 60], m: u64, t: f32, c: u64) -> f32 {
+    let i = clampf(t.floor(), 0.0, (m - 2).to_f32()).to_u64()
+    let k = t - i.to_f32()
+    let b = p[i * 5 + c]
+    let d = p[i * 5 + 5 + c]
+    let a = if i > 0 { p[i * 5 - 5 + c] } else { b }
+    let e = if i + 2 < m { p[i * 5 + 10 + c] } else { d }
+    // Courbe passant par toutes les sections, sans dépasser aux bouts.
+    let s0 = (d - a) * 0.5
+    let s1 = (e - b) * 0.5
+    b + k * (s0 + k * (3.0 * (d - b) - 2.0 * s0 - s1 + k * (2.0 * (b - d) + s0 + s1)))
+}
+fn on_hull(p: [f32; 60], m: u64, t: f32, q: f32) -> math.Vec3 {
+    let (s, c) = q.sin_cos()
+    let sq = 1.0 / (c * c * c * c + s * s * s * s).sqrt().sqrt()
+    let k = 1.0 + (sq - 1.0) * curve(p, m, t, 4)
+    v(curve(p, m, t, 1) + s * k * std.f32.max(curve(p, m, t, 2), 0.001), curve(p, m, t, 0), c * k * std.f32.max(curve(p, m, t, 3), 0.001))
+}
+fn hull_normal(axis: u32, p: [f32; 60], m: u64, t: f32, q: f32, last: f32) -> math.Vec3 {
+    let along = on_hull(p, m, std.f32.min(t + 0.08, last), q).sub(on_hull(p, m, std.f32.max(t - 0.08, 0.0), q))
+    let around = on_hull(p, m, t, q + 0.05).sub(on_hull(p, m, t, q - 0.05))
+    let (s, c) = q.sin_cos()
+    let out_ward = v(s, 0.0, c)
+    let r = along.cross(around).normalize_or_zero()
+    let f = if r.length_sq() < 0.5 { out_ward } else if r.dot(out_ward) < 0.0 { r.neg() } else { r }
+    lay(axis, f)
+}
+
+/// Bulle lisse ou à peine déformée.
+fn lump(mut out: [f32], n0: u64, o: math.Vec3, r: math.Vec3, rough: f32, sides: u64, rows: u64, mat: f32) -> u64 {
+    let n = n0
+    for j in 0..rows {
+        for i in 0..sides {
+            let (a, na) = on_lump(o, r, rough, i, j, sides, rows)
+            let (b, nb) = on_lump(o, r, rough, i + 1, j, sides, rows)
+            let (c, nc) = on_lump(o, r, rough, i + 1, j + 1, sides, rows)
+            let (d, nd) = on_lump(o, r, rough, i, j + 1, sides, rows)
+            n = patch4(mut out, n, a, na, b, nb, c, nc, d, nd, mat, 0.0)
+        }
+    }
+    n
+}
+fn on_lump(o: math.Vec3, r: math.Vec3, rough: f32, i: u64, j: u64, sides: u64, rows: u64) -> (math.Vec3, math.Vec3) {
+    let q = std.f32.TAU * (i % sides).to_f32() / sides.to_f32()
+    let (s, c) = q.sin_cos()
+    let (sp, cp) = (std.f32.PI * j.to_f32() / rows.to_f32()).sin_cos()
+    let bump = 1.0 + rough * (q * 3.0 + o.x * 7.0).sin() * sp * (cp * 4.0 + o.z * 5.0).cos()
+    (o.add(v(c * sp * r.x * bump, cp * r.y * bump, s * sp * r.z * bump)), v(c * sp / r.x, cp / r.y, s * sp / r.z).normalize_or_zero())
+}
+
+/// Rocher : un bloc taillé par des plans aux arêtes émoussées, puis érodé.
+fn boulder(mut out: [f32], n0: u64, o: math.Vec3, r: math.Vec3, seed: i32, sides: u64, rows: u64, mat: f32) -> u64 {
+    let n = n0
+    for j in 0..rows {
+        for i in 0..sides {
+            let q0 = std.f32.TAU * i.to_f32() / sides.to_f32()
+            let q1 = std.f32.TAU * ((i + 1) % sides).to_f32() / sides.to_f32()
+            let h0 = std.f32.PI * j.to_f32() / rows.to_f32()
+            let h1 = std.f32.PI * (j + 1).to_f32() / rows.to_f32()
+            n = patch4(mut out, n, on_rock(o, r, seed, q0, h0), rock_normal(r, seed, q0, h0), on_rock(o, r, seed, q1, h0), rock_normal(r, seed, q1, h0),
+                on_rock(o, r, seed, q1, h1), rock_normal(r, seed, q1, h1), on_rock(o, r, seed, q0, h1), rock_normal(r, seed, q0, h1), mat, 0.0)
+        }
+    }
+    n
+}
+fn on_rock(o: math.Vec3, r: math.Vec3, seed: i32, q: f32, h: f32) -> math.Vec3 {
+    let (s, c) = q.sin_cos()
+    let (sh, ch) = h.sin_cos()
+    let d = v(c * sh, ch, s * sh)
+    let k: f32 = 1.16
+    for i in 0..11i32 {
+        let a = hash(seed, i * 3) * std.f32.TAU
+        let y = hash(seed, i * 3 + 1) * 2.0 - 1.0
+        let w = (1.0 - y * y).sqrt()
+        let f = d.dot(v(a.cos() * w, y, a.sin() * w))
+        if f > 0.25 {
+            // Minimum adouci entre la forme et le plan de coupe.
+            let cut = (0.66 + 0.26 * hash(seed, i * 3 + 2)) / f
+            let m = clampf(0.5 + (k - cut) / 0.07, 0.0, 1.0)
+            k = mix(k, cut, m) - 0.0175 * m * (1.0 - m)
+        }
+    }
+    k += 0.07 * (noise(d.x * 3.1 + seed.to_f32() * 1.7, d.z * 3.1 + d.y * 2.3) - 0.5)
+    o.add(v(d.x * r.x * k, d.y * r.y * k, d.z * r.z * k))
+}
+fn rock_normal(r: math.Vec3, seed: i32, q: f32, h: f32) -> math.Vec3 {
+    let z = math.Vec3.ZERO
+    let (s, c) = q.sin_cos()
+    let (sh, ch) = h.sin_cos()
+    let dir = v(c * sh, ch, s * sh)
+    if sh < 0.05 { return v(0.0, if ch > 0.0 { 1.0 } else { -1.0 }, 0.0) }
+    let a = on_rock(z, r, seed, q + 0.07, h).sub(on_rock(z, r, seed, q - 0.07, h))
+    let b = on_rock(z, r, seed, q, h + 0.05).sub(on_rock(z, r, seed, q, h - 0.05))
+    let m = a.cross(b).normalize_or_zero()
+    if m.length_sq() < 0.5 { dir } else if m.dot(dir) < 0.0 { m.neg() } else { m }
+}
+
+/// Carte de feuillage : centre du bas `o`, largeur 2 × `side`, hauteur `up`, tuile 0 à 3 de l'atlas.
+/// La normale vient du volume de la couronne, pour un éclairage doux.
+fn card(mut out: [f32], n: u64, o: math.Vec3, side: math.Vec3, up: math.Vec3, tile: u64, nrm: math.Vec3) -> u64 {
+    let a = (tile % 2).to_f32() * 0.5
+    let b = (tile / 2).to_f32() * 0.5
+    let lo = o.sub(side)
+    let hi = o.add(side)
+    let e: f32 = 0.004
+    vert(mut out, n, lo, nrm, CARD, uv(a + e, b + e))
+    vert(mut out, n + 1, hi, nrm, CARD, uv(a + 0.5 - e, b + e))
+    vert(mut out, n + 2, hi.add(up), nrm, CARD, uv(a + 0.5 - e, b + 0.5 - e))
+    vert(mut out, n + 3, lo, nrm, CARD, uv(a + e, b + e))
+    vert(mut out, n + 4, hi.add(up), nrm, CARD, uv(a + 0.5 - e, b + 0.5 - e))
+    vert(mut out, n + 5, lo.add(up), nrm, CARD, uv(a + e, b + 0.5 - e))
+    n + 6
+}
+/// Deux coordonnées dans un seul flottant ; le shader les sépare avant interpolation.
+fn uv(u: f32, w: f32) -> f32 { (u * 1000.0).floor() + clampf(w, 0.0, 0.999) }
+
+/// Bouquet de cartes remplissant un ovale : `count` cartes de demi-largeur `size`.
+fn crown(mut out: [f32], n0: u64, o: math.Vec3, r: math.Vec3, count: u64, size: f32, tile: u64, seed: i32) -> u64 {
+    let n = n0
+    for i in 0..count {
+        let k = i.to_i32()
+        let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / count.to_f32()
+        let w = (1.0 - y * y).sqrt()
+        let (s, c) = (i.to_f32() * 2.39996 + seed.to_f32()).sin_cos()
+        let d = v(c * w, y, s * w)
+        let depth = 0.62 + 0.38 * hash(seed, k)
+        let at = o.add(v(d.x * r.x * depth, d.y * r.y * depth, d.z * r.z * depth))
+        // Orientation : à peu près tangente à la couronne, avec du désordre.
+        let wob = v(hash(k, seed + 1) - 0.5, hash(k, seed + 2) - 0.5, hash(k, seed + 3) - 0.5)
+        let face = d.add(wob.scale(1.3)).normalize_or_zero()
+        let side = face.cross(v(0.12, 1.0, 0.07)).normalize_or_zero()
+        let up = side.cross(face)
+        let (st, ct) = (hash(k, seed + 4) * std.f32.TAU).sin_cos()
+        let e = size * (0.75 + 0.5 * hash(k, seed + 5))
+        let sx = side.scale(ct).add(up.scale(st)).scale(e)
+        let ux = up.scale(ct).sub(side.scale(st)).scale(2.0 * e)
+        n = card(mut out, n, at.sub(ux.scale(0.5)), sx, ux, tile, d.add(v(0.0, 0.55, 0.0)).normalize_or_zero())
+    }
+    n
+}

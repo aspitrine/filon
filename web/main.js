@@ -1,0 +1,224 @@
+// Pont entre le navigateur et le module Blood : entrées, interface, son et sauvegarde.
+// Aucune règle du jeu ici ; elles sont toutes dans game/*.blood.
+const $ = (id) => document.getElementById(id);
+const canvas = $("view");
+const coarse = matchMedia("(pointer: coarse)").matches;
+
+const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", "Lingot de fer", "Lingot de cuivre", "Lingot d'acier", "Plaque de fer", "Tige de fer", "Vis",
+  "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur"];
+const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
+const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
+const GROUPS = [["Production", [1, 3, 4, 6]], ["Logistique", [2, 5]], ["Énergie", [7]], ["Véhicules", [12, 13]]];
+const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
+const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
+const LEVEL = ["au sol", "1er étage", "2e étage"];
+const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Décollage"];
+const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse débloquée", "Acier, tubes et châssis débloqués", "Stator et moteur débloqués"];
+const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
+const RUN = 1, JUMP = 2, CROUCH = 4, CALM = 8, DIG = 1, DISMANTLE = 2, CRAFT = 3, SEARCH = 4, JET_TIER = 3;
+const R = { NOTHING: 0, PLACED: 1, BLOCKED: 2, LACKING: 3, STARTED: 4, REMOVED: 5, OPENED: 6, GAINED: 7, FOUND: 8 };
+const SAVE = "filon.save";
+const number = new Intl.NumberFormat("fr-FR");
+
+// ── Module Blood ────────────────────────────────────────────────────────────
+async function loadGame() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const w = instance.exports;
+  w.__wasm_call_ctors?.();
+  const alloc = (n) => { const p = w.blood_alloc(n, 16) >>> 0; if (!p) throw new Error("Mémoire insuffisante."); return p; };
+  const size = w.g_size(), kept = w.g_kept(), frameFloats = w.g_frame(), scratchFloats = LAND * LAND * 8;
+  const world = alloc(size), frame = alloc(frameFloats * 4), scratch = alloc(scratchFloats * 4);
+  let pixels = 0;
+  const view = (p, n) => new Float32Array(w.memory.buffer, p, n);
+  const n = w.g_tables(scratch, scratchFloats) >>> 0, table = view(scratch, n).slice();
+  const row = (i) => table.subarray(i * 9, i * 9 + 9);
+  const lots = (r) => [[r[3], r[4]], [r[5], r[6]], [r[7], r[8]]].filter(([, k]) => k > 0);
+  return {
+    frameFloats, size,
+    color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = row(i); return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
+    recipes: Array.from({ length: 16 }, (_, id) => { const r = row(24 + id); return { id, machine: r[0], tier: r[1], time: r[2], a: r[3], na: r[4], b: r[5], nb: r[6], out: r[7], n: r[8] }; }),
+    kinds: Array.from({ length: 14 }, (_, k) => { const r = row(40 + k); return { tier: r[0], watts: r[1], cost: lots(r) }; }),
+    orders: Array.from({ length: 6 }, (_, k) => lots(row(54 + k))),
+    paint: (k) => Array.from(row(60 + k).subarray(0, 3)),
+    itemLook: (i) => ({ model: row(i)[3], color: Array.from(row(i).subarray(0, 3)) }),
+    nodes: Array.from({ length: 28 }, (_, k) => { const r = row(74 + k); return { x: r[0] + 0.5, z: r[1] + 0.5, item: r[2], rich: r[3] === 1 }; }),
+    wrecks: Array.from({ length: 8 }, (_, k) => ({ x: row(102 + k)[0], z: row(102 + k)[1] })),
+    reset: (seed) => { w.g_reset(world, seed); w.g_shape(world); },
+    hold: (what, arg, dt) => w.g_hold(world, what, arg, dt) >>> 0,
+    warp: (x, z) => w.g_warp(world, x, z),
+    board: () => w.g_board(world) === 1,
+    pack: () => w.g_pack(world) === 1,
+    seen() { w.g_seen(world, scratch, scratchFloats); return view(scratch, 4096); },
+    walk: (f, s, flags, dt) => w.g_walk(world, f, s, flags, dt),
+    simulate: (dt) => w.g_simulate(world, dt),
+    look: (x, y) => w.g_look(world, x, y),
+    drone: (on) => w.g_drone(world, on ? 1 : 0),
+    zoom: (k) => w.g_zoom(world, k),
+    pick: (x, y, a) => w.g_pick(world, x, y, a),
+    tool: (t) => w.g_tool(world, t),
+    click: () => w.g_click(world) >>> 0,
+    height: (z) => w.g_height(world, z),
+    rotate: (turn = 1) => w.g_rotate(world, turn),
+    setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
+    ship: () => w.g_ship(world) === 1,
+    draw(a) { w.g_draw(world, a, frame, frameFloats); return view(frame, frameFloats); },
+    terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
+    model(id) { return view(scratch, (w.g_model(id, scratch, scratchFloats) >>> 0) * 8); },
+    base: (id) => w.g_base(id) >>> 0,
+    texture(which, side) { const n = side * side * 4; pixels ||= alloc(1024 * 1024 * 4); w.g_texture(which, pixels, n); return new Uint8Array(w.memory.buffer, pixels, n); },
+    bytes: () => new Uint8Array(w.memory.buffer, world, kept),
+    /** Charge une sauvegarde, en convertissant celles des versions précédentes. Faux si elle est illisible. */
+    restore(b) {
+      const version = this.readable(b);
+      if (!version) return false;
+      let ok = true;
+      if (version === 3) this.bytes().set(b);
+      else {
+        const old = alloc(b.length);
+        new Uint8Array(w.memory.buffer, old, b.length).set(b);
+        ok = w[`g_from_v${version}`](old, world) === 1;
+        w.blood_free(old, b.length);
+      }
+      w.g_shape(world);
+      w.g_tool(world, 0);
+      return ok;
+    },
+    /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
+    readable(b) { const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: kept }[v] ? v : 0; },
+  };
+}
+
+// ── Sauvegarde : la mémoire de la partie, compressée ────────────────────────
+async function squeeze(bytes, Stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Stream("gzip"))).arrayBuffer()); }
+async function save() {
+  try {
+    const z = await squeeze(game.bytes().slice(), CompressionStream);
+    let s = "";
+    for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode(...z.subarray(i, i + 8192));
+    localStorage.setItem(SAVE, btoa(s));
+    return true;
+  } catch (e) { console.warn("Sauvegarde impossible", e); return false; }
+}
+async function readSave() {
+  try {
+    const s = localStorage.getItem(SAVE);
+    if (!s) return null;
+    const b = await squeeze(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), DecompressionStream);
+    return game.readable(b) ? b : null;
+  } catch { return null; }
+}
+
+// ── Son ─────────────────────────────────────────────────────────────────────
+const sound = (() => {
+  let ctx, out, hum, engine, motor, wash, muted = false;
+  try { muted = localStorage.getItem("filon.mute") === "1"; } catch {}
+  const level = () => (muted ? 0 : 0.5);
+  function tone(type, f0, f1, dur, vol, delay = 0) {
+    if (!ctx) return;
+    const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+  /** Souffle filtré : pas, chocs, éclaboussures. */
+  function puff(freq, dur, vol, delay = 0) {
+    if (!ctx) return;
+    const t = ctx.currentTime + delay, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = hiss;
+    b.type = "bandpass"; b.frequency.value = freq; b.Q.value = 0.8;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(b).connect(g).connect(out);
+    s.start(t, Math.random(), dur);
+  }
+  let hiss;
+  return {
+    get muted() { return muted; },
+    unlock() {
+      if (!ctx) {
+        ctx = new AudioContext();
+        out = ctx.createGain();
+        out.gain.value = level();
+        out.connect(ctx.destination);
+        // Ronronnement de l'usine, proportionnel au courant consommé.
+        hum = ctx.createGain();
+        hum.gain.value = 0;
+        const low = ctx.createBiquadFilter();
+        low.frequency.value = 170;
+        for (const f of [49, 73.7]) { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(low); o.start(); }
+        low.connect(hum).connect(out);
+        hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+        const d = hiss.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        // Moteur du véhicule, et souffle continu : vent, eau ou propulseur.
+        motor = ctx.createGain(); motor.gain.value = 0;
+        engine = ctx.createOscillator(); engine.type = "sawtooth"; engine.frequency.value = 40;
+        const soft = ctx.createBiquadFilter(); soft.frequency.value = 420;
+        engine.connect(soft).connect(motor).connect(out); engine.start();
+        const air = ctx.createBufferSource(), band = ctx.createBiquadFilter();
+        air.buffer = hiss; air.loop = true; band.frequency.value = 500;
+        wash = { gain: ctx.createGain(), band }; wash.gain.gain.value = 0;
+        air.connect(band).connect(wash.gain).connect(out); air.start();
+      }
+      ctx.resume();
+    },
+    /** Ambiance continue : régime du moteur, souffle et sa hauteur. */
+    ambience(speed, riding, blow, tone) {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      engine.frequency.setTargetAtTime(38 + Math.abs(speed) * 5.2, t, 0.08);
+      motor.gain.setTargetAtTime(riding ? 0.10 + Math.abs(speed) * 0.004 : 0, t, 0.1);
+      wash.gain.gain.setTargetAtTime(blow, t, 0.12);
+      wash.band.frequency.setTargetAtTime(tone, t, 0.12);
+    },
+    step(wet) { puff(wet ? 900 : 260 + Math.random() * 120, 0.09, 0.32); },
+    land() { puff(150, 0.2, 0.7); tone("sine", 90, 45, 0.14, 0.4); },
+    dig() { puff(1500, 0.07, 0.5); tone("square", 190, 120, 0.05, 0.16); },
+    bump() { puff(220, 0.25, 0.9); tone("triangle", 120, 50, 0.18, 0.5); },
+    gem() { [880, 1175, 1568].forEach((f, i) => tone("sine", f, f, 0.3, 0.22, i * 0.06)); },
+    discover() { [262, 392, 523, 659].forEach((f, i) => tone("triangle", f, f, 0.9, 0.2, i * 0.13)); },
+    hum(v) { hum?.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },
+    toggle() { muted = !muted; out?.gain.setTargetAtTime(level(), ctx.currentTime, 0.02); try { localStorage.setItem("filon.mute", muted ? "1" : "0"); } catch {} },
+    act(r) {
+      if (r === R.PLACED) { tone("triangle", 210, 90, 0.13, 0.5); tone("sawtooth", 180, 720, 0.45, 0.07, 0.03); puff(2400, 0.4, 0.08, 0.05); }
+      if (r === R.STARTED) tone("triangle", 420, 520, 0.07, 0.25);
+      if (r === R.REMOVED) tone("triangle", 260, 520, 0.12, 0.3);
+      if (r === R.BLOCKED || r === R.LACKING) tone("square", 130, 95, 0.14, 0.14);
+    },
+    ship() { [392, 494, 587, 784].forEach((f, i) => tone("triangle", f, f, 0.35, 0.35, i * 0.09)); },
+    launch() { tone("sawtooth", 38, 90, 6, 0.6); tone("sawtooth", 55, 120, 6, 0.4); },
+  };
+})();
+
+/*INTERFACE*/
+try {
+  game = await loadGame();
+  game.reset(77);
+  saved = await readSave();
+  $("cont").hidden = !saved;
+  renderer = makeRenderer(canvas, game);
+  makeIcons(); paintMap(); bindPanels(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
+  addEventListener("blur", () => keys.clear());
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { panel()?.close(); pause(); } });
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); save().then(() => location.reload()); });
+  f = game.draw(1);
+  show("menu");
+  last = performance.now();
+  requestAnimationFrame(frame);
+  // Pour expérimenter depuis la console du navigateur.
+  globalThis.filon = {
+    /** Déplace le joueur : utile pour les essais. */
+    warp: (x, z, yaw, pitch) => { game.warp(x, z); const [a, b] = [Math.atan2(f[62], f[60]), Math.asin(f[61])]; game.look(Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a)), pitch - b); }, game, state: () => state, status: () => Array.from(f.subarray(36, HEADER)) };
+} catch (e) {
+  console.error(e);
+  for (const id of ["menu", "pause", "win", "hud"]) $(id).hidden = true;
+  $("failP").textContent = e.message;
+  $("fail").hidden = false;
+}

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#181b1e">
+<title>Filon</title>
+<style>
+:root { color-scheme: dark; --ink: #f1efea; --soft: #a9adb0; --panel: #1b1e21e0; --solid: #202428; --cell: #2c3136; --line: #ffffff1c; --gold: #f59331; --dark: #221305; --bad: #ff7d5c; --good: #7ed39b; --air: #6fd0ee;
+  --l: max(18px, env(safe-area-inset-left)); --r: max(18px, env(safe-area-inset-right)); --t: max(14px, env(safe-area-inset-top)); --b: max(14px, env(safe-area-inset-bottom)); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #181b1e; color: var(--ink);
+  font: 15px/1.4 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em; font-weight: 650; line-height: 1.5; padding: 0 .45em; text-align: center; border-radius: 3px; background: #f1efea; color: #1b1e21; }
+.ic { display: block; width: 34px; height: 34px; object-fit: contain; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000a; }
+#hud button { pointer-events: auto; }
+#compass { position: absolute; top: var(--t); left: 50%; transform: translateX(-50%); width: min(560px, 44vw); height: 46px; }
+#tools { position: absolute; top: var(--t); left: var(--l); display: flex; gap: 6px; }
+#tools button { width: 44px; height: 44px; border: 0; border-radius: 4px; background: var(--panel); display: grid; place-items: center; }
+#tools svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#tools [aria-pressed="true"] { background: var(--gold); color: var(--dark); }
+
+#order { position: absolute; top: var(--t); right: var(--r); width: min(290px, 52vw); padding: 12px 14px; background: linear-gradient(to left, #1b1e21d0, #1b1e2199); border-right: 3px solid var(--gold); }
+#order h2 { font-size: 1.05rem; line-height: 1.25; font-weight: 650; }
+#needs { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 5px; }
+#needs li { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; }
+#needs .ic { width: 26px; height: 26px; }
+#needs i { grid-column: 1 / -1; height: 3px; background: #ffffff24; overflow: hidden; }
+#needs b, .meter b { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; }
+#needs .done { color: var(--good); } #needs .done b { background: var(--good); }
+#ship { width: 100%; margin-top: 10px; min-height: 40px; border: 0; border-radius: 3px; background: var(--gold); color: var(--dark); font-weight: 700; text-shadow: none; }
+#ship:disabled { display: none; }
+#hint { margin-top: 9px; color: #d6d5d0; font-size: .93rem; text-wrap: pretty; }
+#power { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; color: var(--soft); font-size: .93rem; }
+#power.over { color: var(--bad); font-weight: 650; }
+
+#cross { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; }
+#cross circle { fill: none; } #cross .dot { fill: #fff; stroke: #0008; stroke-width: 1; }
+#cross .ring { stroke: var(--gold); stroke-width: 4; stroke-dasharray: 113.1; transform: rotate(-90deg); transform-origin: 50% 50%; }
+#info { position: absolute; left: 50%; bottom: calc(var(--b) + 104px); transform: translateX(-50%); width: max-content; max-width: min(560px, 92vw); padding: 6px 13px; background: var(--panel); border-radius: 3px; text-align: center; }
+#hud.walk #info { bottom: auto; top: calc(50% + 46px); }
+#info:empty { display: none; }
+#info strong { font-weight: 650; } .bad { color: var(--bad); } .ok { color: var(--good); }
+
+#held { position: absolute; right: var(--r); bottom: var(--b); width: 236px; padding: 12px 14px; background: var(--panel); border-right: 3px solid var(--gold); }
+#held h3 { font-size: 1.05rem; font-weight: 650; }
+.costs { list-style: none; padding: 0; display: grid; gap: 3px; margin-top: 6px; }
+.costs li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; } .costs .ic { width: 26px; height: 26px; }
+.costs .lack span { color: var(--bad); }
+#held dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 9px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); font-size: .92rem; color: #d6d5d0; }
+
+#gauges { position: absolute; left: var(--l); bottom: var(--b); width: 190px; display: grid; gap: 7px; }
+.meter { font-size: .92rem; } .meter i { display: block; height: 7px; margin-top: 2px; background: #0009; border-radius: 1px; overflow: hidden; }
+#gAir b { background: var(--air); }
+#speed { font-size: 2rem; font-weight: 650; line-height: 1; } #speed small { font-size: .95rem; font-weight: 500; }
+
+#foot { position: absolute; left: 0; right: 0; bottom: var(--b); display: grid; justify-items: center; gap: 8px; padding: 0 var(--l); }
+#bar { display: flex; gap: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+#bar button { position: relative; flex: none; width: 66px; height: 74px; padding: 13px 2px 0; border: 0; border-bottom: 3px solid #ffffff30; border-radius: 3px 3px 0 0; background: var(--panel); display: grid; justify-items: center; align-content: start; }
+#bar button .ic { width: 38px; height: 38px; } #bar button .n { position: absolute; bottom: 2px; font-size: .7rem; line-height: 1.2; color: #d6d5d0; white-space: nowrap; }
+#bar button .k { position: absolute; top: 1px; left: 5px; font-size: .74rem; font-weight: 650; color: var(--soft); }
+#bar button[aria-pressed="true"] { background: #4a3520f0; border-bottom-color: var(--gold); }
+#bar button.off .ic { opacity: .3; filter: grayscale(1); } #bar button.lack .n { color: var(--bad); }
+#touch { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; } #touch button { min-height: 44px; padding: 0 15px; border: 0; border-radius: 4px; background: var(--panel); font-weight: 600; }
+
+#toast { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); padding: 9px 17px; background: var(--panel); font-weight: 600; font-size: 1.05rem; text-align: center; opacity: 0; transition: opacity .2s; max-width: 86vw; width: max-content; }
+#banner { position: absolute; left: 0; right: 0; top: 17%; text-align: center; opacity: 0; transition: opacity .6s; padding: 0 5vw; }
+#banner strong { display: block; font-size: clamp(2.1rem, 5.5vw, 3.9rem); line-height: 1.05; font-weight: 700; letter-spacing: -.025em; text-wrap: balance; }
+#banner span { font-size: 1.12rem; } #toast.on, #banner.on { opacity: 1; }
+#gains { position: absolute; left: var(--l); bottom: calc(var(--b) + 92px); display: grid; gap: 4px; }
+#gains div { display: flex; align-items: center; gap: 8px; padding: 2px 12px 2px 4px; background: var(--panel); border-left: 3px solid var(--gold); } #gains .ic { width: 28px; height: 28px; }
+
+.screen { position: fixed; inset: 0; overflow: auto; display: grid; align-content: end; justify-items: start; gap: 14px; padding: 24px max(var(--l), 6vw) max(6vh, var(--b)); background: linear-gradient(to top, #14171af5, #14171ab8 52%, #14171a00 90%); }
+h1 { font-size: clamp(4.5rem, 17vw, 11rem); line-height: .82; letter-spacing: -.055em; font-weight: 750; margin-left: -.04em; }
+.screen h2 { font-size: clamp(2.2rem, 7vw, 4.2rem); line-height: 1; letter-spacing: -.035em; text-wrap: balance; }
+.screen p { max-width: 56ch; font-size: 1.08rem; line-height: 1.5; color: #dcdad4; text-wrap: pretty; }
+.screen dl { display: grid; grid-template-columns: repeat(4, auto 1fr); gap: 7px 12px; color: #dcdad4; align-items: baseline; }
+.screen dt { white-space: nowrap; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.go { min-height: 48px; padding: 0 26px; border: 0; border-radius: 3px; font-size: 1.06rem; font-weight: 700; background: var(--gold); color: var(--dark); }
+.go.alt { background: #ffffff1f; color: var(--ink); } .go:hover { filter: brightness(1.1); } .go:disabled { background: #ffffff14; color: var(--soft); filter: none; cursor: default; }
+
+dialog { margin: auto; border: 0; border-top: 3px solid var(--gold); border-radius: 3px; padding: 0; background: var(--solid); color: var(--ink); max-width: calc(100vw - 20px); max-height: calc(100dvh - 24px); overflow: auto; box-shadow: 0 24px 70px #000a; }
+dialog::backdrop { background: #0c0e1080; }
+dialog > header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 10px 10px 10px 18px; background: #191c1f; }
+dialog h2 { font-size: 1.25rem; font-weight: 650; } dialog h3 { font-size: 1rem; font-weight: 650; margin-bottom: 9px; }
+dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; background: #ffffff14; }
+.in { padding: 18px; } .soft { color: var(--soft); }
+#sure { width: min(440px, 94vw); } #sure .in { display: grid; gap: 10px; }
+
+#build { width: min(940px, 96vw); } #build .in { display: grid; grid-template-columns: 1fr 270px; gap: 20px; min-height: 380px; }
+#groups { display: grid; gap: 16px; align-content: start; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.slot { min-height: 112px; padding: 8px 4px 7px; border: 2px solid transparent; border-radius: 3px; background: var(--cell); display: grid; justify-items: center; align-content: start; gap: 3px; font-size: .87rem; line-height: 1.2; text-align: center; }
+.slot .ic { width: 62px; height: 62px; } button.slot:hover, button.slot:focus-visible, .slot[aria-current="true"] { border-color: var(--gold); outline: 0; }
+.slot.off .ic { opacity: .28; filter: grayscale(1); } .slot.off { color: var(--soft); }
+#detail { background: #191c1f; padding: 14px; } #detail .ic.big { width: 120px; height: 120px; margin: 0 auto 6px; } #detail p { margin: 5px 0 10px; color: #cfcfca; font-size: .95rem; }
+
+#inv { width: min(760px, 96vw); } #inv .slot b { font-size: 1.02rem; font-weight: 650; } #inv .slot { min-height: 110px; }
+#mapD { width: min(1000px, 96vw); } #mapD .in { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; }
+#big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
+.legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
+#ups li { grid-template-columns: 1fr; } 
+
+#mach { width: min(760px, 96vw); }
+#flow { display: grid; grid-template-columns: 1fr minmax(120px, 190px) 1fr; gap: 14px; align-items: center; background: #191c1f; padding: 16px; }
+#flow .side { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } #flow .slot { width: 106px; } #flow .slot b { font-weight: 650; font-size: 1rem; } #flow .slot small { color: var(--soft); }
+#flow .mid { text-align: center; } #flow .mid i { display: block; height: 9px; background: #ffffff1c; margin: 7px 0; } #flow .mid b.p { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; }
+#recipes, #bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: 6px; }
+#recipes button, #bench button { display: grid; grid-template-columns: 44px 1fr; gap: 2px 10px; align-items: center; padding: 7px 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); }
+#recipes .ic, #bench .ic { width: 44px; height: 44px; grid-row: span 2; } #recipes small, #bench small { color: var(--soft); font-size: .86rem; line-height: 1.25; }
+#recipes button:hover, #recipes [aria-current="true"], #bench button:hover, #bench [aria-current="true"] { border-color: var(--gold); }
+#recipesT { margin-top: 18px; }
+#hubD { width: min(960px, 96vw); } #hubD .in { display: grid; grid-template-columns: 290px 1fr; gap: 24px; }
+#craft { position: relative; width: 100%; margin-top: 10px; overflow: hidden; touch-action: none; } #craft i { position: absolute; inset: 0; background: #fff6; transform: scaleX(0); transform-origin: 0 50%; } #craft span { position: relative; }
+
+@media (max-width: 860px) {
+  #compass { top: calc(var(--t) + 52px); left: var(--l); transform: none; width: 40vw; height: 40px; }
+  #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; }
+  #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
+  #gauges { bottom: calc(var(--b) + 200px); width: 130px; } #gains { bottom: calc(var(--b) + 250px); }
+  .screen dl { grid-template-columns: auto 1fr; } h1 { font-size: 5rem; }
+  #build .in, #mapD .in, #hubD .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
+}
+/* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
+@media (max-width: 560px) { #order { top: calc(var(--t) + 52px); } }
+@media (pointer: coarse) { #bar .k, #ship kbd, dialog .x kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Vue de l'île"></canvas>
+
+<div id="hud" hidden>
+  <canvas id="compass" width="1120" height="92" role="img" aria-label="Boussole"></canvas>
+  <svg id="cross" viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="18" stroke-dashoffset="113.1"/><circle class="dot" cx="24" cy="24" r="2.6"/></svg>
+  <div id="tools">
+    <button id="bBuild" aria-label="Construire" title="Construire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l4 4M4 20l9-9M12 4l8 8 2-2-8-8Z"/></svg></button>
+    <button id="bInv" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+    <button id="bMap" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
+    <button id="drone" aria-label="Vue drone" title="Vue drone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/></svg></button>
+    <button id="menuB" aria-label="Pause" title="Pause (Échap)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button>
+  </div>
+  <section id="order" aria-labelledby="orderT">
+    <h2 id="orderT"></h2>
+    <ul id="needs"></ul>
+    <button id="ship">Expédier <kbd>Entrée</kbd></button>
+    <p id="hint"></p>
+    <div id="power"><span>Courant</span><span id="mw"></span></div>
+  </section>
+  <div id="banner" role="status"><span id="bannerS"></span><strong id="bannerT"></strong></div>
+  <div id="toast" role="status"></div>
+  <div id="info"></div>
+  <div id="gains" aria-live="polite"></div>
+  <div id="gauges">
+    <div id="speed" hidden><span id="kmh"></span> <small>km/h</small></div>
+    <div class="meter" id="gAir" hidden>Oxygène<i><b></b></i></div>
+    <div class="meter" id="gJet" hidden>Propulseur<i><b></b></i></div>
+  </div>
+  <section id="held" hidden><h3 id="heldT"></h3><ul class="costs" id="heldC"></ul><dl id="heldK"></dl></section>
+  <div id="foot">
+    <div id="touch" hidden><button id="tUse">Utiliser</button><button id="tJump">Sauter</button><button id="tDive">Plonger</button><button id="tRotate">Tourner</button><button id="tHeight">Hauteur</button><button id="tCancel">Annuler</button></div>
+    <div id="bar" role="toolbar" aria-label="Raccourcis de construction"></div>
+  </div>
+</div>
+
+<main class="screen" id="menu">
+  <h1>Filon</h1>
+  <p>Votre capsule s'est posée au milieu d'une île inconnue. Bâtissez une usine, fouillez les épaves cachées dans le désert, la forêt, les montagnes et sous la mer, puis faites décoller la fusée.</p>
+  <dl id="keys"></dl>
+  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button></div>
+</main>
+<section class="screen" id="pause" hidden aria-labelledby="pauseT">
+  <h2 id="pauseT">En pause</h2>
+  <p>L'usine est à l'arrêt et la partie est sauvegardée dans ce navigateur.</p>
+  <dl id="keys2"></dl>
+  <div class="row"><button class="go" id="resume">Reprendre</button><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button><button class="go alt" id="quit">Menu principal</button></div>
+</section>
+<section class="screen" id="win" hidden aria-labelledby="winT">
+  <h2 id="winT">La fusée est partie</h2>
+  <p id="winP"></p>
+  <div class="row"><button class="go" id="onward">Continuer l'usine</button></div>
+</section>
+<section class="screen" id="fail" hidden role="alert"><h2>Impossible de lancer le jeu</h2><p id="failP"></p></section>
+
+<dialog id="build" aria-labelledby="buildT"><header><h2 id="buildT">Construire</h2><button class="x">Fermer <kbd data-key="KeyQ"></kbd></button></header>
+  <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
+<dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd>Tab</kbd></button></header>
+  <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
+<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd>M</kbd></button></header>
+  <div class="in"><canvas id="big" width="1024" height="1024" role="img" aria-label="Carte de l'île, nord en haut"></canvas><div><h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>
+<dialog id="mach" aria-labelledby="machT"><header><h2 id="machT"></h2><button class="x">Fermer <kbd data-key="KeyE"></kbd></button></header>
+  <div class="in"><div id="flow"></div><h3 id="recipesT">Recette</h3><div id="recipes"></div></div></dialog>
+<dialog id="hubD" aria-labelledby="hubT"><header><h2 id="hubT">Terminal de la base</h2><button class="x">Fermer <kbd data-key="KeyE"></kbd></button></header>
+  <div class="in"><section><h3 id="hubO"></h3><ul class="costs" id="hubN"></ul><button class="go" id="hubS" style="width:100%;margin-top:14px">Expédier</button><p class="soft" id="hubP" style="margin-top:12px"></p></section>
+  <section><h3>Établi</h3><div id="bench"></div><button class="go" id="craft"><i></i><span id="craftT">Maintenir pour fabriquer</span></button></section></div></dialog>
+<dialog id="sure" aria-labelledby="sureT"><header><h2 id="sureT">Effacer la partie en cours ?</h2></header><div class="in"><p>Une nouvelle partie remplace votre sauvegarde.</p>
+  <div class="row"><button class="go" id="yes">Tout recommencer</button><button class="go alt" id="no">Garder ma partie</button></div></div></dialog>
+<script>/*WASM*/</script>
+<script type="module">/*MAIN*/</script>
+</body>
+</html>
