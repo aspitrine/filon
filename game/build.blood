@@ -28,6 +28,8 @@ fn refund(mut w: World, c: Three) {
 /// `z` ne compte que pour les convoyeurs et les répartiteurs. L'éolienne a sa règle (`power.blood`).
 pub fn fits(w: World, kind: u32, x: i32, y: i32, z: u32) -> bool {
     if kind == WIND { return mast_fits(w, x, y) }
+    // Une lampe ne tient qu'une case, mais ne doit pas condamner un gisement.
+    if kind == LAMPPOST && node_at(x, y) < NODES { return false }
     let h = half(kind)
     let (lo, hi) = span(kind, z, z)
     for j in 0..2 * h + 1 {

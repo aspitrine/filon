@@ -1,0 +1,134 @@
+/// Jour, nuit et couleurs du ciel.
+namespace filon
+
+/// Heure du jour vers `World.clock`.
+fn o_clock(h: f32) -> f32 { h / 24.0 }
+
+test "un jour dure vingt minutes, et la nuit passe deux fois plus vite" {
+    let w = blank_world()
+    w.clock = o_clock(SUNRISE)
+    let day: u64 = 0
+    let night: u64 = 0
+    for _ in 0..1200 {
+        if hour_of(w) >= SUNRISE && hour_of(w) < SUNSET { day += 1 } else { night += 1 }
+        advance_clock(mut w, 1.0)
+    }
+    assert day > 875 && day < 895 && night > 305 && night < 325
+    assert (hour_of(w) - SUNRISE).abs() < 0.05
+}
+
+test "le soleil de midi est celui d'origine, et il se lève à l'est pour se coucher à l'ouest" {
+    let noon = sun_at(12.0)
+    let old = SUN.normalize_or_zero()
+    assert noon.sub(old).length() < 0.0001
+    assert sun_at(SUNRISE + 0.5).x > 0.7 && sun_at(SUNSET - 0.5).x < -0.4
+    assert sun_at(SUNRISE).y.abs() < 0.001 && sun_at(0.0).y < -0.3 && moon_at(0.0).y > 0.4
+    // Aucun saut, du soir au matin.
+    for k in 0..240u64 {
+        let h = k.to_f32() * 0.1
+        assert sun_at(h).sub(sun_at((h + 0.1) % 24.0)).length() < 0.06
+    }
+}
+
+test "la lumière du jour suit le soleil, et les panneaux avec" {
+    let w = blank_world()
+    assert daylight(w) == 1.0
+    w.clock = 0.0
+    assert daylight(w) == 0.0
+    w.clock = o_clock(6.0)
+    let dawn = daylight(w)
+    assert dawn > 0.05 && dawn < 1.0
+    let _ = put_bld(mut w, SOLAR, 20, 20, 0)
+    w.clock = 0.0
+    run(mut w, 1)
+    assert w.supply == HUB_POWER
+    w.clock = 0.5
+    run(mut w, 1)
+    assert (w.supply - HUB_POWER - SOLAR_POWER).abs() < 0.01
+}
+
+fn slot(out: [f32], k: u64, c: u64) -> f32 { out[ATMO + k * 4 + c] }
+
+test "à midi l'image reçoit les couleurs d'origine" {
+    let w = blank_world()
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    let old = SUN.normalize_or_zero()
+    assert slot(out, A_KEY, 0) - old.x < 0.0001 && (slot(out, A_KEY, 1) - old.y).abs() < 0.0001 && slot(out, A_KEY, 3) == 1.0
+    assert slot(out, A_KEY_COLOR, 0) == 3.75 && slot(out, A_KEY_COLOR, 1) == 3.15 && slot(out, A_KEY_COLOR, 2) == 2.45 && slot(out, A_KEY_COLOR, 3) == 1.0
+    assert slot(out, A_HORIZON, 0) == 0.80 && slot(out, A_MIDDLE, 2) == 0.80 && slot(out, A_ZENITH, 1) == 0.22 && slot(out, A_HALO, 1) == 0.72
+    assert slot(out, A_AMBIENT_UP, 2) == 0.80 && slot(out, A_AMBIENT_DOWN, 0) == 0.25 && slot(out, A_ENV_UP, 1) == 0.56
+    assert slot(out, A_HORIZON, 3) == 0.0 && slot(out, A_HALO, 3) == 0.0 && slot(out, A_MOON, 3) == 0.0 && slot(out, A_MIDDLE, 3) == 0.0030
+}
+
+test "la nuit, la lune éclaire et les étoiles paraissent ; « toujours le jour » ne change que l'image" {
+    let w = blank_world()
+    w.clock = 0.0
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert slot(out, A_HORIZON, 3) == 1.0 && slot(out, A_MOON, 3) == 1.0 && slot(out, A_HALO, 3) == 1.0
+    assert slot(out, A_KEY, 1) > 0.4 && slot(out, A_KEY_COLOR, 2) > slot(out, A_KEY_COLOR, 0)
+    assert out[EXTRA + X_HOUR] == 0.0 && out[EXTRA + X_DAYLIGHT] == 0.0
+    w.noon = 1
+    let _ = draw(w, 1.6, mut out)
+    assert slot(out, A_KEY_COLOR, 0) == 3.75 && slot(out, A_HORIZON, 3) == 0.0 && daylight(w) == 0.0
+}
+
+fn lamp(w: World, x: i32, y: i32) -> Bld { w.blds[(at(w, x, y) - 1).to_u64()] }
+
+test "une lampe se pose dès le palier 1, hors des gisements, et ne consomme que la nuit" {
+    let w = blank_world()
+    take(mut w, LAMPPOST)
+    assert w.tool == 0
+    w.level = 1
+    let plates = have(w, PLATE)
+    take(mut w, LAMPPOST)
+    assert click_at(mut w, NODE[0].x + 1, NODE[0].y) == BLOCKED
+    assert click_at(mut w, 20, 20) == PLACED && have(w, PLATE) == plates - 2
+    assert at_level(w, 20, 20, 1) != 0 && at_level(w, 20, 20, 2) == 0 && blocked(w, 20.5, 20.5, 0.0) == LAMPPOST
+    run(mut w, 2)
+    assert w.demand == 0.0 && lamp(w, 20, 20).busy == 0.0
+    w.clock = 0.0
+    run(mut w, 2)
+    assert w.demand == watts(LAMPPOST) && lamp(w, 20, 20).busy > 0.9
+}
+
+test "l'image ne reçoit que les lampes les plus proches, sans saut quand on se déplace" {
+    let w = blank_world()
+    for k in 0..30i32 { let _ = put_bld(mut w, LAMPPOST, 2 + 3 * k, 20, 0) }
+    w.clock = 0.0
+    run(mut w, 2)
+    w.py = 0.0
+    w.pz = 20.5
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let last: f32 = -1.0
+    for step in 0..200u64 {
+        w.px = 10.0 + step.to_f32() * 0.25
+        let _ = draw(w, 1.6, mut out)
+        let n = out[LIGHTS].to_u64()
+        assert n > 0 && n <= LAMPS_MAX
+        let total: f32 = 0.0
+        for k in 0..n { total += out[LIGHTS + 4 + k * 8 + 4] }
+        // La somme des éclats varie continûment : aucune lampe n'apparaît d'un coup.
+        assert last < 0.0 || (total - last).abs() < 1.2
+        last = total
+    }
+    w.noon = 1
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS] == 0.0
+}
+
+test "les phares du véhicule conduit s'allument la nuit seulement" {
+    let w = blank_world()
+    let _ = add_car(mut w, BUGGY, 20.5, 20.5)
+    w.riding = 1
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS + 132 + 7] == 0.0
+    w.clock = 0.0
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS + 132 + 7] == 1.0 && out[LIGHTS + 132] > 21.0 && out[LIGHTS + 132 + 8] > 0.9
+    w.riding = 0
+    let _ = draw(w, 1.6, mut out)
+    assert out[LIGHTS + 132 + 7] == 0.0
+}

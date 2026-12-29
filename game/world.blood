@@ -125,12 +125,14 @@ pub struct World {
     trees: [Tree; 5400],
     /// Champ de vision choisi par le joueur : un réglage du navigateur, pas de la partie.
     wide: f32,
+    /// Réglage du navigateur aussi : à 1, l'image reste en plein midi, sans rien changer aux règles.
+    noon: u32,
     stats: Stats,
 }
 
 /// Nombre d'octets à sauvegarder, au début de `World`.
 pub fn kept() -> u32 {
-    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 4 + std.mem.size_of<Stats>()
+    let tail = std.mem.size_of<Step>() * MAX_PATH + std.mem.size_of<Memo>() + 36864 * 8 + LAND_POINTS * 4 + std.mem.size_of<Tree>() * TREES + 8 + std.mem.size_of<Stats>()
     (std.mem.size_of<World>() - tail).to_u32()
 }
 
@@ -152,7 +154,7 @@ pub fn at_level(w: World, x: i32, y: i32, z: u32) -> u32 { if inside(x, y) { w.g
 
 /// Étages occupés par un bâtiment, du plus bas au plus haut.
 pub fn span(kind: u32, z: u32, z2: u32) -> (u32, u32) {
-    if kind == HUB || kind == WIND { (0, 2) } else if half(kind) > 0 { (0, 1) } else if z < z2 { (z, z2) } else { (z2, z) }
+    if kind == HUB || kind == WIND { (0, 2) } else if half(kind) > 0 || kind == LAMPPOST { (0, 1) } else if z < z2 { (z, z2) } else { (z2, z) }
 }
 
 /// Le bâtiment numéro `id` recouvre-t-il la case, vu de dessus ?
@@ -370,6 +372,7 @@ fn guess(kind: u32, level: u32, item: u32) -> u32 {
 /// Avance toute l'usine de `dt` secondes.
 pub fn simulate(mut w: World, dt: f32) {
     w.t += dt
+    advance_clock(mut w, dt)
     tick_stats(mut w, dt)
     fly(mut w, dt)
     w.ratio = balance(mut w, dt)
@@ -387,6 +390,7 @@ pub fn simulate(mut w: World, dt: f32) {
             SOLAR | WIND => supply += run_source(mut w, i, dt)
             BATTERY => banks += 1
             CHEST => run_chest(mut w, i, dt)
+            LAMPPOST => demand += run_lamp(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
         watch(mut w, i, dt)

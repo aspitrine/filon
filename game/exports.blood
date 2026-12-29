@@ -27,6 +27,15 @@ pub fn g_drone(mut w: World, on: u32) { set_drone(mut w, on != 0) }
 /// Ajout au demi-angle de vue à pied, en radians ; 0 garde la vue d'origine.
 @export("g_fov")
 pub fn g_fov(mut w: World, extra: f32) { set_fov(mut w, extra) }
+/// À 1, l'image reste en plein jour (réglage du navigateur).
+@export("g_noon")
+pub fn g_noon(mut w: World, on: u32) { w.noon = on }
+/// Règle l'heure (0 à 1) et le temps de jeu, pour les essais ; une valeur négative est ignorée.
+@export("g_time")
+pub fn g_time(mut w: World, clock: f32, t: f32) {
+    if clock >= 0.0 { w.clock = clock }
+    if t >= 0.0 { w.t = t }
+}
 @export("g_zoom")
 pub fn g_zoom(mut w: World, factor: f32) { w.zoom = clampf(w.zoom * factor, 8.0, 60.0) }
 @export("g_pick")
@@ -257,6 +266,8 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     g_drone(mut w, 0)
     g_zoom(mut w, 1.0)
     g_fov(mut w, 0.0)
+    g_noon(mut w, 0)
+    g_time(mut w, 0.0, 0.0)
     g_pick(mut w, 0.0, 0.0, 1.0)
     g_tool(mut w, 0)
     g_rotate(mut w, 1)

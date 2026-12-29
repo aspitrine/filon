@@ -1163,3 +1163,18 @@ fn battery(mut out: [f32]) -> u64 {
     }
     bar(mut out, n, v(1.02, 1.42, -0.56), v(1.02, 1.42, 0.56), 0.05, METAL)
 }
+
+// ── Éclairage ───────────────────────────────────────────────────────────────
+
+/// Lampadaire d'une case : socle, mât, verre coloré par l'instance et chapeau.
+fn lamp_post(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.06, 0.0, 0.25, 0.06, 0.25, 0.03, DARK)
+    n = bolts(mut out, n, 0.0, 0.125, 0.0, 0.17, 0.17, 0.032)
+    n = cone(mut out, n, 1, v(0.0, 0.12, 0.0), 0.075, 0.05, 2.08, 10, METAL)
+    n = ring(mut out, n, 1, v(0.0, 0.55, 0.0), 0.085, 0.024, 12, HAZARD)
+    n = block(mut out, n, 0.0, 2.21, 0.0, 0.14, 0.035, 0.14, 0.02, DARK)
+    n = lump(mut out, n, v(0.0, 2.36, 0.0), v(0.14, 0.13, 0.14), 0.0, 14, 9, GLOW)
+    n = cone(mut out, n, 1, v(0.0, 2.46, 0.0), 0.23, 0.07, 0.10, 14, DARK)
+    // Un témoin au sommet : vue du drone, la lampe allumée se reconnaît.
+    lump(mut out, n, v(0.0, 2.57, 0.0), v(0.085, 0.05, 0.085), 0.0, 12, 6, GLOW)
+}

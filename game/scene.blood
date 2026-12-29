@@ -18,12 +18,16 @@ pub const TALLY: u64 = EXTRA + 64
 /// Instances à dessiner par modèle.
 pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
-pub const HEADER: u64 = STOCK + ITEMS
+/// Ciel et lumière (`atmosphere.blood`).
+pub const ATMO: u64 = STOCK + ITEMS
+/// Lampes et phares qui éclairent (`lights.blood`) : à la suite du ciel, dont ils partagent l'envoi.
+pub const LIGHTS: u64 = ATMO + ATMO_FLOATS
+pub const HEADER: u64 = LIGHTS + LIGHTS_FLOATS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 96
+pub const MODELS: u64 = 97
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 96] = [
+pub const CAP: [u32; 97] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 40, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -43,6 +47,8 @@ pub const CAP: [u32; 96] = [
     1, 1, 1, 1, 1,
     // Centrale à carburant et son rotor.
     560, 560,
+    // Lampes.
+    1500,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -137,6 +143,7 @@ const M_HABITAT: u64 = 88
 const M_STATION: u64 = 89
 const M_FUEL_PLANT: u64 = 94
 const M_TURBO: u64 = 95
+const M_LAMPPOST: u64 = 96
 
 /// Chaque minerai a son allure au sol.
 fn patch_model(item: u32) -> u64 { match item { QUARTZ => M_QUARTZ_PATCH, OIL => M_SEEP, RESIN => M_AMBER, _ => M_PATCH } }
@@ -170,6 +177,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         GENERATOR => (M_GENERATOR, M_FAN),
         HUB => (M_HUB, M_ROCKET),
         SOLAR => (M_SOLAR, MODELS),
+        LAMPPOST => (M_LAMPPOST, MODELS),
         WIND => (M_TURBINE, M_BLADES),
         BATTERY => (M_BATTERY, MODELS),
         MIXER => (M_MIXER, M_TABLE),
@@ -187,10 +195,10 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
 /// Places des blocs et numéros de modèles particuliers, dans l'ordre où `web/render.js` les lit,
 /// puis la famille de chaque modèle. Une entrée nouvelle s'ajoute à la fin de la première liste.
 pub fn layout(mut out: [f32]) -> u64 {
-    let places: [u64; 15] = [HEADER, STRIDE, MODELS, COUNTS, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, M_PUFF, M_GUN, M_GRASS, M_BEACON]
-    for i in 0..15u64 { out[i] = places[i].to_f32() }
-    for m in 0..MODELS { out[15 + m] = family(m).to_f32() }
-    15 + MODELS
+    let places: [u64; 16] = [HEADER, STRIDE, MODELS, COUNTS, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, M_PUFF, M_GUN, M_GRASS, M_BEACON, ATMO]
+    for i in 0..16u64 { out[i] = places[i].to_f32() }
+    for m in 0..MODELS { out[16 + m] = family(m).to_f32() }
+    16 + MODELS
 }
 
 pub const DECK: f32 = 0.42
@@ -285,6 +293,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         MINER2 => math.Vec3.new(0.05, 0.24, 0.66),
         MIXER => math.Vec3.new(0.40, 0.14, 0.52),
         FUEL_GEN => math.Vec3.new(0.36, 0.025, 0.018),
+        LAMPPOST => math.Vec3.new(1.0, 0.68, 0.30),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -305,6 +314,7 @@ fn tall(kind: u32) -> f32 {
         BATTERY => 2.0,
         MIXER => 2.8,
         FUEL_GEN => 3.0,
+        LAMPPOST => 2.6,
         _ => 2.3,
     }
 }
@@ -460,7 +470,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 96] }
+struct Base { at: [u64; 97] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -505,7 +515,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
     let ahead: f32 = if above { 0.0 } else if wide { 62.0 } else { 9.0 }
     let mid = math.Vec3.new(w.px + w.yaw.cos() * ahead, if above { 0.0 } else { w.py }, w.pz + w.yaw.sin() * ahead)
     // Calé sur la grille de la carte d'ombre, pour que les contours ne tremblent pas en marchant.
-    let d = SUN.normalize_or_zero()
+    let d = key_dir(shown_hour(w)).normalize_or_zero()
     let a = math.Vec3.Y.cross(d).normalize_or_zero()
     let b = d.cross(a)
     let step = reach / 1024.0
@@ -518,7 +528,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 96] }
+    let base = Base { at: [0; 97] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -536,6 +546,9 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     status(w, mut out)
     zone_status(w, mut out)
     logistics_status(w, mut out)
+    atmosphere(w, mut out)
+    weather(w, c.eye, mut out)
+    lights(w, c.eye, mut out)
 
     for i in 0..NODES {
         let n = NODE[i]
@@ -649,6 +662,8 @@ fn status(w: World, mut out: [f32]) {
     out[PLAYER + 24] = w.px
     out[PLAYER + 25] = w.pz
     out[PLAYER + 26] = if n >= POOR && n < NODES { 1.0 } else { 0.0 }
+    out[EXTRA + X_HOUR] = hour_of(w)
+    out[EXTRA + X_DAYLIGHT] = daylight(w)
 }
 
 /// La case voisine alimente-t-elle (x, y) en allant vers `m` ?
@@ -808,6 +823,8 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             smoke(w, i + 7, mut out, base, local(p, c, s, 0.0, 3.45, -1.02), b.busy, 0.5)
         }
         SOLAR => emit(mut out, base, M_SOLAR, body)
+        // Le verre de la lampe luit avec elle.
+        LAMPPOST => emit(mut out, base, M_LAMPPOST, Inst { glow: b.busy * 4.0, ..body })
         WIND => {
             emit(mut out, base, M_TURBINE, body)
             // `extra` à 6 : `glow` porte l'angle du rotor et `alpha` la hauteur de son axe. Pendant le
@@ -1101,6 +1118,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             BATTERY => M_BATTERY,
             MIXER => M_MIXER,
             FUEL_GEN => M_FUEL_PLANT,
+            LAMPPOST => M_LAMPPOST,
             CROSS => M_CROSS,
             LIFT => M_LIFT + (hi - lo).to_u64() - 1,
             _ => sped(st.kind, if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT }),

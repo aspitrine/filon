@@ -10,15 +10,16 @@ const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", 
   "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
 const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
-const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
-const SOLAR = 19, WIND = 20, BATTERY = 21, SOURCES = [SOLAR, WIND];
+const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
+const SOLAR = 19, WIND = 20, BATTERY = 21, LAMPPOST = 23, SOURCES = [SOLAR, WIND];
 const MIXER = 18, FUEL_GEN = 22;
 Object.assign(KIND, { 18: "Façonneuse", 22: "Centrale à carburant" });
 Object.assign(ABOUT, { 18: "Assemble jusqu'à quatre ingrédients. Trois faces pour les amener, une sortie ; un convoyeur mélangé convient aussi.", 22: "Brûle du carburant et fournit 200 MW. Un seul constructeur de carburant en alimente deux." });
-Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie" });
-Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale. Meilleur au désert, moins bon en forêt et dans les marais.",
+Object.assign(KIND, { 19: "Panneau solaire", 20: "Éolienne", 21: "Batterie", 23: "Lampe" });
+Object.assign(ABOUT, { 19: "Du courant sans combustible, mais moins qu'une centrale, et rien la nuit. Meilleur au désert, moins bon en forêt et dans les marais.",
   20: "Tient sur une pente douce ou un sommet. Plus on monte, plus elle produit ; le vent monte et retombe doucement.",
-  21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve." });
+  21: "Se charge avec le courant en trop et comble le manque. Toutes les batteries forment une seule réserve.",
+  23: "S'allume seule à la tombée du jour et ne consomme qu'alors. Éclaire une dizaine de mètres." });
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
 const UPGRADE = [["Mèches trempées", "foreuses 50 % plus rapides"], ["Rouleaux huilés", "convoyeurs 50 % plus rapides"], ["Cellule de secours", "30 MW de plus"], ["Bottes à ressort", "course et saut améliorés"], ["Grand réservoir", "propulseur deux fois plus endurant"], ["Moteur gonflé", "véhicules 35 % plus rapides"], ["Gants assistés", "gestes à la main deux fois plus rapides"], ["Recycleur", "trois fois plus d'oxygène"]];
 const LEVEL = ["au sol", "1er étage", "2e étage"];
@@ -93,6 +94,8 @@ async function loadGame() {
     simulate: (dt) => w.g_simulate(world, dt),
     look: (x, y) => w.g_look(world, x, y),
     fov: (extra) => w.g_fov(world, extra),
+    dayOnly: (on) => w.g_noon(world, on ? 1 : 0),
+    time: (clock, t = -1) => w.g_time(world, clock, t),
     drone: (on) => w.g_drone(world, on ? 1 : 0),
     zoom: (k) => w.g_zoom(world, k),
     pick: (x, y, a) => w.g_pick(world, x, y, a),

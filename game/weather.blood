@@ -1,0 +1,126 @@
+/// Météo par biome : pluie sur le marais, neige en montagne, tempête de sable au désert. Tout se déduit
+/// de l'heure de jeu et du lieu : rien n'est sauvegardé.
+namespace filon
+
+pub const FAIR: u32 = 0
+pub const RAIN: u32 = 1
+pub const SNOWFALL: u32 = 2
+pub const SANDSTORM: u32 = 3
+
+// Places dans `out[EXTRA + k]` : sorte de temps autour du joueur et sa force, de 0 à 1.
+pub const X_WEATHER: u64 = 46
+pub const X_STORM: u64 = 47
+
+/// Durée d'un cycle, dans lequel chaque sorte a un épisode, et temps que celui-ci met à s'installer.
+const CYCLE: f32 = 300.0
+const RAMP: f32 = 20.0
+
+/// Force de l'épisode en cours pour cette sorte, sans égard au lieu. Un cycle commence toujours au beau.
+pub fn storm(t: f32, kind: u32) -> f32 {
+    let n = (t / CYCLE).floor()
+    let s = t - n * CYCLE
+    let start = 60.0 + 80.0 * hash(n.to_i32(), kind.to_i32() * 17)
+    let length = 80.0 + 70.0 * hash(n.to_i32(), kind.to_i32() * 17 + 1)
+    smooth((s - start) / RAMP) * smooth((start + length - s) / RAMP)
+}
+
+/// Le temps propre à un lieu, et à quel point on y est, de 0 à 1.
+pub fn climate_weather(x: f32, z: f32) -> (u32, f32) {
+    let (a, b) = climate(x, z)
+    let sand = smooth((a - 0.1) / 0.7)
+    let snow = smooth((b - 0.1) / 0.7)
+    let rain = smooth((-b - 0.1) / 0.7)
+    if sand > snow && sand > rain { return (SANDSTORM, sand) }
+    if snow > rain { return (SNOWFALL, snow) }
+    if rain > 0.0 { (RAIN, rain) } else { (FAIR, 0.0) }
+}
+
+/// Le temps qu'il fait à cet endroit : sa sorte et sa force.
+pub fn weather_at(w: World, x: f32, z: f32) -> (u32, f32) {
+    let (kind, there) = climate_weather(x, z)
+    let k = if kind == FAIR { 0.0 } else { there * storm(w.t, kind) }
+    (if k > 0.0 { kind } else { FAIR }, k)
+}
+
+/// Comme `weather_at`, moyenné sur quelques dizaines de mètres : on entre dans le mauvais temps
+/// peu à peu, même en buggy.
+pub fn weather_around(w: World, x: f32, z: f32) -> (u32, f32) {
+    let there: [f32; 4] = [0.0; 4]
+    for i in 0..5u64 {
+        let dx: f32 = match i { 1 => 24.0, 2 => -24.0, _ => 0.0 }
+        let dz: f32 = match i { 3 => 24.0, 4 => -24.0, _ => 0.0 }
+        let (kind, p) = climate_weather(x + dx, z + dz)
+        there[kind.to_u64()] += p * 0.2
+    }
+    let kind: u32 = if there[3] > there[2] && there[3] > there[1] { SANDSTORM } else if there[2] > there[1] { SNOWFALL } else { RAIN }
+    let k = there[kind.to_u64()]
+    let k = if k > 0.0 { k * storm(w.t, kind) } else { 0.0 }
+    (if k > 0.0 { kind } else { FAIR }, k)
+}
+
+/// Rapproche une couleur du ciel de `c`, d'une part `k`.
+fn veil_to(mut out: [f32], slot: u64, c: math.Vec3, k: f32) {
+    let o = ATMO + slot * 4
+    out[o] = mix(out[o], c.x, k)
+    out[o + 1] = mix(out[o + 1], c.y, k)
+    out[o + 2] = mix(out[o + 2], c.z, k)
+}
+/// Affaiblit une couleur, composante par composante.
+fn screen(mut out: [f32], slot: u64, r: f32, g: f32, b: f32) {
+    let o = ATMO + slot * 4
+    out[o] *= r
+    out[o + 1] *= g
+    out[o + 2] *= b
+}
+/// Le quatrième nombre d'une place du ciel.
+fn lane(slot: u64) -> u64 { ATMO + slot * 4 + 3 }
+
+/// Voile le ciel écrit par `atmosphere` selon le temps qu'il fait autour du joueur, et dit à l'image
+/// ce qui doit tomber. Sous l'eau, il n'y a pas de temps.
+pub fn weather(w: World, eye: math.Vec3, mut out: [f32]) {
+    let (near, there) = weather_around(w, w.px, w.pz)
+    let under = eye.y < WATER
+    let kind: u32 = if under { FAIR } else { near }
+    let k: f32 = if under { 0.0 } else { there }
+    out[EXTRA + X_WEATHER] = kind.to_f32()
+    out[EXTRA + X_STORM] = k
+    if k <= 0.0 { return }
+    // La teinte suit la lumière du moment : sombre la nuit.
+    let level = out[lane(A_KEY_COLOR)]
+    let veil = (match kind { RAIN => math.Vec3.new(0.34, 0.40, 0.47), SNOWFALL => math.Vec3.new(0.70, 0.74, 0.80), _ => math.Vec3.new(0.68, 0.45, 0.23) }).scale(level)
+    veil_to(mut out, A_HORIZON, veil, k * 0.85)
+    veil_to(mut out, A_MIDDLE, veil.scale(0.92), k * 0.85)
+    veil_to(mut out, A_ZENITH, veil.scale(0.70), k * 0.80)
+    veil_to(mut out, A_AMBIENT_UP, veil, k * 0.35)
+    veil_to(mut out, A_ENV_UP, veil, k * 0.70)
+    veil_to(mut out, A_CLOUD_DARK, veil.scale(0.65), k)
+    veil_to(mut out, A_CLOUD_LIT, veil.scale(1.10), k)
+    let clear = 1.0 - k
+    screen(mut out, A_HALO, clear, clear, clear)
+    screen(mut out, A_CLOUD_GLOW, clear, clear, clear)
+    // Le soleil perce moins ; le sable le rougit.
+    match kind {
+        RAIN => screen(mut out, A_KEY_COLOR, 1.0 - 0.68 * k, 1.0 - 0.64 * k, 1.0 - 0.58 * k),
+        SNOWFALL => screen(mut out, A_KEY_COLOR, 1.0 - 0.52 * k, 1.0 - 0.50 * k, 1.0 - 0.45 * k),
+        _ => screen(mut out, A_KEY_COLOR, 1.0 - 0.28 * k, 1.0 - 0.42 * k, 1.0 - 0.60 * k),
+    }
+    out[lane(A_SUN)] *= clear
+    out[lane(A_MOON)] *= clear
+    out[lane(A_HORIZON)] *= clear
+    out[lane(A_AMBIENT_UP)] *= clear
+    // Brume, deux fois moins épaisse vue du drone pour qu'on puisse encore bâtir.
+    let thick: f32 = match kind { RAIN => 0.0060, SNOWFALL => 0.0085, _ => 0.0130 }
+    out[lane(A_MIDDLE)] += thick * k * (if w.drone == 1 { 0.5 } else { 1.0 })
+    out[lane(A_ZENITH)] = k * (match kind { RAIN => 0.27, SNOWFALL => 0.23, _ => 0.12 })
+    if kind == RAIN {
+        out[lane(A_AMBIENT_DOWN)] = k
+        out[lane(A_ENV_UP)] = k
+    }
+    // Ce qui tombe : sorte, force, puis côté de la boîte de particules et son avance devant l'œil.
+    let high = if w.drone == 1 { clampf(eye.y - ground(w, w.px, w.pz), 0.0, 60.0) } else { 0.0 }
+    let o = ATMO + A_FALL * 4
+    out[o] = kind.to_f32()
+    out[o + 1] = k
+    out[o + 2] = std.f32.max(34.0, high * 1.7)
+    out[o + 3] = std.f32.max(11.0, high * 0.8)
+}

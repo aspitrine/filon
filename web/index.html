@@ -21,6 +21,7 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000a; }
 #hud button { pointer-events: auto; }
 #compass { position: absolute; top: var(--t); left: 50%; transform: translateX(-50%); width: min(560px, 44vw); height: 46px; }
+#clock { position: absolute; top: calc(var(--t) + 50px); left: 50%; transform: translateX(-50%); font-size: .86rem; color: #dcdad4; opacity: .85; white-space: nowrap; }
 #tools { position: absolute; top: var(--t); left: var(--l); display: flex; gap: 6px; }
 #tools button { width: 44px; height: 44px; border: 0; border-radius: 4px; background: var(--panel); display: grid; place-items: center; }
 #tools svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -159,6 +160,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 
 @media (max-width: 860px) {
   #compass { top: calc(var(--t) + 52px); left: var(--l); transform: none; width: 40vw; height: 40px; }
+  #clock { top: calc(var(--t) + 96px); left: var(--l); transform: none; }
   #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; }
   #bar { justify-content: start; } #bar button { width: 60px; } #info { bottom: calc(var(--b) + 150px); } #hud.walk #info { top: calc(50% + 34px); }
   /* Écran étroit : le panneau prend sa place au-dessus des boutons, qui passent sur une ou deux rangées. */
@@ -181,6 +183,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 
 <div id="hud" hidden>
   <canvas id="compass" width="1120" height="92" role="img" aria-label="Boussole"></canvas>
+  <div id="clock"></div>
   <svg id="cross" viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="18" stroke-dashoffset="113.1"/><circle class="dot" cx="24" cy="24" r="2.6"/></svg>
   <div id="tools">
     <button id="bBuild" aria-label="Construire" title="Construire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l4 4M4 20l9-9M12 4l8 8 2-2-8-8Z"/></svg></button>
@@ -271,6 +274,8 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <label>Sensibilité de la souris<input type="range" id="mouse" min="25" max="300" step="5"><output></output></label>
     <label>Champ de vision, à pied et au volant<input type="range" id="fov" min="55" max="95" step="1"><output></output></label>
     <div class="row"><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button></div>
+    <div class="row"><button class="go alt" id="daylong">Jour et nuit : oui</button></div>
+    <p class="soft">« Toujours le jour » ne change que l'image : l'heure tourne, et les panneaux solaires ne produisent toujours rien la nuit.</p>
     <div class="row"><button class="go alt" id="defaults">Valeurs d'origine</button></div></section>
   <section><h3>Touches</h3><p class="soft">Les flèches déplacent aussi. Échap et les chiffres sont réservés.</p><ul id="binds"></ul><p id="bindNote" role="status"></p></section></div></dialog>
 <dialog id="sure" aria-labelledby="sureT"><header><h2 id="sureT">Effacer la partie en cours ?</h2></header><div class="in"><p id="sureP"></p>

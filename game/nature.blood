@@ -392,6 +392,7 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         59 => turbine(mut out),
         60 => blades(mut out),
         61 => battery(mut out),
+        M_LAMPPOST => lamp_post(mut out),
         M_CHEST => chest(mut out),
         M_SORTER => sorter(mut out),
         M_FAST_STRAIGHT => fast_straight(mut out),

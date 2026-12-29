@@ -68,11 +68,11 @@ test "la page trouve chaque bloc de l'image à sa place" {
     let w = blank_world()
     let places = Vec.filled<f32>(200, 0.0)
     let n = layout(mut places)
-    assert n == 15 + MODELS && places[0] == HEADER.to_f32() && places[2] == MODELS.to_f32()
-    assert places[15 + M_TREE] == LEAFY.to_f32() && places[15 + M_LIFT + 1] == ON_LINE.to_f32()
+    assert n == 16 + MODELS && places[0] == HEADER.to_f32() && places[2] == MODELS.to_f32() && places[15] == ATMO.to_f32()
+    assert places[16 + M_TREE] == LEAFY.to_f32() && places[16 + M_LIFT + 1] == ON_LINE.to_f32()
     // Les blocs se suivent sans se recouvrir.
     assert FAR_SUN >= 72 && POSE >= FAR_SUN + 16 && PLAYER >= POSE + 16 && RESERVES >= PLAYER + 32 && EXTRA >= RESERVES + 4
-    assert TALLY == EXTRA + 64 && COUNTS == TALLY + KINDS && STOCK == COUNTS + MODELS && HEADER == STOCK + ITEMS
+    assert TALLY == EXTRA + 64 && COUNTS == TALLY + KINDS && STOCK == COUNTS + MODELS && ATMO == STOCK + ITEMS && LIGHTS == ATMO + ATMO_FLOATS && HEADER == LIGHTS + LIGHTS_FLOATS
     let _ = put_bld(mut w, ASSEMBLER, 20, 20, 0)
     let i = (at(w, 20, 20) - 1).to_u64()
     w.blds[i].a = 1

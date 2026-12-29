@@ -1,6 +1,64 @@
-/// Ciel : heure du jour (`World.clock`) et lumière. Point d'accroche du cycle jour et nuit et des
-/// panneaux solaires.
+/// Ciel : heure du jour (`World.clock`, 0 à minuit, 0,5 à midi), course du soleil et de la lune.
 namespace filon
 
-/// Part de lumière du jour, de 0 (nuit) à 1 (plein jour). Le soleil est fixe pour l'instant.
-pub fn daylight(w: World) -> f32 { 1.0 }
+// Places dans `out[EXTRA + k]` : heure (0 à 24) et lumière du jour (0 à 1).
+pub const X_HOUR: u64 = 44
+pub const X_DAYLIGHT: u64 = 45
+
+pub const SUNRISE: f32 = 5.0
+pub const SUNSET: f32 = 19.0
+/// Heures de ciel par seconde de jeu, le jour ; la nuit passe deux fois plus vite. Un jour complet
+/// dure ainsi 20 minutes, dont un peu plus de 5 de nuit.
+const PACE: f32 = 0.015833334
+/// La direction des ombres avance par crans (un peu moins de deux minutes de ciel) : entre deux
+/// crans elles sont immobiles, et le cran est trop petit pour se voir.
+const NOTCHES: f32 = 4000.0
+
+pub fn hour_of(w: World) -> f32 { w.clock * 24.0 }
+fn night_hour(h: f32) -> bool { h < SUNRISE || h >= SUNSET }
+
+pub fn advance_clock(mut w: World, dt: f32) {
+    let fast: f32 = if night_hour(hour_of(w)) { 2.0 } else { 1.0 }
+    w.clock += dt * fast * PACE / 24.0
+    if w.clock >= 1.0 { w.clock -= 1.0 }
+}
+
+/// Part du jour ou de la nuit déjà écoulée, de 0 à 1.
+fn progress(h: f32) -> f32 {
+    if night_hour(h) { (if h < SUNRISE { h + 24.0 - SUNSET } else { h - SUNSET }) / (24.0 - SUNSET + SUNRISE) } else { (h - SUNRISE) / (SUNSET - SUNRISE) }
+}
+
+/// Hauteur et cap du soleil de midi (vers l'est-sud-est), ceux de la vue d'origine.
+fn noon() -> (f32, f32) {
+    let d = SUN.normalize_or_zero()
+    (std.f32.atan2(d.y, (d.x * d.x + d.z * d.z).sqrt()), std.f32.atan2(d.z, d.x))
+}
+
+fn towards(up: f32, cap: f32) -> math.Vec3 {
+    let (su, cu) = up.sin_cos()
+    let (sc, cc) = cap.sin_cos()
+    math.Vec3.new(cu * cc, su, cu * sc)
+}
+
+/// Direction du soleil à l'heure `h`. Il passe sous l'horizon la nuit et revient à l'est.
+pub fn sun_at(h: f32) -> math.Vec3 {
+    let (up, cap) = noon()
+    let p = progress(h)
+    let (s, _) = (p * std.f32.PI).sin_cos()
+    if night_hour(h) { return towards(-0.55 * s, cap + 1.4 + p * 3.483) }
+    towards(up * s, cap + (p - 0.5) * 2.8)
+}
+
+/// Direction de la lune, levée la nuit seulement.
+pub fn moon_at(h: f32) -> math.Vec3 {
+    let (_, cap) = noon()
+    let p = if night_hour(h) { progress(h) } else if h < 12.0 { 1.0 } else { 0.0 }
+    let (s, _) = (p * std.f32.PI).sin_cos()
+    towards(0.35 + 0.35 * s, cap - 1.0 + p * 2.0)
+}
+
+/// Heure arrondie au cran, pour l'affichage des directions.
+pub fn notched(w: World) -> f32 { (w.clock * NOTCHES).floor() / NOTCHES * 24.0 }
+
+/// Part de lumière du jour, de 0 (nuit) à 1 (plein jour).
+pub fn daylight(w: World) -> f32 { smooth((sun_at(hour_of(w)).y + 0.02) / 0.30) }

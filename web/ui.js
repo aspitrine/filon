@@ -93,6 +93,13 @@ function refreshHeld() {
   });
 }
 
+// ── Heure ───────────────────────────────────────────────────────────────────
+/** Heure à dix minutes près, précédée du soleil ou de la lune. */
+function refreshClock() {
+  const tens = Math.floor(f[EXTRA + 44] * 6), dim = f[EXTRA + 45] < 0.5, sky = f[EXTRA + 47] > 0.2 ? f[EXTRA + 46] : 0;
+  set("clock", `${tens}|${dim}|${sky}`, () => { $("clock").textContent = `${dim ? "☾" : "☀"} ${Math.floor(tens / 6)} h ${tens % 6}0${["", " · Pluie", " · Neige", " · Tempête de sable"][sky]}`; });
+}
+
 // ── Objectif en cours ───────────────────────────────────────────────────────
 /** Après le dernier palier, les commandes sans fin. */
 const endless = () => f[48] >= game.orders.length;
@@ -145,6 +152,7 @@ function hint() {
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
   if (f[EXTRA + 42]) return "Une amélioration à choisir au terminal de la base.";
+  if (starved() && f[EXTRA + 45] < 0.5 && n(SOLAR)) return "Il fait nuit : les panneaux ne produisent plus. Batteries, éoliennes ou centrale doivent prendre le relais.";
   if (starved()) return level >= 7 ? "Le courant manque et tout ralentit. La centrale à carburant donne 200 MW ; le carburant se raffine du pétrole." : level >= 3 ? "Le courant manque et tout ralentit. Ravitaillez une centrale, ou ajoutez des panneaux et des éoliennes." : level >= 2 ? "Le courant manque et tout ralentit. Amenez du charbon à une centrale." : "Le courant manque et tout ralentit. Ramassez des cristaux d'énergie ou démontez une machine.";
   if (level === 0) {
     if (!n(MINER)) return "Prenez la foreuse et posez-la sur un gisement de fer, à l'ouest de la base.";
@@ -341,6 +349,7 @@ function describe() {
   if (P(19)) return use(`conduire : ${KIND[P(20)].toLowerCase()}`);
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
   const name = `<strong>${KIND[kind]}${f[EXTRA + 3] && kind !== FAST_BELT ? " rapide" : ""}</strong>`;
+  if (kind === LAMPPOST) return `${name} · ${ok(f[44] > 0.5 ? "allumée" : "s'allume à la tombée du jour")}`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
   if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
   if (kind === SORTER) return `${name} · ${f[EXTRA + 2] ? bad(sortText()) : sortText()} · ${use("régler")}`;
@@ -1195,9 +1204,10 @@ function holdGesture(elapsed) {
 }
 /** Sons et annonces déclenchés par les compteurs du joueur. */
 function react() {
-  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11) };
+  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
+    if (now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
     if (now.swim && !was.swim) sound.step(true);
     if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
@@ -1209,7 +1219,8 @@ function react() {
   was = now;
   const under = f[17] < WATER, speed = P(18) ? Math.abs(P(21)) : P(0);
   sound.ambience(P(21), P(18) > 0, P(2) ? 0.35 : under ? 0.12 : Math.min(0.09, Math.max(0, speed - 5) * 0.006), P(2) ? 1100 : under ? 180 : 600);
-  sound.scene(P(15), under, f[47]);
+  sound.scene(P(15), under, f[47], f[EXTRA + 45]);
+  sound.weather(["", "rain", "snow", "sand"][f[EXTRA + 46]], f[EXTRA + 47]);
 }
 function refreshGauges() {
   const P = (i) => f[PLAYER + i];
@@ -1242,7 +1253,7 @@ function frame(now) {
   else { drawn = now; f = renderer.render(); }
   if (state === "play") {
     react();
-    refreshBar(); refreshHeld(); refreshZone(); refreshOrder(); refreshGauges();
+    refreshBar(); refreshHeld(); refreshZone(); refreshOrder(); refreshGauges(); refreshClock();
     set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
     if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();
