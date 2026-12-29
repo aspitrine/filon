@@ -263,7 +263,7 @@ pub fn put_at(mut w: World, kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32
     }
     if slot == MAX_BLDS { return false }
     let node = node_at(x, y)
-    w.blds[slot] = Bld { kind, x, y, dir, z, z2, recipe: if kind == MINER && node < NODES { NODE[node].item } else { 0 }, opt: if kind == SORTER { SORT_DEFAULT } else { 0 }, ..NO_BLD }
+    w.blds[slot] = Bld { kind, x, y, dir, z, z2, recipe: if is_miner(kind) && node < NODES { NODE[node].item } else { 0 }, opt: if kind == SORTER { SORT_DEFAULT } else { 0 }, ..NO_BLD }
     w.age[slot] = 0.0
     if slot.to_u32() + 1 > w.top { w.top = slot.to_u32() + 1 }
     occupy(mut w, w.blds[slot], slot.to_u32() + 1)
@@ -290,7 +290,7 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == CHEST }
+pub fn has_exit(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == CHEST }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
@@ -407,11 +407,14 @@ fn animate(mut b: Bld, on: bool, speed: f32, dt: f32) {
 }
 
 /// Foreuse, fonderie, constructeur ou assembleuse. Renvoie la puissance demandée.
+/// Minerai sorti à chaque cycle : le double sur un gisement riche, et encore le double en avancée.
+pub fn mined(b: Bld) -> u32 { (if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) * (if b.kind == MINER2 { 2 } else { 1 }) }
+
 fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
     if b.recipe == 0 { return 0.0 }
-    let mine = b.kind == MINER
-    let r = if mine { Recipe { machine: MINER, tier: 0, time: (if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }), a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) } } else { recipe(b.recipe) }
+    let mine = is_miner(b.kind)
+    let r = if mine { Recipe { machine: b.kind, tier: 0, time: (if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }), a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, mined(b)) } } else { recipe(b.recipe) }
     if b.t <= 0.0 && supplied(b, r) && b.out <= r.out.n {
         consume(mut b, r)
         b.t = 0.0001

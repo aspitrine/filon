@@ -29,7 +29,7 @@ const itemIcon = (i) => img(icons.item[i]);
 // ── Barre de raccourcis ─────────────────────────────────────────────────────
 let slots = [1, 2, 3, 4, 5, 6, 7, 12, 13, 0];
 try { const s = JSON.parse(localStorage.getItem("filon.bar")); if (Array.isArray(s) && s.length === 10) slots = s.map((k) => (ABOUT[k] ? k : 0)); } catch {}
-const shortName = (k) => ({ [GENERATOR]: "Centrale", [SORTER]: "Filtre", [FAST_BELT]: "Rapide" })[k] ?? KIND[k];
+const shortName = (k) => ({ [GENERATOR]: "Centrale", [SORTER]: "Filtre", [FAST_BELT]: "Rapide", [MINER2]: "Avancée" })[k] ?? KIND[k];
 function buildBar() {
   forget("bar");
   const key = (k, label, tool) => {
@@ -68,7 +68,7 @@ function refreshHeld() {
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
     const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", isBelt(k) ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : "construire"]];
     if (RAISED.includes(k)) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && k !== MINER) rows.push([wheel ? "Molette" : kk("rotate"), isBelt(k) && f[53] ? "orienter l'arrivée" : "tourner"]);
+    if (k !== REMOVE && !isMiner(k)) rows.push([wheel ? "Molette" : kk("rotate"), isBelt(k) && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
@@ -127,8 +127,8 @@ function describe() {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
     if (!step) return coarse ? `${name} · touchez ${isBelt(tool) ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
-    if (f[EXTRA + 4]) return `${name} · ${act} pour accélérer ce tronçon`;
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [MINER2]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (f[EXTRA + 4]) return `${name} · ${act} pour ${tool === MINER2 ? "remplacer cette foreuse" : "accélérer ce tronçon"}`;
     if (isBelt(tool)) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     return drone ? `${name} · ${act} pour poser` : f[71] && RAISED.includes(tool) ? `${name}${up}` : "";
   }
@@ -143,11 +143,13 @@ function describe() {
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
 }
+/** Minerai sorti par cycle : le double sur un gisement riche, et encore le double en avancée. */
+const mined = (kind) => (f[PLAYER + 26] ? 2 : 1) * (kind === MINER2 ? 2 : 1);
 /** État de la machine visée : texte, et vrai si tout va bien. */
 function status() {
   const kind = f[38];
   if (kind === GENERATOR) return f[44] > 0.1 ? ["75 MW", true] : ["attend du charbon", false];
-  if (kind === MINER) return f[43] > 1 ? ["sortie bloquée", false] : ["en marche", true];
+  if (isMiner(kind)) return f[43] > mined(kind) ? ["sortie bloquée", false] : ["en marche", true];
   if (!f[39]) return ["sans recette", false];
   const r = game.recipes[f[39]], missing = r.in.filter(([, n], k) => f[RESERVES + k] < n).map(([i]) => ITEM[i]);
   return f[40] > 0 ? ["en marche", true] : f[43] > r.n ? ["sortie bloquée", false] : missing.length ? [`attend : ${missing.join(", ").toLowerCase()}`, false] : ["prête", true];
@@ -302,7 +304,7 @@ function openMachine() {
   if (kind === HUB) { openHub(); return; }
   if (kind === CHEST) { openChest(); return; }
   if (kind === SORTER) { openSorter(); return; }
-  if (kind !== MINER && kind !== GENERATOR && !game.recipes.some((r) => r.machine === kind)) return;
+  if (!isMiner(kind) && kind !== GENERATOR && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
@@ -324,7 +326,7 @@ function refreshMachine() {
   const r = game.recipes[id] ?? {}, [text, good] = status(), drill = (f[PLAYER + 12] & 1) ? 1 : 1.5;
   set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20)].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
-    if (kind === MINER) outs = [slot(id, f[43], perMinute(f[PLAYER + 26] ? 2 : 1, drill))];
+    if (isMiner(kind)) outs = [slot(id, f[43], perMinute(mined(kind), drill))];
     else if (kind === GENERATOR) ins = [slot(4, f[RESERVES], "12 / min")];
     else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time))); outs = [slot(r.out, f[43], perMinute(r.n, r.time))]; }
     const bar = el("i", "", el("b", "p"));

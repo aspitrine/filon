@@ -38,6 +38,8 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
         CHEST => (under, base + 1.1),
         LIFT => (under, hi.to_f32() * RISE + 1.2),
         MINER => (0.0, if px.abs() < 0.75 && pz.abs() < 0.65 { 3.27 } else { 2.65 }),
+        // Les réservoirs de la foreuse avancée débordent la cabine.
+        MINER2 => (0.0, if px.abs() < 0.75 && pz.abs() < 1.2 { 3.45 } else { 2.65 }),
         SMELTER => (0.0, 1.89),
         MAKER => (0.0, 2.38),
         ASSEMBLER => (0.0, 2.15),

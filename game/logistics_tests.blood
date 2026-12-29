@@ -351,3 +351,64 @@ test "des poses et remplacements au hasard se remboursent au compte juste" (seed
     }
     assert same_stock(w.stock, start)
 }
+
+// ── Foreuse avancée ─────────────────────────────────────────────────────────
+
+/// Minerai reçu en trente secondes par un coffre posé à la sortie, pour une foreuse sur le gisement `n`.
+fn dug(kind: u32, n: u64, drill: bool) -> u32 {
+    let w = blank_world()
+    if drill { w.found = 1 << UP_DRILL }
+    let (x, y) = (NODE[n].x, NODE[n].y)
+    let _ = put_bld(mut w, kind, x, y, 0)
+    let _ = put_bld(mut w, CHEST, x + 2, y, 0)
+    run(mut w, 30)
+    bld(w, x + 2, y).a
+}
+
+test "la foreuse avancée sort deux fois plus de minerai du même gisement, et consomme plus" {
+    for n in [0u64, POOR] {
+        for drill in [false, true] {
+            let slow = dug(MINER, n, drill)
+            let fast = dug(MINER2, n, drill)
+            assert slow >= 10 && fast + 4 >= 2 * slow && fast <= 2 * slow + 4
+        }
+    }
+    let w = blank_world()
+    let _ = put_bld(mut w, MINER2, NODE[0].x, NODE[0].y, 0)
+    simulate(mut w, DT)
+    simulate(mut w, DT)
+    assert w.demand == watts(MINER2) && watts(MINER2) > watts(MINER)
+}
+
+test "la foreuse avancée se pose sur un gisement, ou à la place d'une foreuse qu'elle rend" {
+    let w = blank_world()
+    rich(mut w)
+    let start = w.stock
+    take(mut w, MINER2)
+    assert click_at(mut w, 20, 20) == BLOCKED
+    // À côté du centre : elle s'aimante au gisement, comme l'autre.
+    assert click_at(mut w, 34, 47) == PLACED
+    assert bld(w, 33, 46).kind == MINER2 && bld(w, 33, 46).recipe == IRON_ORE
+    take(mut w, REMOVE)
+    assert click_at(mut w, 33, 46) == REMOVED && same_stock(w.stock, start)
+
+    take(mut w, MINER)
+    w.dir = 1
+    assert click_at(mut w, 33, 46) == PLACED
+    run(mut w, 10)
+    let old = bld(w, 33, 46)
+    take(mut w, MINER2)
+    // Visée par un bord, sans tenir compte de l'orientation de l'outil.
+    w.dir = 3
+    assert click_at(mut w, 32, 45) == PLACED
+    let b = bld(w, 33, 46)
+    assert b.kind == MINER2 && b.dir == 1 && b.out == old.out && b.recipe == IRON_ORE && count(w, MINER) == 0
+    assert have(w, FRAME) == start[FRAME.to_u64()] - 1 && have(w, PLATE) == start[PLATE.to_u64()]
+    // Ni l'une sur l'autre, ni le retour à la simple.
+    assert click_at(mut w, 33, 46) == BLOCKED
+    take(mut w, MINER)
+    assert click_at(mut w, 33, 46) == BLOCKED
+    take(mut w, REMOVE)
+    assert click_at(mut w, 33, 46) == REMOVED
+    assert same_stock(w.stock, start)
+}

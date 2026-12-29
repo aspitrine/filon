@@ -393,6 +393,7 @@ pub fn model(id: u64, mut out: [f32]) -> u64 {
         M_FAST_STRAIGHT => fast_straight(mut out),
         M_FAST_LEFT => fast_corner(mut out, 1.0),
         M_FAST_RIGHT => fast_corner(mut out, -1.0),
+        M_MINER2 => miner2(mut out),
         _ => 0,
     }
 }

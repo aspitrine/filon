@@ -20,15 +20,15 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 58
+pub const MODELS: u64 = 59
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
-pub const CAP: [u32; 58] = [
+pub const CAP: [u32; 59] = [
     3600, 900, 900, 500, 500, 40, 40, 300, 300, 300, 200, 200, 160, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 260, 40, 900,
     1800, 1800, 500, 500, 1,
     300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
     900, 1800, 900, 900, 700, 700,
-    600, 600, 3600, 900, 900,
+    600, 600, 3600, 900, 900, 900,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -89,6 +89,7 @@ const M_SORTER: u64 = 54
 const M_FAST_STRAIGHT: u64 = 55
 const M_FAST_LEFT: u64 = 56
 const M_FAST_RIGHT: u64 = 57
+const M_MINER2: u64 = 58
 const DETAIL: f32 = 42.0
 
 // Familles de modèles, pour la page : feuillage découpé, point ou carré sur la carte, véhicule.
@@ -102,7 +103,7 @@ fn family(m: u64) -> u32 {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
         M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_CHEST | M_SORTER | M_FAST_STRAIGHT | M_FAST_LEFT | M_FAST_RIGHT => ON_LINE,
-        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR => ON_MACHINE,
+        M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_MINER2 => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
     }
@@ -124,6 +125,7 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         CHEST => (M_CHEST, MODELS),
         SORTER => (M_SORTER, MODELS),
         FAST_BELT => (M_FAST_STRAIGHT, MODELS),
+        MINER2 => (M_MINER2, M_DRILL),
         _ => (MODELS, MODELS),
     }
 }
@@ -189,6 +191,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         CHEST => math.Vec3.new(0.34, 0.44, 0.13),
         SORTER => math.Vec3.new(0.20, 0.07, 0.36),
         FAST_BELT => math.Vec3.new(0.04, 0.30, 0.78),
+        MINER2 => math.Vec3.new(0.05, 0.24, 0.66),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -202,6 +205,7 @@ fn tall(kind: u32) -> f32 {
         CHEST => 1.25,
         SORTER => 1.1,
         MINER => 3.4,
+        MINER2 => 3.9,
         SMELTER => 2.4,
         _ => 2.3,
     }
@@ -358,7 +362,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 58] }
+struct Base { at: [u64; 59] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -416,7 +420,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 58] }
+    let base = Base { at: [0; 59] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -630,9 +634,10 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
             if b.item0 != 0 { draw_item(mut out, base, b.item0, b.x, b.y, b.z, b.from0, b.from0, b.pos0) }
             if b.item1 != 0 { draw_item(mut out, base, b.item1, b.x, b.y, b.z, b.from1, b.from1, b.pos1) }
         }
-        MINER => {
-            emit(mut out, base, M_MINER, body)
-            let (sn, cs) = b.spin.sin_cos()
+        MINER | MINER2 => {
+            emit(mut out, base, if b.kind == MINER2 { M_MINER2 } else { M_MINER }, body)
+            // La foreuse avancée tourne deux fois plus vite.
+            let (sn, cs) = (if b.kind == MINER2 { 2.0 * b.spin } else { b.spin }).sin_cos()
             emit(mut out, base, M_DRILL, Inst { p: p.add(math.Vec3.new(0.0, 0.12 * (b.spin * 2.0).sin(), 0.0)), c: cs, s: sn })
         }
         SMELTER => {
@@ -919,6 +924,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
         let g = Inst { p: center(st.x, st.y).add(math.Vec3.new(0.0, 0.015 + lo.to_f32() * RISE, 0.0)), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 }
         let m = match st.kind {
             MINER => M_MINER,
+            MINER2 => M_MINER2,
             SMELTER => M_SMELTER,
             MAKER => M_MAKER,
             ROUTER => M_ROUTER,

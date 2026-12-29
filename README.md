@@ -15,7 +15,7 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 | `game/world.blood` | État de la partie, convoyeurs, machines, courant |
 | `game/inputs.blood` | Ingrédients des recettes, jusqu'à quatre : réserves des machines et établi |
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
-| `game/logistics.blood` | Mouvement sur les convoyeurs, convoyeur rapide, coffre, répartiteur à filtre |
+| `game/logistics.blood` | Mouvement sur les convoyeurs, convoyeur rapide, coffre, répartiteur à filtre, remplacement sur place |
 | `game/land.blood` | Île, biomes, végétation, épaves, cristaux |
 | `game/player.blood` | Marche, glissade, propulseur, nage, gestes à la main |
 | `game/drive.blood` | Buggy et bateau |
@@ -45,6 +45,8 @@ Pour jouer, ouvrez `dist/filon.html`. Pour reconstruire cette page après une mo
 Un coffre garde jusqu'à 200 objets d'un seul type : il les reçoit par trois côtés et les ressort par l'avant. Ouvrez-le pour tout prendre ; le démonter rend aussi son contenu.
 
 Le convoyeur rapide, au palier 5, va deux fois plus vite, amélioration de l'épave comprise. Il se trace comme l'autre, et ses élévateurs et croisements ne ralentissent pas la ligne. Posé sur un convoyeur normal, il le remplace sur place : orientation et objets restent, et l'ancien est rendu.
+
+La foreuse avancée, au palier 5 aussi, sort deux fois plus de minerai du même gisement et consomme 12 MW au lieu de 5. Posée sur une foreuse, elle la remplace : elle garde son orientation, et les matériaux de l'ancienne sont rendus.
 
 Le répartiteur à filtre reçoit par l'arrière. À gauche, devant et à droite, on choisit un objet, « tout le reste » ou « rien » ; un objet sans sortie attend et bloque la ligne. Pour tracer depuis l'une de ses sorties, tournez l'outil vers elle avant de cliquer dessus.
 

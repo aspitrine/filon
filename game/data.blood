@@ -59,10 +59,15 @@ pub const QUICK_PART: Lot = Lot { item: STEEL, n: 1 }
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST | SORTER | FAST_BELT => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | CHEST | SORTER | FAST_BELT | MINER2 => true,
         _ => false,
     }
 }
+
+/// Foreuse avancée : même gisement, deux fois plus de minerai par cycle. Elle se pose aussi par-dessus
+/// une foreuse, qu'elle remplace.
+pub const MINER2: u32 = 17
+pub fn is_miner(kind: u32) -> bool { kind == MINER || kind == MINER2 }
 
 /// Quantité d'un objet ; `item` à 0 = rien.
 @derive(Copy)
@@ -124,6 +129,7 @@ pub fn cost(kind: u32) -> Three {
         CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL },
         SORTER => Three { a: lot(PLATE, 4), b: lot(SCREW, 8), c: lot(CABLE, 2) },
         FAST_BELT => Three { a: lot(PLATE, 1), b: QUICK_PART, c: NIL },
+        MINER2 => Three { a: lot(FRAME, 1), b: lot(PIPE, 8), c: lot(CABLE, 12) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -134,7 +140,7 @@ pub fn tier_of(kind: u32) -> u32 {
         MAKER | ROUTER | BOAT | CHEST => 1,
         GENERATOR | BUGGY | SORTER => 2,
         ASSEMBLER => 3,
-        FAST_BELT => 5,
+        FAST_BELT | MINER2 => 5,
         _ => 0,
     }
 }
@@ -144,7 +150,7 @@ pub fn watts(kind: u32) -> f32 {
     match kind {
         MINER => 5.0,
         SMELTER | MAKER => 4.0,
-        ASSEMBLER => 12.0,
+        ASSEMBLER | MINER2 => 12.0,
         _ => 0.0,
     }
 }

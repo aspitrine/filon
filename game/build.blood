@@ -34,10 +34,10 @@ pub fn fits(w: World, kind: u32, x: i32, y: i32, z: u32) -> bool {
             let cx = x - h + i
             let cy = y - h + j
             if !clear(w, cx, cy, lo, hi) { return false }
-            if h > 0 && kind != MINER && node_at(cx, cy) < NODES { return false }
+            if h > 0 && !is_miner(kind) && node_at(cx, cy) < NODES { return false }
         }
     }
-    if kind == MINER {
+    if is_miner(kind) {
         let n = node_at(x, y)
         return n < NODES && NODE[n].x == x && NODE[n].y == y
     }
@@ -81,9 +81,19 @@ pub fn aim(mut w: World) {
         w.path_state = if !car_fits(w, w.tool, w.hx.to_f32() + 0.5, w.hy.to_f32() + 0.5) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
         return
     }
+    if upgrades(w, w.hover) {
+        // La foreuse avancée prend la place de celle qu'on vise, orientation comprise.
+        let b = w.blds[(w.hover - 1).to_u64()]
+        w.path[0] = Step { x: b.x, y: b.y, dir: b.dir, from: b.dir, kind: w.tool, z: 0, z2: 0 }
+        w.path_n = 1
+        let bill: [i32; 48] = [0; 48]
+        quote(w, w.path[0], mut bill)
+        w.path_state = if affords(w, bill) { 1 } else { 3 }
+        return
+    }
     let x = w.hx
     let y = w.hy
-    if w.tool == MINER {
+    if is_miner(w.tool) {
         // La foreuse s'aimante au centre du gisement.
         let n = node_at(x, y)
         if n < NODES {
