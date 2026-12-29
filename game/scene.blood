@@ -20,10 +20,10 @@ pub const COUNTS: u64 = TALLY + KINDS
 pub const STOCK: u64 = COUNTS + MODELS
 pub const HEADER: u64 = STOCK + ITEMS
 pub const STRIDE: u64 = 12
-pub const MODELS: u64 = 64
+pub const MODELS: u64 = 71
 /// Nombre maximal d'instances par modèle ; les zones se suivent dans le tampon.
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
-pub const CAP: [u32; 64] = [
+pub const CAP: [u32; 71] = [
     4000, 1300, 1300, 900, 900, 440, 40, 700, 700, 300, 600, 200, 560, 160,
     1, 1, 28, 2400, 2000, 2400, 4000, 2000, 2000, 1800, 1100, 700, 700, 900,
     2200, 2200, 900, 900, 1,
@@ -32,7 +32,7 @@ pub const CAP: [u32; 64] = [
     600, 600, 600, 600, 600,
     900, 900, 900, 900,
     // Décoration.
-    4000, 1600,
+    4000, 1600, 2000, 3000, 900, 900, 400, 400, 400,
 ]
 
 const M_STRAIGHT: u64 = 0
@@ -105,7 +105,7 @@ fn family(m: u64) -> u32 {
     match m {
         M_TREE | M_GIANT | M_PALM | M_REED | M_GRASS | M_PINE | M_TREE_FAR | M_GIANT_FAR | M_PINE_FAR | M_FERN | M_KELP => LEAFY,
         // 31 : l'élévateur de deux étages.
-        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 => ON_LINE,
+        M_STRAIGHT | M_LEFT | M_RIGHT | M_ROUTER | M_CROSS | M_LIFT | 31 | M_DECK | M_STAIR | 69 | 70 => ON_LINE,
         M_MINER | M_SMELTER | M_MAKER | M_ASSEMBLER | M_GENERATOR | M_SOLAR | M_TURBINE | M_BATTERY => ON_MACHINE,
         M_BUGGY | M_BOAT => VEHICLE,
         _ => 0,
@@ -129,6 +129,8 @@ pub fn icon_of(kind: u32) -> (u64, u64) {
         BUGGY => (M_BUGGY, MODELS),
         BOAT => (M_BOAT, MODELS),
         FLOOR => (M_SLAB4, MODELS),
+        WALKWAY => (M_DECK, M_RAIL),
+        STAIRS => (69, MODELS),
         _ => (MODELS, MODELS),
     }
 }
@@ -195,6 +197,7 @@ pub fn paint(kind: u32) -> math.Vec3 {
         WIND => math.Vec3.new(0.90, 0.42, 0.06),
         BATTERY => math.Vec3.new(0.08, 0.60, 0.45),
         FLOOR => math.Vec3.new(0.36, 0.35, 0.32),
+        WALKWAY | STAIRS => math.Vec3.new(0.90, 0.55, 0.06),
         _ => math.Vec3.new(0.90, 0.42, 0.06),
     }
 }
@@ -317,6 +320,19 @@ pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
         y = q.z.floor().to_i32()
         if !inside(x, y) || c.eye.sub(q).length() > far + 12.0 { x = -1 }
     }
+    // Passerelles et escaliers se posent à leur étage : le curseur suit ce plan, d'en haut comme d'en dessous.
+    let lift: u32 = if w.tool == WALKWAY { w.height } else if w.tool == STAIRS { w.height - 1 } else { 0 }
+    if lift > 0 && dir.y.abs() > 0.01 {
+        let u = (lift.to_f32() * STOREY - c.eye.y) / dir.y
+        if u > 0.0 && u < std.f32.min(t + 0.2, far + 12.0) {
+            let q = c.eye.add(dir.scale(u))
+            x = q.x.floor().to_i32()
+            y = q.z.floor().to_i32()
+            if !inside(x, y) { x = -1 }
+        }
+    }
+    // Un convoyeur ne vise pas le décor comme arrivée.
+    if w.tool == BELT && id != 0 && decor(w.blds[(id - 1).to_u64()].kind) { id = 0 }
     let moved = x != w.hx || y != w.hy || id != w.hover
     w.hx = x
     w.hy = y
@@ -330,6 +346,10 @@ fn struck(w: World, x: i32, y: i32, p: math.Vec3) -> u32 {
         let id = at_level(w, x, y, z)
         if id == 0 { continue }
         let b = w.blds[(id - 1).to_u64()]
+        if decor(b.kind) {
+            if strikes(w, b, p) { return id }
+            continue
+        }
         let (lo, hi) = span(b.kind, b.z, b.z2)
         let floor = lo.to_f32() * RISE + footing(w, b.kind, b.x, b.y)
         let top = if b.kind == LIFT {
@@ -365,7 +385,7 @@ fn base_of(m: u64) -> u64 {
 pub fn frame_floats() -> u64 { HEADER + base_of(MODELS) * STRIDE }
 
 /// Première instance de chaque modèle. Blood veut ici le nombre en chiffres : il vaut `MODELS`.
-struct Base { at: [u64; 64] }
+struct Base { at: [u64; 71] }
 
 fn emit(mut out: [f32], base: Base, m: u64, i: Inst) {
     let n = out[COUNTS + m]
@@ -423,7 +443,7 @@ fn sun_view(w: World, wide: bool) -> math.Mat4 {
 
 /// Prépare une image complète. Renvoie le nombre de flottants utiles.
 pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
-    let base = Base { at: [0; 64] }
+    let base = Base { at: [0; 71] }
     for m in 0..MODELS {
         base.at[m] = base_of(m)
         out[COUNTS + m] = 0.0
@@ -639,6 +659,10 @@ fn draw_bld(w: World, i: u64, mut out: [f32], base: Base) {
     let picked = zone_takes(w, b)
     let color = if doomed { math.Vec3.new(1.0, 0.05, 0.03) } else if picked { math.Vec3.new(0.10, 0.85, 0.75) } else { paint(b.kind) }
     let body = Inst { p, c, s, color, glow: b.busy, extra: if doomed || picked { 2.0 } else if w.age[i] < 1.0 { 3.0 + clampf(w.age[i], 0.0, 1.0) } else { 0.0 } }
+    if decor(b.kind) {
+        draw_decor(w, b, mut out, base, body)
+        return
+    }
     if half(b.kind) == 0 && ((b.x + b.y) % 2 == 0 || b.kind != BELT) { draw_pole(w, mut out, base, b.x, b.y, lo, body) }
     match b.kind {
         LIFT => {
@@ -934,6 +958,12 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             emit(mut out, base, if st.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(p.x, car_floor(w, st.kind, p.x, p.z) + 0.03, p.z), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 })
             continue
         }
+        if decor(st.kind) {
+            let piece = if stamping { placed(w, i) } else { Bld { kind: st.kind, x: st.x, y: st.y, dir: st.dir, z: st.z, z2: st.z2, ..NO_BLD } }
+            ghost_decor(w, piece, stamping, piece.turn, if stamping { w.memo.zone.rot } else { 0 }, color, mut out, base)
+            if st.kind == STAIRS { emit(mut out, base, M_ARROW, Inst { p: center(st.x, st.y).add(v(0.0, st.z.to_f32() * STOREY + 1.6, 0.0)), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.95, extra: 2.0 }) }
+            continue
+        }
         let (lo, hi) = span(st.kind, st.z, st.z2)
         let g = Inst { p: center(st.x, st.y).add(math.Vec3.new(0.0, 0.015 + lo.to_f32() * RISE + footing(w, st.kind, st.x, st.y), 0.0)), c: dx(st.dir).to_f32(), s: dy(st.dir).to_f32(), color, alpha: 0.55, extra: 2.0 }
         let m = match st.kind {
@@ -964,7 +994,7 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
     if w.tool == 0 && w.hover != 0 && !zoning(w) {
         let b = w.blds[(w.hover - 1).to_u64()]
         let (lo, _) = span(b.kind, b.z, b.z2)
-        let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * RISE + footing(w, b.kind, b.x, b.y), 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
+        let mark = Inst { p: center(b.x, b.y).add(math.Vec3.new(0.0, 0.04 + lo.to_f32() * storey(b.kind) + footing(w, b.kind, b.x, b.y), 0.0)), scale: 2.0 * half(b.kind).to_f32() + 1.1, color: math.Vec3.new(1.0, 0.9, 0.6), extra: 2.0 }
         emit(mut out, base, M_MARK, mark)
         if has_exit(b.kind) {
             let c = dx(b.dir).to_f32()
@@ -1028,7 +1058,7 @@ fn draw_blocked(w: World, mut out: [f32], base: Base) {
         let h = half(b.kind)
         let (lo, _) = span(b.kind, b.z, b.z2)
         let p = center(b.x, b.y)
-        let y = std.f32.max(ground(w, p.x, p.z), 0.0) + 0.06 + lo.to_f32() * RISE
+        let y = std.f32.max(ground(w, p.x, p.z), 0.0) + 0.06 + lo.to_f32() * storey(b.kind)
         emit(mut out, base, M_MARK, Inst { p: math.Vec3.new(p.x, y, p.z), scale: 2.0 * h.to_f32() + 1.0, color: math.Vec3.new(1.0, 0.08, 0.05), extra: 2.0 })
     }
 }

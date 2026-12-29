@@ -46,6 +46,7 @@ pub fn sample(mut w: World) -> bool {
     // L'outil déjà en main garde son étage et son tracé.
     if w.tool != tool { take(mut w, tool) }
     if w.tool != tool { return false }
+    if raised(tool) { w.height = b.z2 }
     if w.laying == 0 { w.dir = b.dir }
     w.memo.held = b
     aim(mut w)

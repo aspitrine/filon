@@ -64,6 +64,8 @@ Les plans restent dans le navigateur, communs à toutes les parties et hors de l
 Le menu de construction (A) les réunit sous « Décoration ».
 
 - **Fondation** (palier 2, 1 béton la dalle) : choisir deux coins, ou glisser, pour daller un rectangle de 32 cases de côté au plus. Les bâtiments se posent dessus. Les gisements, l'eau et les pentes restent nus. F sur une dalle nue l'enlève, et la pipette la reprend. Les fondations ne comptent pas dans la limite de 4 000 bâtiments, et les zones et les plans les emportent.
+- **Passerelle** (palier 1, une plaque et une tige la case) : un plancher au premier ou au deuxième étage, choisi avec la touche de hauteur. Au premier, elle passe au-dessus des convoyeurs ; au deuxième, au-dessus des machines. Les garde-corps se posent seuls sur les bords sans voisin ; on les franchit d'un saut.
+- **Escalier** (palier 1, deux plaques et deux tiges la marche) : monte d'un étage dans le sens de l'outil. Une, deux ou trois marches à la file forment une même volée, de plus en plus douce. Les véhicules s'y arrêtent.
 
 « Réglages », au menu principal et sur l'écran de pause, règle le volume, la sensibilité de la souris, le champ de vision et les touches ci-dessus (sauf Échap, les chiffres et la souris). Ces réglages restent dans le navigateur, hors de la partie.
 

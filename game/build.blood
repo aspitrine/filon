@@ -55,6 +55,8 @@ fn clear(w: World, x: i32, y: i32, lo: u32, hi: u32) -> bool {
 /// Choisit l'étage des prochains convoyeurs et répartiteurs.
 pub fn set_height(mut w: World, z: u32) {
     w.height = z % LEVELS
+    // Passerelles et escaliers ne se posent pas au sol.
+    if raised(w.tool) && w.height == 0 { w.height = 1 }
     aim(mut w)
 }
 
@@ -63,7 +65,7 @@ pub fn take(mut w: World, tool: u32) {
     zone_off(mut w)
     w.tool = if is_tool(tool) && tier_of(tool) <= w.level { tool } else { 0 }
     w.laying = 0
-    w.height = 0
+    w.height = if raised(w.tool) { 1 } else { 0 }
     w.memo.held = NO_BLD
     aim(mut w)
 }
@@ -84,6 +86,10 @@ pub fn aim(mut w: World) {
     }
     if w.tool == BELT {
         aim_belt(mut w)
+        return
+    }
+    if raised(w.tool) {
+        aim_raised(mut w)
         return
     }
     if is_car(w.tool) {

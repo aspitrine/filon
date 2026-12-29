@@ -21,7 +21,7 @@ function labelKeys() {
       [kk("use"), "utiliser, extraire"],
       [kk("build"), "construire"],
       [`Molette, ${kk("rotate")}`, "tourner"],
-      [kk("height"), "hauteur des convoyeurs"],
+      [kk("height"), "hauteur des convoyeurs et passerelles"],
       [kk("remove"), "démonter"],
       [kk("zone"), "zone : démonter, copier"],
       [kk("plans"), "plans"],
@@ -87,7 +87,8 @@ function refreshHeld() {
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
     const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", k === BELT ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : k === FLOOR ? (f[53] ? "daller jusqu'ici" : "premier coin, ou glisser") : "construire"]];
     if (k === BELT || k === ROUTER) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && k !== MINER && k !== FLOOR) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
+    if (RAISED.includes(k)) rows.push([kk("height"), `${k === STAIRS ? "monte au" : "au"} ${LEVEL[f[71]]}`]);
+    if (k !== REMOVE && k !== MINER && k !== FLOOR && k !== WALKWAY) rows.push([wheel ? "Molette" : kk("rotate"), k === BELT && f[53] ? "orienter l'arrivée" : "tourner"]);
     rows.push(["Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
@@ -332,14 +333,15 @@ function describe() {
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
     const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
-    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER ? up : ""}` : `${name} · visez le sol`;
+    if (!step) return coarse ? `${name} · touchez ${tool === BELT ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${tool === BELT || tool === ROUTER || RAISED.includes(tool) ? up : ""}` : `${name} · visez le sol`;
     if (step === 3) return `${name} · ${bad("matériaux insuffisants")}`;
     if (tool === FLOOR) {
       const n = f[EXTRA + SLABS], lack = step === 3 ? ` · ${bad("béton insuffisant")}` : "";
       if (step === 2) return `${name} · ${bad("rien à daller ici")}`;
       return f[53] ? `${name} · ${many(n, "dalle")}${lack}` : `${name} · ${act} le premier coin, puis l'opposé${lack}`;
     }
-    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (step === 2) return `${name} · ${bad({ [MINER]: "à poser sur un gisement", [BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré", [WALKWAY]: "place occupée ou terrain trop haut", [STAIRS]: "il faut deux étages libres, et trois marches au plus" }[tool] ?? "il faut un sol plat et libre")}`;
+    if (RAISED.includes(tool)) return `${name}${up}${drone ? ` · ${act} pour poser` : ""}`;
     if (tool === BELT) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${up}`;
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";
@@ -349,6 +351,7 @@ function describe() {
   if (!kind) return f[45] ? `<strong>${P(26) ? "Gisement riche" : "Gisement"} : ${ITEM[f[45]].toLowerCase()}</strong>${P(8) ? ` · ${use("maintenir pour extraire")}` : ""}` : "";
   const name = `<strong>${KIND[kind]}</strong>`;
   if (kind === HUB) return `${name} · ${use("ouvrir le terminal")}`;
+  if (RAISED.includes(kind)) return name;
   if (kind === BELT || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
@@ -797,8 +800,9 @@ function choose(tool) {
   game.tool(f[36] === tool ? 0 : tool);
 }
 function changeHeight(by = 1) {
-  if (f[36] !== BELT && f[36] !== ROUTER) { choose(BELT); return; }
-  game.height((f[71] + by + LEVEL.length) % LEVEL.length);
+  if (RAISED.includes(f[36])) game.height(3 - f[71]);
+  else if (f[36] !== BELT && f[36] !== ROUTER) { choose(BELT); return; }
+  else game.height((f[71] + by + LEVEL.length) % LEVEL.length);
   sound.act(R.STARTED);
 }
 function act() {

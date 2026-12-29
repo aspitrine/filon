@@ -301,6 +301,7 @@ fn adopt(mut w: World, n: u32) {
         let p = w.memo.zone.piece[i]
         if tier_of(p.kind) > tier { tier = tier_of(p.kind) }
         w.memo.zone.piece[i].from0 = arrival(w, p)
+        w.memo.zone.piece[i].turn = plan_shape(w, p)
     }
     w.memo.zone.tier = tier
     w.memo.zone.mode = ZONE_STAMP
@@ -461,8 +462,9 @@ fn read_piece(data: [u32], i: u64) -> Bld {
     let z = (s >> 2) & 3
     let z2 = (s >> 4) & 3
     if kind == FLOOR && (s != 0 || data[o + 4] == 0 || data[o + 4] > side || data[o + 5] == 0 || data[o + 5] > side) { return NO_BLD }
-    // Seul l'élévateur relie deux étages ; une machine reste au sol.
-    if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT) || half(kind) > 0 && z != 0 { return NO_BLD }
+    // Seuls élévateur et escalier relient deux étages ; une machine reste au sol, une passerelle jamais.
+    if z >= LEVELS || z2 >= LEVELS || (z != z2) != (kind == LIFT || kind == STAIRS) || half(kind) > 0 && z != 0 { return NO_BLD }
+    if kind == STAIRS && z2 != z + 1 || kind == WALKWAY && z == 0 { return NO_BLD }
     Bld { kind, x: data[o + 1].to_i32() - ZONE_SIDE, y: data[o + 2].to_i32() - ZONE_SIDE, dir: s & 3, z, z2, recipe: data[o + 4], opt: data[o + 5], ..NO_BLD }
 }
 

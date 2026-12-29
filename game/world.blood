@@ -168,7 +168,7 @@ pub fn covers(w: World, id: u32, x: i32, y: i32) -> bool {
 /// Demi-côté d'un bâtiment, sans compter la case centrale.
 pub fn half(kind: u32) -> i32 {
     match kind {
-        BELT | ROUTER | CROSS | LIFT | FLOOR => 0,
+        BELT | ROUTER | CROSS | LIFT | FLOOR | WALKWAY | STAIRS => 0,
         HUB => 2,
         _ => 1,
     }
@@ -394,6 +394,8 @@ pub fn simulate(mut w: World, dt: f32) {
             GENERATOR => supply += run_generator(mut w, i, dt)
             SOLAR | WIND => supply += run_source(mut w, i, dt)
             BATTERY => banks += 1
+            // Le décor est inerte.
+            WALKWAY | STAIRS => continue,
             _ => demand += run_machine(mut w, i, dt)
         }
         watch(mut w, i, dt)

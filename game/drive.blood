@@ -157,7 +157,7 @@ pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
     let h = ground(w, fx, fz)
     let rise = (h - ground(w, nx, nz)) / 1.5
     let wall = if boat { h > WATER - 0.45 } else { h < WATER - 0.75 || rise > 1.5 && rolling }
-    if wall || blocked(w, fx, fz, std.f32.max(c.y, 0.0)) != 0 || rammed(mut w, fx, fz, c.speed.abs()) {
+    if wall || blocked(w, fx, fz, std.f32.max(c.y, 0.0)) != 0 || bars_car(w, fx, fz, k2, s2) || rammed(mut w, fx, fz, c.speed.abs()) {
         c.speed *= -0.25
         w.bumps += 1
     } else {

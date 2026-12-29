@@ -50,11 +50,13 @@ pub const BATTERY: u32 = 21
 
 /// Décoration et circulation (règles dans `decor.blood`).
 pub const FLOOR: u32 = 24
+pub const WALKWAY: u32 = 25
+pub const STAIRS: u32 = 26
 
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | FLOOR => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | FLOOR | WALKWAY | STAIRS => true,
         _ => false,
     }
 }
@@ -120,6 +122,8 @@ pub fn cost(kind: u32) -> Three {
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
         BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
         FLOOR => Three { a: lot(CONCRETE, 1), b: NIL, c: NIL },
+        WALKWAY => Three { a: lot(PLATE, 1), b: lot(ROD, 1), c: NIL },
+        STAIRS => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -127,7 +131,7 @@ pub fn cost(kind: u32) -> Three {
 /// Niveau (nombre de commandes expédiées) qui débloque un bâtiment.
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
-        MAKER | ROUTER | BOAT => 1,
+        MAKER | ROUTER | BOAT | WALKWAY | STAIRS => 1,
         GENERATOR | BUGGY | FLOOR => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,

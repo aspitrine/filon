@@ -5,6 +5,13 @@ namespace filon
 /// Mots de `World.floor`, et côté maximal d'un rectangle de dalles posé d'un coup.
 pub const FLOOR_WORDS: u64 = 8192
 pub const FLOOR_SIDE: i32 = 32
+/// Hauteur d'un étage à pied : un peu plus que `RISE`, pour passer sous une passerelle debout
+/// sur un convoyeur.
+pub const STOREY: f32 = 2.25
+/// Une volée monte un étage sur une à trois cases.
+pub const MAX_FLIGHT: u32 = 3
+/// Écart au centre de la case au-delà duquel un garde-corps arrête.
+const RAILED: f32 = 0.3
 /// Places dans `out[EXTRA + k]` : dalles que poserait le rectangle visé.
 pub const X_SLABS: u64 = 56
 
@@ -206,4 +213,186 @@ pub fn decor_status(w: World, mut out: [f32]) {
     out[EXTRA + X_SLABS] = if w.tool == FLOOR && w.path_n > 0 { vacant(w, floor_rect(w)).to_f32() } else { 0.0 }
     // Le démontage nomme la dalle comme un bâtiment.
     if w.tool == REMOVE && w.hover == 0 && floor_target(w) != 0 { out[38] = FLOOR.to_f32() }
+}
+
+// ── Passerelles et escaliers ────────────────────────────────────────────────
+
+/// Ce qui se pose en hauteur, à l'étage choisi.
+pub fn raised(kind: u32) -> bool { kind == WALKWAY || kind == STAIRS }
+pub fn decor(kind: u32) -> bool { raised(kind) }
+/// Hauteur d'un étage pour ce bâtiment.
+pub fn storey(kind: u32) -> f32 { if decor(kind) { STOREY } else { RISE } }
+
+/// Une marche de même sens partant du même étage.
+fn stair_at(w: World, x: i32, y: i32, d: u32, z: u32) -> bool {
+    let id = at_level(w, x, y, z)
+    if id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    b.kind == STAIRS && b.dir == d && b.z == z
+}
+
+/// Marches à la file derrière la case (`way` -1) ou devant.
+fn lined(w: World, x: i32, y: i32, d: u32, z: u32, way: i32) -> u32 {
+    let n: u32 = 0
+    while n < 24 {
+        let k = (n + 1).to_i32() * way
+        if !stair_at(w, x + dx(d) * k, y + dy(d) * k, d, z) { break }
+        n += 1
+    }
+    n
+}
+
+/// Rang d'une marche dans sa volée, et longueur de celle-ci.
+pub fn flight(w: World, b: Bld) -> (u32, u32) {
+    let k = lined(w, b.x, b.y, b.dir, b.z, -1) % MAX_FLIGHT
+    let a = lined(w, b.x, b.y, b.dir, b.z, 1)
+    (k, k + 1 + if a < MAX_FLIGHT - 1 - k { a } else { MAX_FLIGHT - 1 - k })
+}
+
+/// Hauteur des marches au point (x, z) de la case.
+pub fn tread(w: World, b: Bld, x: f32, z: f32) -> f32 {
+    let (k, n) = flight(w, b)
+    let along = (x - b.x.to_f32() - 0.5) * dx(b.dir).to_f32() + (z - b.y.to_f32() - 0.5) * dy(b.dir).to_f32()
+    b.z.to_f32() * STOREY + (k.to_f32() + clampf(along + 0.5, 0.0, 1.0)) * STOREY / n.to_f32()
+}
+
+/// Un côté de passerelle porte un garde-corps, sauf s'il donne sur de quoi marcher.
+pub fn railed(w: World, b: Bld, d: u32) -> bool {
+    let x = b.x + dx(d)
+    let y = b.y + dy(d)
+    let id = at_level(w, x, y, b.z)
+    if id == 0 { return ground(w, x.to_f32() + 0.5, y.to_f32() + 0.5) < b.z.to_f32() * STOREY - 0.5 }
+    let o = w.blds[(id - 1).to_u64()]
+    match o.kind {
+        WALKWAY | BELT | CROSS => false,
+        STAIRS => !(o.z == b.z && o.dir == d || o.z2 == b.z && o.dir == back(d)),
+        _ => true,
+    }
+}
+
+/// La case porte-t-elle, à la hauteur `y`, un garde-corps du côté `d` ?
+fn guards(w: World, x: i32, y: i32, h: f32, d: u32, px: f32, pz: f32) -> bool {
+    for level in 0..LEVELS {
+        let id = at_level(w, x, y, level)
+        if id == 0 { continue }
+        let b = w.blds[(id - 1).to_u64()]
+        if b.kind == WALKWAY {
+            let top = level.to_f32() * STOREY
+            if h > top - 0.2 && h < top + 0.9 && railed(w, b, d) { return true }
+        } else if b.kind == STAIRS && b.dir % 2 != d % 2 {
+            let top = tread(w, b, px, pz)
+            if h > top - 0.6 && h < top + 0.9 { return true }
+        }
+    }
+    false
+}
+
+/// Arrête un pas au garde-corps : la coordonnée `to` ramenée en deçà. `axis` 0 pour x, 1 pour z.
+pub fn fence(w: World, x: f32, z: f32, to: f32, h: f32, axis: u32) -> f32 {
+    let from = if axis == 0 { x } else { z }
+    if to == from { return to }
+    let way: f32 = if to > from { 1.0 } else { -1.0 }
+    let d = if to > from { axis } else { axis + 2 }
+    let cx = x.floor().to_i32()
+    let cz = z.floor().to_i32()
+    // En sortant : le garde-corps de la case où l'on est.
+    if guards(w, cx, cz, h, d, x, z) {
+        let limit = from.floor() + 0.5 + way * RAILED
+        if (to - limit) * way > 0.0 { return if (from - limit) * way > 0.0 { from } else { limit } }
+    }
+    // En entrant : le flanc d'un escalier.
+    let reach = to + way * (0.5 - RAILED)
+    if reach.floor() == from.floor() { return to }
+    let tx = if axis == 0 { reach.floor().to_i32() } else { cx }
+    let tz = if axis == 1 { reach.floor().to_i32() } else { cz }
+    for level in 0..LEVELS {
+        let id = at_level(w, tx, tz, level)
+        if id == 0 { continue }
+        let b = w.blds[(id - 1).to_u64()]
+        if b.kind != STAIRS || b.dir % 2 == axis { continue }
+        let top = tread(w, b, if axis == 0 { reach } else { x }, if axis == 1 { reach } else { z })
+        // Dessous, on ne passe que si toute la tête tient sous les marches.
+        if h <= top - 2.05 || h >= top + 0.9 { continue }
+        let edge = if way > 0.0 { reach.floor() } else { reach.floor() + 1.0 }
+        let limit = edge - way * (0.5 - RAILED)
+        if (to - limit) * way > 0.0 { return if (from - limit) * way > 0.0 { from } else { limit } }
+    }
+    to
+}
+
+/// Un véhicule de cap (c, s) bute-t-il par l'avant sur un escalier ?
+pub fn bars_car(w: World, x: f32, z: f32, c: f32, s: f32) -> bool {
+    for k in 0..3u32 {
+        let side = 0.7 * (k.to_i32() - 1).to_f32()
+        let id = at(w, (x - s * side).floor().to_i32(), (z + c * side).floor().to_i32())
+        if id != 0 && w.blds[(id - 1).to_u64()].kind == STAIRS { return true }
+    }
+    false
+}
+
+/// L'étage où se poserait l'outil en main, en bas et en haut.
+fn levels(w: World) -> (u32, u32) { if w.tool == STAIRS { (w.height - 1, w.height) } else { (w.height, w.height) } }
+
+fn raised_fits(w: World, kind: u32, x: i32, y: i32, d: u32, z: u32, z2: u32) -> bool {
+    if !clear(w, x, y, z, z2) { return false }
+    kind != STAIRS || lined(w, x, y, d, z, -1) + lined(w, x, y, d, z, 1) < MAX_FLIGHT
+}
+
+pub fn aim_raised(mut w: World) {
+    let (z, z2) = levels(w)
+    w.path[0] = Step { x: w.hx, y: w.hy, dir: w.dir, from: w.dir, kind: w.tool, z, z2 }
+    w.path_n = 1
+    w.path_state = if !raised_fits(w, w.tool, w.hx, w.hy, w.dir, z, z2) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
+}
+
+/// La pièce d'un plan de cette sorte sur la case voisine de `p`, à l'étage `z`, ou `NO_BLD`.
+fn beside(w: World, p: Bld, d: u32, z: u32) -> Bld {
+    let x = p.x + dx(d)
+    let y = p.y + dy(d)
+    for j in 0..w.memo.zone.n.to_u64() {
+        let q = w.memo.zone.piece[j]
+        if q.kind != FLOOR && q.x == x && q.y == y && (q.z == z || q.z2 == z) { return q }
+    }
+    NO_BLD
+}
+
+/// Ce que l'aperçu d'un plan doit savoir de la forme d'une pièce, faute de la trouver dans la grille :
+/// le rang et la longueur de la volée d'un escalier, les côtés à garde-corps d'une passerelle.
+pub fn plan_shape(w: World, p: Bld) -> u32 {
+    if p.kind == STAIRS {
+        let k: u32 = 0
+        let n: u32 = 1
+        for way in [2u32, 0] {
+            let q = p
+            for _ in 0..MAX_FLIGHT - 1 {
+                q = beside(w, q, (p.dir + way) % 4, p.z)
+                if q.kind != STAIRS || q.dir != p.dir || q.z != p.z || n >= MAX_FLIGHT { break }
+                n += 1
+                if way == 2 { k += 1 }
+            }
+        }
+        return k | (n << 4)
+    }
+    if p.kind != WALKWAY { return 0 }
+    let mask: u32 = 0
+    for d in 0..4u32 {
+        let o = beside(w, p, d, p.z)
+        let open = match o.kind {
+            WALKWAY | BELT | CROSS => true,
+            STAIRS => o.z == p.z && o.dir == d || o.z2 == p.z && o.dir == back(d),
+            _ => false,
+        }
+        if !open { mask = mask | (1 << d) }
+    }
+    mask
+}
+
+/// Le rayon de visée touche-t-il ce décor au point `p` ?
+pub fn strikes(w: World, b: Bld, p: math.Vec3) -> bool {
+    if b.kind == STAIRS {
+        let h = tread(w, b, p.x, p.z)
+        return p.y > h - 0.5 && p.y < h + 0.25
+    }
+    let top = b.z.to_f32() * STOREY
+    p.y > top - 0.3 && p.y < top + 0.15
 }

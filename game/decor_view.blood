@@ -5,6 +5,12 @@ namespace filon
 const M_SLAB: u64 = 62
 /// Quatre dalles sur quatre : une surface pleine coûte seize fois moins d'instances.
 const M_SLAB4: u64 = 63
+const M_DECK: u64 = 64
+const M_RAIL: u64 = 65
+/// Appuis d'une passerelle du premier étage ; le suivant est celui du deuxième.
+const M_PILLAR: u64 = 66
+/// Escalier d'une volée d'une case ; les deux suivants, de volées de deux et trois cases.
+const M_STAIR: u64 = 68
 /// Au-delà, en mètres, les dalles se confondent avec la brume.
 const FLOOR_SIGHT: f32 = 270.0
 
@@ -18,7 +24,122 @@ pub fn decor_model(id: u64, mut out: [f32]) -> u64 {
             }
             n
         }
+        M_DECK => deck_model(mut out),
+        M_RAIL => rail_model(mut out),
+        M_PILLAR => pillars(mut out, 1),
+        67 => pillars(mut out, 2),
+        M_STAIR => stair_model(mut out, 1),
+        69 => stair_model(mut out, 2),
+        70 => stair_model(mut out, 3),
         _ => 0,
+    }
+}
+
+/// Plancher à claire-voie d'une passerelle, dessus à la hauteur zéro.
+fn deck_model(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = block(mut out, n, 0.0, -0.06, s * 0.47, 0.5, 0.06, 0.03, 0.008, PAINT)
+        n = block(mut out, n, s * 0.47, -0.06, 0.0, 0.03, 0.06, 0.44, 0.008, DARK)
+    }
+    for i in 0..7u64 { n = slab(mut out, n, -0.36 + 0.12 * i.to_f32(), -0.015, 0.0, 0.043, 0.015, 0.44, METAL) }
+    n = slab(mut out, n, 0.0, -0.075, -0.18, 0.44, 0.02, 0.04, DARK)
+    slab(mut out, n, 0.0, -0.075, 0.18, 0.44, 0.02, 0.04, DARK)
+}
+
+/// Garde-corps du côté +x : lisse, sous-lisse et plinthe.
+fn rail_model(mut out: [f32]) -> u64 {
+    let n: u64 = 0
+    for k in 0..2u64 { n = block(mut out, n, 0.465, 0.47, sign(k) * 0.44, 0.022, 0.47, 0.022, 0.006, METAL) }
+    n = block(mut out, n, 0.465, 0.95, 0.0, 0.03, 0.028, 0.5, 0.01, PAINT)
+    n = slab(mut out, n, 0.465, 0.52, 0.0, 0.014, 0.014, 0.5, METAL)
+    slab(mut out, n, 0.478, 0.06, 0.0, 0.01, 0.055, 0.5, PAINT)
+}
+
+/// Quatre pieds fins aux coins, qui laissent passer le convoyeur d'en dessous.
+fn pillars(mut out: [f32], z: u64) -> u64 {
+    let top = z.to_f32() * STOREY - 0.1
+    let n: u64 = 0
+    for k in 0..4u64 {
+        let x = sign(k % 2) * 0.44
+        let y = sign(k / 2) * 0.44
+        // Le pied s'enfonce pour rattraper un terrain en creux.
+        n = block(mut out, n, x, (top - 0.9) * 0.5, y, 0.034, (top + 0.9) * 0.5, 0.034, 0.008, METAL)
+        n = slab(mut out, n, x, 0.02, y, 0.07, 0.02, 0.07, DARK)
+        n = bar(mut out, n, v(x, top - 0.34, y), v(x * 0.45, top, y), 0.018, METAL)
+    }
+    n
+}
+
+/// Volée vue case par case, montant vers +x : des marches, deux limons et leurs mains courantes.
+fn stair_model(mut out: [f32], cells: u64) -> u64 {
+    let rise = STOREY / cells.to_f32()
+    let steps: u64 = if cells == 1 { 9 } else if cells == 2 { 6 } else { 4 }
+    let n: u64 = 0
+    for i in 0..steps {
+        let t = (i.to_f32() + 0.5) / steps.to_f32()
+        n = block(mut out, n, t - 0.5, t * rise - 0.02, 0.0, 0.5 / steps.to_f32() + 0.012, 0.022, 0.42, 0.008, METAL)
+        n = slab(mut out, n, t - 0.5 - 0.5 / steps.to_f32(), t * rise + 0.006, 0.0, 0.014, 0.008, 0.42, PAINT)
+    }
+    for k in 0..2u64 {
+        let z = sign(k) * 0.455
+        n = bar(mut out, n, v(-0.5, -0.06, z), v(0.5, rise - 0.06, z), 0.055, DARK)
+        n = bar(mut out, n, v(-0.5, 0.95, z), v(0.5, rise + 0.95, z), 0.032, PAINT)
+        n = bar(mut out, n, v(-0.5, 0.52, z), v(0.5, rise + 0.52, z), 0.016, METAL)
+        n = bar(mut out, n, v(0.0, rise * 0.5, z), v(0.0, rise * 0.5 + 0.95, z), 0.022, METAL)
+    }
+    n
+}
+
+/// Une passerelle, ses garde-corps (`rails` : un bit par côté) et ses appuis.
+fn draw_walkway(w: World, b: Bld, rails: u32, mut out: [f32], base: Base, like: Inst) {
+    let y = b.z.to_f32() * STOREY
+    let p = center(b.x, b.y).add(v(0.0, y, 0.0))
+    emit(mut out, base, M_DECK, Inst { p, c: 1.0, s: 0.0, ..like })
+    for d in 0..4u32 {
+        if (rails >> d) & 1 == 1 { emit(mut out, base, M_RAIL, Inst { p, c: dx(d).to_f32(), s: dy(d).to_f32(), ..like }) }
+    }
+    // Un appui une case sur deux, sous une case seule, jamais à travers ce qui est dessous.
+    let beside: bool = false
+    for d in 0..4u32 {
+        let id = at_level(w, b.x + dx(d), b.y + dy(d), b.z)
+        if id != 0 && w.blds[(id - 1).to_u64()].kind == WALKWAY { beside = true }
+    }
+    if beside && (b.x + b.y) % 2 != 0 { return }
+    for z in 0..b.z { if at_level(w, b.x, b.y, z) != 0 { return } }
+    emit(mut out, base, M_PILLAR + b.z.to_u64() - 1, Inst { p: center(b.x, b.y), c: 1.0, s: 0.0, ..like })
+}
+
+fn draw_stair(b: Bld, k: u32, n: u32, mut out: [f32], base: Base, like: Inst) {
+    let y = (b.z.to_f32() + k.to_f32() / n.to_f32()) * STOREY
+    emit(mut out, base, M_STAIR + n.to_u64() - 1, Inst { p: center(b.x, b.y).add(v(0.0, y, 0.0)), c: dx(b.dir).to_f32(), s: dy(b.dir).to_f32(), ..like })
+}
+
+/// Un élément de décor posé. `like` porte couleur, matérialisation et surlignage.
+fn draw_decor(w: World, b: Bld, mut out: [f32], base: Base, like: Inst) {
+    if b.kind == WALKWAY {
+        let rails: u32 = 0
+        for d in 0..4u32 { if railed(w, b, d) { rails = rails | (1 << d) } }
+        draw_walkway(w, b, rails, mut out, base, like)
+    } else if b.kind == STAIRS {
+        let (k, n) = flight(w, b)
+        draw_stair(b, k, n, mut out, base, like)
+    }
+}
+
+/// Aperçu d'un élément de décor. `planned` : la pièce d'un plan, dont `shape` dit la forme
+/// (voir `plan_shape`) après `rot` quarts de tour.
+fn ghost_decor(w: World, b: Bld, planned: bool, shape: u32, rot: u32, color: math.Vec3, mut out: [f32], base: Base) {
+    let like = Inst { p: math.Vec3.ZERO, color, alpha: 0.55, extra: 2.0 }
+    if !planned {
+        draw_decor(w, b, mut out, base, like)
+        return
+    }
+    if b.kind == WALKWAY {
+        draw_walkway(w, b, ((shape << rot) | (shape >> (4 - rot))) & 15, mut out, base, like)
+    } else if b.kind == STAIRS {
+        draw_stair(b, shape & 15, shape >> 4, mut out, base, like)
     }
 }
 
