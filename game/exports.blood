@@ -119,6 +119,12 @@ pub fn g_seen(w: World, mut out: [f32]) { for i in 0..4096u64 { out[i] = w.seen[
 pub fn g_rotate(mut w: World, turn: u32) { rotate(mut w, turn) }
 @export("g_recipe")
 pub fn g_recipe(mut w: World, id: u32, r: u32) -> u32 { if set_recipe(mut w, id, r) { 1 } else { 0 } }
+/// Verse le contenu d'un coffre dans l'inventaire ; renvoie le nombre d'objets pris.
+@export("g_empty")
+pub fn g_empty(mut w: World, id: u32) -> u32 { empty_chest(mut w, id) }
+/// Réglage d'un côté (0 gauche, 1 devant, 2 droite) d'un répartiteur à filtre.
+@export("g_filter")
+pub fn g_filter(mut w: World, id: u32, side: u32, value: u32) -> u32 { if set_filter(mut w, id, side, value) { 1 } else { 0 } }
 @export("g_ship")
 pub fn g_ship(mut w: World) -> u32 { if ship(mut w) { 1 } else { 0 } }
 
@@ -266,6 +272,8 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_frame()
     n += g_click(mut w)
     n += g_recipe(mut w, 0, 0)
+    n += g_empty(mut w, 0)
+    n += g_filter(mut w, 0, 0, 0)
     n += g_ship(mut w)
     n += g_sample(mut w)
     n += g_setup(mut w, 0)

@@ -33,10 +33,13 @@ pub fn bulk(w: World, b: Bld, x: f32, z: f32) -> (f32, f32) {
     let px = x - b.x.to_f32() - 0.5
     let pz = z - b.y.to_f32() - 0.5
     match b.kind {
-        BELT | CROSS => (under, base + DECK),
-        ROUTER => (under, base + 0.92),
+        BELT | FAST_BELT | CROSS => (under, base + DECK),
+        ROUTER | SORTER => (under, base + 0.92),
+        CHEST => (under, base + 1.1),
         LIFT => (under, hi.to_f32() * RISE + 1.2),
         MINER => (0.0, if px.abs() < 0.75 && pz.abs() < 0.65 { 3.27 } else { 2.65 }),
+        // Les réservoirs de la foreuse avancée débordent la cabine.
+        MINER2 => (0.0, if px.abs() < 0.75 && pz.abs() < 1.2 { 3.45 } else { 2.65 }),
         SMELTER => (0.0, 1.89),
         MAKER => (0.0, 2.38),
         ASSEMBLER => (0.0, 2.15),
@@ -97,8 +100,8 @@ fn carry(w: World, y: f32) -> (f32, f32) {
         let id = at_level(w, w.px.floor().to_i32(), w.pz.floor().to_i32(), level)
         if id == 0 { continue }
         let b = w.blds[(id - 1).to_u64()]
-        if b.kind == BELT && (level.to_f32() * RISE + DECK - y).abs() < 0.12 {
-            return (belt_speed(w) * dx(b.dir).to_f32(), belt_speed(w) * dy(b.dir).to_f32())
+        if is_belt(b.kind) && (level.to_f32() * RISE + DECK - y).abs() < 0.12 {
+            return (pace(w, b) * dx(b.dir).to_f32(), pace(w, b) * dy(b.dir).to_f32())
         }
     }
     (0.0, 0.0)

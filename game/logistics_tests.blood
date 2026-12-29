@@ -1,0 +1,555 @@
+/// Règles de la logistique.
+namespace filon
+
+fn bld(w: World, x: i32, y: i32) -> Bld { w.blds[(at(w, x, y) - 1).to_u64()] }
+
+test "un coffre garde un seul type, jusqu'à 200, et accepte tout sauf par sa sortie" {
+    let w = blank_world()
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    // Sortie vers +x : on n'entre pas en venant de ce côté.
+    assert !push(mut w, 20, 20, 2, IRON)
+    assert push(mut w, 20, 20, 0, IRON) && push(mut w, 20, 20, 1, IRON) && push(mut w, 20, 20, 3, IRON)
+    assert !push(mut w, 20, 20, 0, COPPER)
+    assert bld(w, 20, 20).a == 3 && bld(w, 20, 20).opt == IRON
+    for _ in 0..197u64 { assert push(mut w, 20, 20, 0, IRON) }
+    assert !push(mut w, 20, 20, 0, IRON) && bld(w, 20, 20).a == CHEST_CAP
+}
+
+test "un coffre ressort par l'avant à la cadence des convoyeurs, puis change de type" {
+    let w = blank_world()
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].opt = IRON
+    w.blds[i].a = 30
+    let _ = put_bld(mut w, CHEST, 21, 20, 0)
+    run(mut w, 2)
+    // Trois objets par seconde, et le second coffre les garde à son tour avant de les rendre.
+    let sent = 30 - w.blds[i].a
+    assert sent >= 5 && sent <= 6
+    run(mut w, 20)
+    assert w.blds[i].a == 0 && bld(w, 21, 20).a == 30
+    assert push(mut w, 20, 20, 0, COPPER) && w.blds[i].opt == COPPER
+}
+
+test "un coffre sur une ligne laisse passer le flux" {
+    let w = blank_world()
+    for x in 18..20i32 { let _ = put_bld(mut w, BELT, x, 20, 0) }
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    assert push(mut w, 18, 20, 0, IRON)
+    run(mut w, 4)
+    assert bld(w, 21, 20).item0 == IRON && bld(w, 20, 20).a == 0
+}
+
+test "tout prendre et démonter rendent le contenu d'un coffre" {
+    let w = blank_world()
+    w.level = 1
+    let plates = have(w, PLATE)
+    let rods = have(w, ROD)
+    take(mut w, CHEST)
+    assert click_at(mut w, 20, 20) == PLACED
+    for _ in 0..5u64 { assert push(mut w, 20, 20, 0, COAL) }
+    assert empty_chest(mut w, at(w, 20, 20)) == 5 && have(w, COAL) == 5 && bld(w, 20, 20).a == 0
+    for _ in 0..7u64 { assert push(mut w, 20, 20, 0, COAL) }
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED
+    assert have(w, COAL) == 12 && have(w, PLATE) == plates && have(w, ROD) == rods
+    assert empty_chest(mut w, 0) == 0 && empty_chest(mut w, at(w, 48, 48)) == 0
+}
+
+test "un tracé part de la bouche d'un coffre et peut y arriver, mais pas par la sortie" {
+    let w = blank_world()
+    let _ = put_at(mut w, CHEST, 20, 20, 0, 1, 1)
+    let _ = put_at(mut w, CHEST, 30, 20, 1, 1, 1)
+    take(mut w, BELT)
+    set_height(mut w, 1)
+    w.hx = 20
+    w.hy = 20
+    w.hover = at_level(w, 20, 20, 1)
+    aim(mut w)
+    assert w.path[0].x == 21 && w.path[0].z == 1
+    assert click(mut w) == STARTED
+    w.hx = 30
+    w.hy = 20
+    w.hover = at_level(w, 30, 20, 1)
+    aim(mut w)
+    assert w.path_state == 1 && click(mut w) == PLACED
+    assert push_at(mut w, 21, 20, 1, 0, IRON)
+    run(mut w, 10)
+    assert w.blds[(at_level(w, 30, 20, 1) - 1).to_u64()].a == 1
+}
+
+/// Un répartiteur à filtre en (20, 20), tourné vers +x, avec un convoyeur sur chaque sortie.
+fn sorting(mut w: World, left: u32, front: u32, right: u32) -> u32 {
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 20, 19, 3)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    let _ = put_bld(mut w, BELT, 20, 21, 1)
+    let id = at(w, 20, 20)
+    assert set_filter(mut w, id, 0, left) && set_filter(mut w, id, 1, front) && set_filter(mut w, id, 2, right)
+    id
+}
+fn send(mut w: World, item: u32) {
+    assert push(mut w, 20, 20, 0, item)
+    run(mut w, 1)
+}
+
+test "le répartiteur à filtre n'a qu'une entrée et laisse tout passer par défaut" {
+    let w = blank_world()
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 21, 20, 0)
+    assert bld(w, 20, 20).opt == SORT_DEFAULT && side_filter(SORT_DEFAULT, 1) == SORT_ANY && side_filter(SORT_DEFAULT, 0) == 0
+    assert !push(mut w, 20, 20, 1, IRON) && !push(mut w, 20, 20, 2, IRON)
+    send(mut w, IRON)
+    assert bld(w, 21, 20).item0 == IRON
+}
+
+test "chaque filtre envoie son objet de son côté, le reste ailleurs" {
+    let w = blank_world()
+    let _ = sorting(mut w, IRON, SORT_ANY, COPPER)
+    send(mut w, IRON)
+    send(mut w, COPPER)
+    send(mut w, COAL)
+    assert bld(w, 20, 19).item0 == IRON && bld(w, 20, 21).item0 == COPPER && bld(w, 21, 20).item0 == COAL
+}
+
+test "un objet qui a son filtre n'emprunte pas « tout le reste », même bouché" {
+    let w = blank_world()
+    let _ = sorting(mut w, IRON, SORT_ANY, 0)
+    // Deux fois plein : la sortie de gauche n'a plus de place, le fer attend devant elle.
+    for _ in 0..3u64 { send(mut w, IRON) }
+    assert bld(w, 20, 20).item0 == IRON && bld(w, 21, 20).item0 == 0
+    assert !push(mut w, 20, 20, 0, COAL)
+}
+
+test "sans sortie possible, l'objet bloque jusqu'à ce qu'on règle" {
+    let w = blank_world()
+    let id = sorting(mut w, IRON, 0, COPPER)
+    send(mut w, COAL)
+    run(mut w, 3)
+    assert bld(w, 20, 20).item0 == COAL && !routable(bld(w, 20, 20).opt, COAL) && !push(mut w, 20, 20, 0, IRON)
+    assert set_filter(mut w, id, 1, SORT_ANY)
+    run(mut w, 1)
+    assert bld(w, 21, 20).item0 == COAL && bld(w, 20, 20).item0 == 0
+}
+
+test "deux côtés de même réglage se partagent les objets" {
+    let w = blank_world()
+    let _ = sorting(mut w, SORT_ANY, 0, SORT_ANY)
+    send(mut w, IRON)
+    send(mut w, COPPER)
+    assert bld(w, 20, 19).item0 == IRON && bld(w, 20, 21).item0 == COPPER
+}
+
+test "les réglages refusés ne changent rien" {
+    let w = blank_world()
+    let id = sorting(mut w, IRON, COPPER, COAL)
+    let before = bld(w, 20, 20).opt
+    assert !set_filter(mut w, id, 3, IRON) && !set_filter(mut w, id, 0, ITEMS.to_u32()) && !set_filter(mut w, 0, 0, IRON)
+    assert !set_filter(mut w, at(w, 21, 20), 0, IRON)
+    assert bld(w, 20, 20).opt == before && set_filter(mut w, id, 0, 0) && side_filter(bld(w, 20, 20).opt, 0) == 0
+    assert side_filter(bld(w, 20, 20).opt, 1) == COPPER && side_filter(bld(w, 20, 20).opt, 2) == COAL
+}
+
+test "un tracé part de la sortie choisie et n'arrive que par l'arrière" {
+    let w = blank_world()
+    w.level = 2
+    let _ = put_bld(mut w, SORTER, 20, 20, 0)
+    let _ = put_bld(mut w, SORTER, 30, 30, 0)
+    take(mut w, BELT)
+    // Outil tourné vers la droite du répartiteur : c'est de là qu'on part.
+    w.dir = 1
+    assert click_at(mut w, 20, 20) == STARTED && w.sx == 20 && w.sy == 21
+    w.hx = 30
+    w.hy = 30
+    w.hover = at(w, 30, 30)
+    aim(mut w)
+    let e = w.path[(w.path_n - 1).to_u64()]
+    assert w.path_state == 1 && e.x == 29 && e.y == 30 && e.dir == 0
+}
+
+// ── Convoyeur rapide ────────────────────────────────────────────────────────
+
+/// Coffre plein en (20, 20), dix cases de `kind` posées dans l'ordre voulu, coffre vide en (31, 20).
+fn line(mut w: World, kind: u32, backwards: bool) {
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].opt = IRON
+    w.blds[i].a = 200
+    for k in 0..10i32 { let _ = put_bld(mut w, kind, if backwards { 30 - k } else { 21 + k }, 20, 0) }
+    let _ = put_bld(mut w, CHEST, 31, 20, 0)
+}
+/// Objets reçus par le coffre d'arrivée en dix secondes, une fois la ligne pleine.
+fn flow(mut w: World) -> u32 {
+    run(mut w, 10)
+    let before = bld(w, 31, 20).a
+    run(mut w, 10)
+    bld(w, 31, 20).a - before
+}
+fn about(n: u32, want: u32) -> bool { n + 1 >= want && n <= want + 1 }
+
+test "le convoyeur rapide double le débit réel, amélioration de l'épave comprise" {
+    for backwards in [false, true] {
+        for up in [false, true] {
+            let slow = blank_world()
+            line(mut slow, BELT, backwards)
+            let fast = blank_world()
+            line(mut fast, FAST_BELT, backwards)
+            if up {
+                slow.found = 1 << UP_BELT
+                fast.found = 1 << UP_BELT
+            }
+            // 3 objets par seconde, 4,5 une fois amélioré ; le double en rapide.
+            assert about(flow(mut slow), if up { 45 } else { 30 })
+            assert about(flow(mut fast), if up { 90 } else { 60 })
+        }
+    }
+}
+
+test "aiguillages et croisements ne freinent pas une ligne rapide" {
+    for kind in [ROUTER, SORTER, CROSS] {
+        let w = blank_world()
+        w.found = 1 << UP_BELT
+        line(mut w, FAST_BELT, false)
+        let i = (at(w, 25, 20) - 1).to_u64()
+        erase(mut w, i)
+        let _ = put_bld(mut w, kind, 25, 20, 0)
+        if kind == CROSS { w.blds[(at(w, 25, 20) - 1).to_u64()].opt = 1 }
+        assert about(flow(mut w), 90)
+    }
+}
+
+test "même par grands pas de temps, rien ne se perd et aucun objet ne saute de case" {
+    let w = blank_world()
+    w.found = 1 << UP_BELT
+    line(mut w, FAST_BELT, false)
+    for k in 0..400u64 {
+        simulate(mut w, if k % 3 == 0 { 0.5 } else if k % 3 == 1 { 0.11 } else { 0.0333 })
+        let held = bld(w, 20, 20).a + bld(w, 31, 20).a
+        for x in 21..31i32 {
+            let b = bld(w, x, 20)
+            if b.item0 != 0 { held += 1 }
+            if b.item1 != 0 {
+                held += 1
+                assert b.item0 != 0 && b.pos1 <= b.pos0 - 0.49
+            }
+        }
+        assert held == 200
+    }
+    assert bld(w, 31, 20).a == 200
+    // Un objet seul, à un pas énorme : il avance d'une case au plus à chaque fois.
+    let one = blank_world()
+    line(mut one, FAST_BELT, true)
+    one.blds[(at(one, 20, 20) - 1).to_u64()].a = 0
+    assert push(mut one, 21, 20, 0, IRON)
+    let x: i32 = 21
+    for _ in 0..40u64 {
+        simulate(mut one, 2.0)
+        if x < 30 {
+            if bld(one, x, 20).item0 == 0 {
+                x += 1
+                assert bld(one, x, 20).item0 == IRON
+            }
+        }
+    }
+    assert x == 30 && bld(one, 31, 20).a == 1
+}
+
+/// Atelier de palier 5, bien pourvu.
+fn rich(mut w: World) {
+    w.level = 5
+    for k in 1..ITEMS { w.stock[k] = 500 }
+}
+/// Démonte tout ce qui se trouve dans le rectangle.
+fn clear_all(mut w: World) {
+    take(mut w, REMOVE)
+    for x in 16..36i32 { for y in 16..25i32 { if at(w, x, y) != 0 { assert click_at(mut w, x, y) == REMOVED } } }
+}
+/// Un convoyeur d'un point à un autre, en deux clics.
+fn drag(mut w: World, tool: u32, from: (i32, i32), to: (i32, i32), dir: u32) {
+    take(mut w, tool)
+    w.dir = dir
+    let (x, y) = from
+    assert click_at(mut w, x, y) == STARTED
+    let (u, v) = to
+    assert click_at(mut w, u, v) == PLACED
+}
+
+test "poser le rapide sur un convoyeur le remplace : orientation et objets restent, comptes justes" {
+    let w = blank_world()
+    rich(mut w)
+    let start = w.stock
+    drag(mut w, BELT, (20, 20), (24, 20), 0)
+    assert push(mut w, 22, 20, 0, IRON)
+    take(mut w, FAST_BELT)
+    w.dir = 1
+    assert click_at(mut w, 22, 20) == PLACED
+    let b = bld(w, 22, 20)
+    assert b.kind == FAST_BELT && b.dir == 0 && b.item0 == IRON && w.laying == 0
+    assert count(w, FAST_BELT) == 1 && count(w, BELT) == 4
+    assert have(w, STEEL) == 499 && have(w, PLATE) == start[PLATE.to_u64()] - 5
+    // Un second clic ne le repaie pas : comme pour tout convoyeur, sa sortie est prise.
+    assert click_at(mut w, 22, 20) == BLOCKED && have(w, STEEL) == 499
+    // Un tracé rapide qui repasse sur la ligne la remplace aussi, sans toucher aux objets.
+    drag(mut w, FAST_BELT, (18, 20), (26, 20), 0)
+    assert count(w, FAST_BELT) == 9 && count(w, BELT) == 0 && count(w, CROSS) == 0
+    assert bld(w, 22, 20).item0 == IRON && have(w, STEEL) == 491 && have(w, PLATE) == start[PLATE.to_u64()] - 9
+    clear_all(mut w)
+    assert same_stock(start, w)
+}
+
+test "élévateurs et croisements d'un tracé rapide roulent vite et se remboursent au compte juste" {
+    let w = blank_world()
+    rich(mut w)
+    let start = w.stock
+    drag(mut w, BELT, (24, 18), (24, 22), 1)
+    take(mut w, FAST_BELT)
+    set_height(mut w, 1)
+    w.dir = 0
+    assert click_at(mut w, 20, 20) == STARTED
+    set_height(mut w, 0)
+    assert click_at(mut w, 28, 20) == PLACED
+    let lift = bld(w, 20, 20)
+    let cross = bld(w, 24, 20)
+    assert lift.kind == LIFT && quick(lift, 0) && lift.z == 1 && lift.z2 == 0
+    // Le convoyeur enjambé reste normal sur son axe.
+    assert cross.kind == CROSS && quick(cross, 0) && !quick(cross, 1)
+    assert have(w, STEEL) == 500 - 9
+    // Cliquer le croisement avec l'outil rapide accélère l'autre axe.
+    take(mut w, FAST_BELT)
+    assert click_at(mut w, 24, 20) == PLACED && quick(bld(w, 24, 20), 1) && have(w, STEEL) == 500 - 10
+    clear_all(mut w)
+    assert same_stock(start, w)
+}
+
+test "des poses et remplacements au hasard se remboursent au compte juste" (seed: u64, mut random: std.Tape) {
+    let w = blank_world()
+    rich(mut w)
+    w.seed = seed.to_u32() | 1
+    let start = w.stock
+    let tools: [u32; 6] = [BELT, FAST_BELT, FAST_BELT, CHEST, ROUTER, SORTER]
+    for _ in 0..120u64 {
+        if random.pick(3) == 0 { take(mut w, tools[random.pick(6)]) }
+        if random.pick(3) == 0 { rotate(mut w, 1) }
+        if random.pick(4) == 0 { set_height(mut w, random.pick(3).to_u32()) }
+        w.hx = 20 + random.pick(9).to_i32()
+        w.hy = 20 + random.pick(9).to_i32()
+        w.hover = at_level(w, w.hx, w.hy, w.height)
+        aim(mut w)
+        let _ = click(mut w)
+    }
+    for i in 0..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind == 0 || b.kind == HUB { continue }
+        assert at_level(w, b.x, b.y, b.z) == i.to_u32() + 1
+        salvage(mut w, i)
+        erase(mut w, i)
+    }
+    assert same_stock(start, w)
+}
+
+// ── Foreuse avancée ─────────────────────────────────────────────────────────
+
+/// Minerai reçu en trente secondes par un coffre posé à la sortie, pour une foreuse sur le gisement `n`.
+fn dug(kind: u32, n: u64, drill: bool) -> u32 {
+    let w = blank_world()
+    if drill { w.found = 1 << UP_DRILL }
+    let (x, y) = (NODE[n].x, NODE[n].y)
+    let _ = put_bld(mut w, kind, x, y, 0)
+    let _ = put_bld(mut w, CHEST, x + 2, y, 0)
+    run(mut w, 30)
+    bld(w, x + 2, y).a
+}
+
+test "la foreuse avancée sort deux fois plus de minerai du même gisement, et consomme plus" {
+    for n in [0u64, POOR] {
+        for drill in [false, true] {
+            let slow = dug(MINER, n, drill)
+            let fast = dug(MINER2, n, drill)
+            assert slow >= 10 && fast + 4 >= 2 * slow && fast <= 2 * slow + 4
+        }
+    }
+    let w = blank_world()
+    let _ = put_bld(mut w, MINER2, NODE[0].x, NODE[0].y, 0)
+    simulate(mut w, DT)
+    simulate(mut w, DT)
+    assert w.demand == watts(MINER2) && watts(MINER2) > watts(MINER)
+}
+
+test "la foreuse avancée se pose sur un gisement, ou à la place d'une foreuse qu'elle rend" {
+    let w = blank_world()
+    rich(mut w)
+    let start = w.stock
+    take(mut w, MINER2)
+    assert click_at(mut w, 20, 20) == BLOCKED
+    // À côté du centre : elle s'aimante au gisement, comme l'autre.
+    assert click_at(mut w, 34, 47) == PLACED
+    assert bld(w, 33, 46).kind == MINER2 && bld(w, 33, 46).recipe == IRON_ORE
+    take(mut w, REMOVE)
+    assert click_at(mut w, 33, 46) == REMOVED && same_stock(start, w)
+
+    take(mut w, MINER)
+    w.dir = 1
+    assert click_at(mut w, 33, 46) == PLACED
+    run(mut w, 10)
+    let old = bld(w, 33, 46)
+    take(mut w, MINER2)
+    // Visée par un bord, sans tenir compte de l'orientation de l'outil.
+    w.dir = 3
+    assert click_at(mut w, 32, 45) == PLACED
+    let b = bld(w, 33, 46)
+    assert b.kind == MINER2 && b.dir == 1 && b.out == old.out && b.recipe == IRON_ORE && count(w, MINER) == 0
+    assert have(w, FRAME) == start[FRAME.to_u64()] - 1 && have(w, PLATE) == start[PLATE.to_u64()]
+    // Ni l'une sur l'autre, ni le retour à la simple.
+    assert click_at(mut w, 33, 46) == BLOCKED
+    take(mut w, MINER)
+    assert click_at(mut w, 33, 46) == BLOCKED
+    take(mut w, REMOVE)
+    assert click_at(mut w, 33, 46) == REMOVED
+    assert same_stock(start, w)
+}
+
+test "une boucle fermée de convoyeurs continue de tourner sans rien perdre" {
+    for kind in [BELT, FAST_BELT] {
+        let w = blank_world()
+        let _ = put_bld(mut w, kind, 20, 20, 0)
+        let _ = put_bld(mut w, kind, 21, 20, 1)
+        let _ = put_bld(mut w, kind, 21, 21, 2)
+        let _ = put_bld(mut w, kind, 20, 21, 3)
+        // Cinq objets glissés un à un dès que la place se présente.
+        let sent: u32 = 0
+        for _ in 0..600u64 {
+            if sent < 5 && push(mut w, 20, 20, 0, IRON) { sent += 1 }
+            simulate(mut w, DT)
+        }
+        assert sent == 5
+        let visits: u32 = 0
+        let before: f32 = bld(w, 20, 20).pos0
+        for _ in 0..300u64 {
+            simulate(mut w, DT)
+            // La position repart en arrière quand l'objet de tête est passé à la case suivante.
+            let now = bld(w, 20, 20).pos0
+            if now < before - 0.2 { visits += 1 }
+            before = now
+        }
+        let held: u32 = 0
+        for x in 20..22i32 {
+            for y in 20..22i32 {
+                let b = bld(w, x, y)
+                if b.item0 != 0 { held += 1 }
+                if b.item1 != 0 { held += 1 }
+            }
+        }
+        assert held == 5 && visits > 4
+    }
+}
+
+test "annuler une amélioration conserve les objets et rend la différence de prix" {
+    let w = blank_world()
+    rich(mut w)
+    let start = w.stock
+    drag(mut w, BELT, (20, 20), (24, 20), 0)
+    take(mut w, FAST_BELT)
+    assert click_at(mut w, 22, 20) == PLACED
+    assert push(mut w, 22, 20, 0, IRON)
+    assert undo(mut w) == REMOVED && bld(w, 22, 20).kind == BELT && bld(w, 22, 20).item0 == IRON
+    assert undo(mut w) == REMOVED && same_stock(start, w)
+    take(mut w, MINER)
+    assert click_at(mut w, 33, 46) == PLACED
+    take(mut w, MINER2)
+    assert click_at(mut w, 33, 46) == PLACED
+    run(mut w, 4)
+    let mine = bld(w, 33, 46)
+    assert halt_reason(w, mine) == FULL && mine.out == 2 * mined(mine)
+    assert w.stats.made[mine.recipe.to_u64()] == mine.out && w.stats.used[mine.recipe.to_u64()] == 0
+    assert undo(mut w) == REMOVED && bld(w, 33, 46).kind == MINER && bld(w, 33, 46).out == mine.out
+    assert undo(mut w) == REMOVED && same_stock(start, w)
+}
+
+test "les filtres de la pipette et des réglages suivent les côtés du répartiteur" {
+    let w = blank_world()
+    rich(mut w)
+    take(mut w, SORTER)
+    assert click_at(mut w, 20, 20) == PLACED
+    face(mut w, 20, 20)
+    assert set_filter(mut w, w.hover, 0, FRAME)
+    assert copy_setup(mut w) == STARTED && sample(mut w)
+    rotate(mut w, 1)
+    assert click_at(mut w, 22, 20) == PLACED
+    let b = bld(w, 22, 20)
+    assert side_filter(b.opt, 0) == FRAME && side_dir(b, 0) == 0
+    face(mut w, 22, 20)
+    assert set_filter(mut w, w.hover, 0, 0) && paste_setup(mut w) == STARTED
+    assert bld(w, 22, 20).opt == b.opt && push(mut w, 22, 20, 1, FRAME)
+    run(mut w, 4)
+    assert w.stats.halt[(w.hover - 1).to_u64()] == FULL
+}
+
+test "les coffres copiés et reposés sont vides, leur contenu revient une seule fois" {
+    let w = blank_world()
+    rich(mut w)
+    take(mut w, CHEST)
+    assert click_at(mut w, 20, 20) == PLACED && push(mut w, 20, 20, 0, STEEL)
+    let before = owned(w)
+    face(mut w, 20, 20)
+    assert sample(mut w) && click_at(mut w, 22, 20) == PLACED && bld(w, 22, 20).opt == 0
+    select(mut w, 20, 20, 22, 20)
+    assert zone_copy(mut w) == STARTED && w.memo.zone.piece[0].opt == 0
+    assert click_at(mut w, 31, 20) == PLACED && bld(w, 30, 20).a == 0 && conserved(w, before)
+    select(mut w, 20, 20, 22, 20)
+    assert zone_remove(mut w) == REMOVED && have(w, STEEL) == 501
+    assert undo(mut w) == PLACED && bld(w, 20, 20).a == 0 && conserved(w, before)
+    assert undo(mut w) == REMOVED && undo(mut w) == REMOVED
+    assert push(mut w, 20, 20, 0, STEEL) && undo(mut w) == REMOVED && have(w, STEEL) == 502
+}
+
+test "tourner un plan permute les axes rapides et garde les étages et les filtres" {
+    let w = blank_world()
+    rich(mut w)
+    let plan: [u32; 24] = [
+        CROSS, 128, 128, 0, 0, 1,
+        LIFT, 129, 128, 16, 0, 1,
+        CHEST, 130, 128, 20, 0, 0,
+        SORTER, 131, 128, 20, 0, 65287,
+    ]
+    let start = w.stock
+    assert plan_read(mut w, plan[..]) && w.memo.zone.tier == 5
+    rotate(mut w, 1)
+    assert click_at(mut w, 20, 20) == PLACED && have(w, STEEL) == 498
+    assert bld(w, 20, 20).opt == 2 && bld(w, 20, 21).opt == 1
+    assert at_level(w, 20, 22, 1) != 0 && w.blds[(at_level(w, 20, 23, 1) - 1).to_u64()].opt == 65287
+    for y in [20i32, 21] {
+        face(mut w, 20, y)
+        assert sample(mut w) && w.tool == FAST_BELT
+    }
+    assert click_at(mut w, 20, 20) == PLACED && bld(w, 20, 20).opt == 3
+    assert undo(mut w) == REMOVED && bld(w, 20, 20).opt == 2
+    select(mut w, 20, 20, 20, 23)
+    assert zone_remove(mut w) == REMOVED && same_stock(start, w)
+    assert undo(mut w) == PLACED && bld(w, 20, 20).opt == 2 && bld(w, 20, 21).opt == 1
+    assert undo(mut w) == REMOVED && same_stock(start, w)
+    for k in [5u64, 11, 17, 23] {
+        let saved = plan[k]
+        plan[k] = 0x00fe0000
+        assert !plan_valid(plan[..])
+        plan[k] = saved
+    }
+}
+
+test "un coffre qui alimente une boucle garde aussi ce qui revient dans le même pas" {
+    let w = blank_world()
+    let _ = put_bld(mut w, CHEST, 20, 20, 0)
+    let _ = put_bld(mut w, BELT, 21, 20, 1)
+    let _ = put_bld(mut w, BELT, 21, 21, 2)
+    let _ = put_bld(mut w, BELT, 20, 21, 3)
+    assert push(mut w, 20, 20, 0, STEEL)
+    for i in 1..w.top.to_u64() {
+        let b = w.blds[i]
+        if b.kind == BELT {
+            assert push(mut w, b.x, b.y, b.dir, STEEL)
+            w.blds[i].pos0 = 1.0
+        } else if b.kind == CHEST { w.blds[i].t = 1.0 }
+    }
+    simulate(mut w, DT)
+    assert bld(w, 20, 20).a == 1 && bld(w, 21, 20).item0 == STEEL
+}

@@ -26,6 +26,8 @@ const LAMP: f32 = 15.0
 /// Dalle d'instrumentation avec coordonnées normalisées.
 const DISPLAY: f32 = 16.0
 const TREAD: f32 = 17.0
+/// Tapis du convoyeur rapide : défile deux fois plus vite.
+const TREAD_FAST: f32 = 18.0
 
 fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3 { x, y, z } }
 
@@ -50,7 +52,7 @@ fn quad(mut out: [f32], n: u64, a: math.Vec3, b: math.Vec3, c: math.Vec3, d: mat
     vert(mut out, n + 4, c, nrm, mat, u1)
     vert(mut out, n + 5, d, nrm, mat, u0)
     // Deux bords du tapis, y compris dans les virages. Le décalage se décode avant interpolation.
-    if mat == TREAD {
+    if mat == TREAD || mat == TREAD_FAST {
         out[(n + 2) * 8 + 7] += 2.0
         out[(n + 4) * 8 + 7] += 2.0
         out[(n + 5) * 8 + 7] += 2.0

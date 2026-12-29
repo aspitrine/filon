@@ -166,7 +166,7 @@ pub fn covers(w: World, id: u32, x: i32, y: i32) -> bool {
 /// Demi-côté d'un bâtiment, sans compter la case centrale.
 pub fn half(kind: u32) -> i32 {
     match kind {
-        BELT | ROUTER | CROSS | LIFT => 0,
+        BELT | ROUTER | CROSS | LIFT | CHEST | SORTER | FAST_BELT => 0,
         HUB => 2,
         _ => 1,
     }
@@ -267,7 +267,7 @@ pub fn put_at(mut w: World, kind: u32, x: i32, y: i32, dir: u32, z: u32, z2: u32
     }
     if slot == MAX_BLDS { return false }
     let node = node_at(x, y)
-    w.blds[slot] = Bld { kind, x, y, dir, z, z2, opt: survey(w, kind, x, y), recipe: if kind == MINER && node < NODES { NODE[node].item } else { 0 }, ..NO_BLD }
+    w.blds[slot] = Bld { kind, x, y, dir, z, z2, recipe: if is_miner(kind) && node < NODES { NODE[node].item } else { 0 }, opt: if kind == SORTER { SORT_DEFAULT } else { survey(w, kind, x, y) }, ..NO_BLD }
     w.age[slot] = 0.0
     if slot.to_u32() + 1 > w.top { w.top = slot.to_u32() + 1 }
     occupy(mut w, w.blds[slot], slot.to_u32() + 1)
@@ -295,48 +295,42 @@ pub fn erase(mut w: World, i: u64) {
 /// Case où une machine dépose sa production.
 pub fn exit_x(b: Bld) -> i32 { b.x + dx(b.dir) * (half(b.kind) + 1) }
 pub fn exit_y(b: Bld) -> i32 { b.y + dy(b.dir) * (half(b.kind) + 1) }
-pub fn has_exit(kind: u32) -> bool { kind == MINER || kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+pub fn has_exit(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == CHEST }
 
 /// Tente de faire entrer `item` au sol dans la case (x, y) en allant vers `m`.
 pub fn push(mut w: World, x: i32, y: i32, m: u32, item: u32) -> bool { push_at(mut w, x, y, 0, m, item) }
 
-pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool {
+pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool { deliver(mut w, x, y, z, m, item, -1.0) }
+
+/// Comme `push_at`. `lead` : avance déjà prise au-delà de la case précédente, en cases ; négative
+/// pour ce qui sort d'une machine.
+pub fn deliver(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32, lead: f32) -> bool {
     let id = at_level(w, x, y, z)
     if id == 0 { return false }
     let i = (id - 1).to_u64()
     let b = w.blds[i]
     if z != b.z { return false }
     match b.kind {
-        BELT | LIFT => {
-            if b.kind == BELT && b.dir == back(m) { return false }
-            if b.item0 == 0 {
-                b.item0 = item
-                b.pos0 = 0.0
-                b.from0 = m
-            } else if b.item1 == 0 && b.pos0 >= 0.5 {
-                b.item1 = item
-                b.pos1 = 0.0
-                b.from1 = m
-            } else {
-                return false
-            }
+        BELT | FAST_BELT | LIFT => {
+            if is_belt(b.kind) && b.dir == back(m) || !load(w, mut b, m, item, lead) { return false }
         }
-        ROUTER => {
-            if b.item0 != 0 { return false }
+        ROUTER | SORTER => {
+            // Le répartiteur à filtre n'a qu'une entrée, à l'arrière.
+            if b.item0 != 0 || b.kind == SORTER && m != b.dir { return false }
             b.item0 = item
-            b.pos0 = 0.0
+            b.pos0 = entry(lead)
             b.from0 = m
         }
         CROSS => {
             if m % 2 == 0 {
                 if b.item0 != 0 { return false }
                 b.item0 = item
-                b.pos0 = 0.0
+                b.pos0 = entry(lead)
                 b.from0 = m
             } else {
                 if b.item1 != 0 { return false }
                 b.item1 = item
-                b.pos1 = 0.0
+                b.pos1 = entry(lead)
                 b.from1 = m
             }
         }
@@ -358,6 +352,7 @@ pub fn push_at(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32) -> bool 
                 return false
             }
         }
+        CHEST => if !stow(mut b, m, item) { return false }
         _ => return false,
     }
     w.blds[i] = b
@@ -381,16 +376,17 @@ pub fn simulate(mut w: World, dt: f32) {
     let demand: f32 = 0.0
     let supply: f32 = hub_power(w)
     let banks: u32 = 0
+    // Tous les objets avancent d'abord ; ils changent de case ensuite, l'aval en premier.
+    for i in 0..w.top.to_u64() { advance(mut w, i, dt) }
     for i in 0..w.top.to_u64() {
         if w.age[i] < 1.0 { w.age[i] = std.f32.min(w.age[i] + dt / 0.7, 1.0) }
         match w.blds[i].kind {
             0 | HUB => {}
-            BELT | LIFT => run_belt(mut w, i, dt)
-            ROUTER => run_router(mut w, i, dt)
-            CROSS => run_cross(mut w, i, dt)
+            BELT | FAST_BELT | LIFT | ROUTER | SORTER | CROSS => serve(mut w, i, 0, 0, dt)
             GENERATOR => supply += run_generator(mut w, i, dt)
             SOLAR | WIND => supply += run_source(mut w, i, dt)
             BATTERY => banks += 1
+            CHEST => run_chest(mut w, i, dt)
             _ => demand += run_machine(mut w, i, dt)
         }
         watch(mut w, i, dt)
@@ -398,53 +394,6 @@ pub fn simulate(mut w: World, dt: f32) {
     w.demand = demand
     w.supply = supply
     trim(mut w, banks)
-}
-
-fn run_belt(mut w: World, i: u64, dt: f32) {
-    let b = w.blds[i]
-    if b.item0 == 0 { return }
-    let v = belt_speed(w) * dt
-    b.pos0 = clampf(b.pos0 + v, 0.0, 1.0)
-    if b.item1 != 0 { b.pos1 = clampf(b.pos1 + v, 0.0, std.f32.max(b.pos1, b.pos0 - 0.5)) }
-    if b.pos0 >= 1.0 && push_at(mut w, b.x + dx(b.dir), b.y + dy(b.dir), b.z2, b.dir, b.item0) {
-        b.item0 = b.item1
-        b.pos0 = b.pos1
-        b.from0 = b.from1
-        b.item1 = 0
-    }
-    w.blds[i] = b
-}
-
-fn run_router(mut w: World, i: u64, dt: f32) {
-    let b = w.blds[i]
-    if b.item0 == 0 { return }
-    b.pos0 = clampf(b.pos0 + belt_speed(w) * 2.0 * dt, 0.0, 1.0)
-    if b.pos0 >= 1.0 {
-        for k in 0..4u32 {
-            let d = (b.turn + k) % 4
-            if d == back(b.from0) { continue }
-            if push_at(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0) {
-                b.turn = (d + 1) % 4
-                b.item0 = 0
-                break
-            }
-        }
-    }
-    w.blds[i] = b
-}
-
-fn run_cross(mut w: World, i: u64, dt: f32) {
-    let b = w.blds[i]
-    let v = belt_speed(w) * dt
-    if b.item0 != 0 {
-        b.pos0 = clampf(b.pos0 + v, 0.0, 1.0)
-        if b.pos0 >= 1.0 && push_at(mut w, b.x + dx(b.from0), b.y, b.z, b.from0, b.item0) { b.item0 = 0 }
-    }
-    if b.item1 != 0 {
-        b.pos1 = clampf(b.pos1 + v, 0.0, 1.0)
-        if b.pos1 >= 1.0 && push_at(mut w, b.x, b.y + dy(b.from1), b.z, b.from1, b.item1) { b.item1 = 0 }
-    }
-    w.blds[i] = b
 }
 
 /// Brûle un charbon toutes les 5 secondes. Renvoie la puissance fournie.
@@ -471,10 +420,13 @@ fn animate(mut b: Bld, on: bool, speed: f32, dt: f32) {
 
 /// Recette suivie par une machine ; celle de la foreuse dépend de son gisement et des mèches.
 pub fn work(w: World, b: Bld) -> Recipe {
-    if b.kind != MINER { return recipe(b.recipe) }
+    if !is_miner(b.kind) { return recipe(b.recipe) }
     let time: f32 = if has_up(w, UP_DRILL) { 1.0 } else { 1.5 }
-    Recipe { machine: MINER, tier: 0, time, a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) }
+    Recipe { machine: b.kind, tier: 0, time, a: lot(0, 0), b: lot(0, 0), c: lot(0, 0), d: lot(0, 0), out: lot(b.recipe, mined(b)) }
 }
+
+/// Minerai sorti à chaque cycle : le double sur un gisement riche, et encore le double en avancée.
+pub fn mined(b: Bld) -> u32 { (if node_at(b.x, b.y) >= POOR { 2 } else { 1 }) * (if b.kind == MINER2 { 2 } else { 1 }) }
 
 /// Foreuse, fonderie, constructeur ou assembleuse. Renvoie la puissance demandée.
 fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {

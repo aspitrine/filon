@@ -86,9 +86,9 @@ fn guard(mut out: [f32], n0: u64, a: math.Vec3, b: math.Vec3) -> u64 {
 
 // ── Convoyeurs ──────────────────────────────────────────────────────────────
 
-fn straight(mut out: [f32]) -> u64 {
-    let n = quad(mut out, 0, v(-0.5, 0.385, -0.349), v(0.5, 0.385, -0.349), v(0.5, 0.385, 0.349), v(-0.5, 0.385, 0.349), math.Vec3.Y, TREAD, 0.0, 1.0)
-    n = quad(mut out, n, v(-0.5, 0.20, -0.33), v(0.5, 0.20, -0.33), v(0.5, 0.20, 0.33), v(-0.5, 0.20, 0.33), v(0.0, -1.0, 0.0), TREAD, 0.0, 1.0)
+fn straight(mut out: [f32], tread: f32) -> u64 {
+    let n = quad(mut out, 0, v(-0.5, 0.385, -0.349), v(0.5, 0.385, -0.349), v(0.5, 0.385, 0.349), v(-0.5, 0.385, 0.349), math.Vec3.Y, tread, 0.0, 1.0)
+    n = quad(mut out, n, v(-0.5, 0.20, -0.33), v(0.5, 0.20, -0.33), v(0.5, 0.20, 0.33), v(-0.5, 0.20, 0.33), v(0.0, -1.0, 0.0), tread, 0.0, 1.0)
     for k in 0..2u64 {
         let s = sign(k)
         n = rail(mut out, n, -0.5, 0.5, 0.385, s * 0.405, 0.045, 0.060, 0.022, PAINT)
@@ -111,14 +111,14 @@ fn straight(mut out: [f32]) -> u64 {
 }
 
 /// Virage à quart de cercle, de la face -z (ou +z si `flip` vaut -1) vers la face +x.
-fn corner(mut out: [f32], flip: f32) -> u64 {
+fn corner(mut out: [f32], flip: f32, tread: f32) -> u64 {
     let n: u64 = 0
     let steps: u64 = 14
     for i in 0..steps {
         let t0 = i.to_f32() / steps.to_f32()
         let t1 = (i + 1).to_f32() / steps.to_f32()
-        n = quad(mut out, n, bend(t0, 0.15, 0.385, flip), bend(t1, 0.15, 0.385, flip), bend(t1, 0.85, 0.385, flip), bend(t0, 0.85, 0.385, flip), math.Vec3.Y, TREAD, t0, t1)
-        n = quad(mut out, n, bend(t0, 0.16, 0.20, flip), bend(t1, 0.16, 0.20, flip), bend(t1, 0.84, 0.20, flip), bend(t0, 0.84, 0.20, flip), math.Vec3.Y.neg(), TREAD, t0, t1)
+        n = quad(mut out, n, bend(t0, 0.15, 0.385, flip), bend(t1, 0.15, 0.385, flip), bend(t1, 0.85, 0.385, flip), bend(t0, 0.85, 0.385, flip), math.Vec3.Y, tread, t0, t1)
+        n = quad(mut out, n, bend(t0, 0.16, 0.20, flip), bend(t1, 0.16, 0.20, flip), bend(t1, 0.84, 0.20, flip), bend(t0, 0.84, 0.20, flip), math.Vec3.Y.neg(), tread, t0, t1)
         for k in 0..2u64 {
             let r: f32 = if k == 0 { 0.095 } else { 0.905 }
             n = curb(mut out, n, t0, t1, r, 0.385, 0.045, 0.060, 0.022, flip, PAINT)
@@ -134,6 +134,29 @@ fn corner(mut out: [f32], flip: f32) -> u64 {
     n = cone(mut out, n, 1, foot, 0.075, 0.06, 0.025, 10, METAL)
     let near_foot = bend(0.5, 0.12, 0.0, flip)
     bar(mut out, n, near_foot, near_foot.add(v(0.0, 0.24, 0.0)), 0.034, DARK)
+}
+
+/// Convoyeur rapide : le même, avec des carters d'entraînement en acier et leurs témoins.
+fn fast_straight(mut out: [f32]) -> u64 {
+    let n = straight(mut out, TREAD_FAST)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = block(mut out, n, 0.0, 0.30, s * 0.462, 0.19, 0.095, 0.035, 0.022, PAINT)
+        n = slab(mut out, n, 0.0, 0.405, s * 0.462, 0.13, 0.014, 0.026, METAL)
+        for i in 0..3u64 { n = slab(mut out, n, -0.08 + 0.08 * i.to_f32(), 0.30, s * 0.499, 0.018, 0.052, 0.006, DARK) }
+        n = cone(mut out, n, 1, v(0.0, 0.415, s * 0.462), 0.02, 0.014, 0.022, 8, LAMP)
+    }
+    n
+}
+fn fast_corner(mut out: [f32], flip: f32) -> u64 {
+    let n = corner(mut out, flip, TREAD_FAST)
+    for i in 0..3u64 {
+        let t = 0.2 + 0.3 * i.to_f32()
+        let at = bend(t, 0.955, 0.30, flip)
+        n = lump(mut out, n, at, v(0.062, 0.085, 0.062), 0.0, 10, 6, PAINT)
+        n = cone(mut out, n, 1, at.add(v(0.0, 0.082, 0.0)), 0.022, 0.015, 0.024, 8, LAMP)
+    }
+    n
 }
 
 fn bend(t: f32, r: f32, y: f32, flip: f32) -> math.Vec3 {
@@ -205,6 +228,68 @@ fn cross(mut out: [f32]) -> u64 {
         n = cone(mut out, n, 1, v(corner_x(i) * 0.40, 0.0, corner_z(i) * 0.40), 0.05, 0.04, 0.14, 8, METAL)
     }
     n
+}
+
+/// Coffre d'une case : les lignes entrent par trois trappes, et il ressort par la bouche, côté +x.
+fn chest(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.13, 0.0, 0.49, 0.12, 0.49, 0.045, DARK)
+    n = block(mut out, n, 0.0, 0.58, 0.0, 0.41, 0.36, 0.41, 0.06, PAINT)
+    for i in 0..4u64 {
+        let x = corner_x(i) * 0.41
+        let z = corner_z(i) * 0.41
+        n = block(mut out, n, x, 0.57, z, 0.062, 0.37, 0.062, 0.024, METAL)
+        n = cone(mut out, n, 1, v(x * 1.06, 0.245, z * 1.06), 0.05, 0.043, 0.025, 8, METAL)
+    }
+    // Couvercle cerclé, à liseré d'avertissement, et plateau où repose l'objet gardé.
+    n = block(mut out, n, 0.0, 0.975, 0.0, 0.47, 0.04, 0.47, 0.018, HAZARD)
+    n = block(mut out, n, 0.0, 1.045, 0.0, 0.45, 0.045, 0.45, 0.028, PAINT)
+    n = block(mut out, n, 0.0, 1.10, 0.0, 0.29, 0.022, 0.29, 0.014, DARK)
+    n = bolts(mut out, n, 0.0, 1.085, 0.0, 0.375, 0.375, 0.028)
+    // Trappes d'entrée à hauteur de tapis : les deux flancs et l'arrière.
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = slab(mut out, n, 0.0, 0.47, s * 0.425, 0.27, 0.17, 0.028, DARK)
+        for i in 0..4u64 { n = block(mut out, n, -0.18 + 0.12 * i.to_f32(), 0.46, s * 0.458, 0.048, 0.14, 0.010, 0.006, RUBBER) }
+        n = block(mut out, n, 0.0, 0.67, s * 0.455, 0.29, 0.032, 0.022, 0.012, METAL)
+        // Jauge de remplissage au-dessus de chaque trappe.
+        n = display(mut out, n, 0.0, 0.825, s * 0.425, 0.24, 0.085, 0.012, 0.008)
+    }
+    n = slab(mut out, n, -0.425, 0.47, 0.0, 0.028, 0.17, 0.27, DARK)
+    for i in 0..4u64 { n = block(mut out, n, -0.458, 0.46, -0.18 + 0.12 * i.to_f32(), 0.010, 0.14, 0.048, 0.006, RUBBER) }
+    n = block(mut out, n, -0.455, 0.67, 0.0, 0.022, 0.032, 0.29, 0.012, METAL)
+    // Bouche de sortie, en saillie, avec son voyant.
+    for k in 0..2u64 { n = block(mut out, n, 0.445, 0.48, sign(k) * 0.275, 0.05, 0.22, 0.04, 0.02, HAZARD) }
+    n = block(mut out, n, 0.445, 0.73, 0.0, 0.058, 0.045, 0.315, 0.022, HAZARD)
+    n = slab(mut out, n, 0.418, 0.47, 0.0, 0.016, 0.19, 0.235, DARK)
+    n = slab(mut out, n, 0.50, 0.29, 0.0, 0.055, 0.035, 0.22, METAL)
+    cone(mut out, n, 1, v(0.36, 1.085, 0.0), 0.04, 0.032, 0.05, 10, LAMP)
+}
+
+/// Répartiteur à filtre : une entrée capotée à l'arrière, trois portiques de sortie, et sur le toit
+/// un plot par sortie où l'on lit le réglage.
+fn sorter(mut out: [f32]) -> u64 {
+    let n = block(mut out, 0, 0.0, 0.19, 0.0, 0.49, 0.18, 0.49, 0.05, DARK)
+    n = quad(mut out, n, v(-0.49, 0.385, -0.33), v(0.49, 0.385, -0.33), v(0.49, 0.385, 0.33), v(-0.49, 0.385, 0.33), math.Vec3.Y, TREAD, 0.0, 1.0)
+    for i in 0..4u64 { n = block(mut out, n, corner_x(i) * 0.415, 0.60, corner_z(i) * 0.415, 0.075, 0.25, 0.075, 0.03, PAINT) }
+    n = block(mut out, n, 0.0, 0.875, 0.0, 0.50, 0.05, 0.50, 0.035, PAINT)
+    // Capot d'entrée et son bandeau de lecture.
+    n = block(mut out, n, -0.42, 0.72, 0.0, 0.085, 0.105, 0.35, 0.035, HAZARD)
+    n = slab(mut out, n, -0.505, 0.72, 0.0, 0.012, 0.045, 0.27, SCREEN)
+    for i in 0..4u64 { n = block(mut out, n, -0.47, 0.54, -0.24 + 0.16 * i.to_f32(), 0.008, 0.085, 0.062, 0.005, RUBBER) }
+    // Linteau et voyant des trois sorties.
+    n = slab(mut out, n, 0.45, 0.79, 0.0, 0.03, 0.035, 0.34, METAL)
+    n = cone(mut out, n, 0, v(0.47, 0.79, 0.0), 0.028, 0.02, 0.03, 8, LAMP)
+    for k in 0..2u64 {
+        let s = sign(k)
+        n = slab(mut out, n, 0.0, 0.79, s * 0.45, 0.34, 0.035, 0.03, METAL)
+        n = cone(mut out, n, 2, v(0.0, 0.79, s * 0.47 - (if s < 0.0 { 0.03 } else { 0.0 })), 0.028, 0.028, 0.03, 8, LAMP)
+    }
+    // Plots du toit et lentille centrale.
+    n = slab(mut out, n, 0.31, 0.945, 0.0, 0.135, 0.022, 0.135, DARK)
+    for k in 0..2u64 { n = slab(mut out, n, 0.0, 0.945, sign(k) * 0.31, 0.135, 0.022, 0.135, DARK) }
+    n = cone(mut out, n, 1, v(0.0, 0.92, 0.0), 0.15, 0.12, 0.09, 20, METAL)
+    n = cone(mut out, n, 1, v(0.0, 1.01, 0.0), 0.085, 0.05, 0.06, 16, GLASS)
+    bolts(mut out, n, 0.0, 0.925, 0.0, 0.41, 0.41, 0.028)
 }
 
 /// Poteau d'un convoyeur en hauteur ; `h` est l'étage porté, en mètres.
@@ -294,6 +379,25 @@ fn miner(mut out: [f32]) -> u64 {
     n = block(mut out, n, 0.85, 0.26, 0.0, 0.40, 0.08, 0.34, 0.03, METAL)
     n = cone(mut out, n, 1, v(-0.35, 3.32, 0.2), 0.06, 0.05, 0.09, 14, LAMP)
     mouth(mut out, n)
+}
+
+/// La même tour, avec deux réservoirs d'acier sur le pont, un second échappement et un mât.
+fn miner2(mut out: [f32]) -> u64 {
+    let n = miner(mut out)
+    for k in 0..2u64 {
+        let z = sign(k) * 0.92
+        n = cone(mut out, n, 1, v(0.0, 2.64, z), 0.25, 0.25, 0.72, 22, PAINT)
+        n = cone(mut out, n, 1, v(0.0, 3.36, z), 0.25, 0.09, 0.14, 22, METAL)
+        n = ring(mut out, n, 1, v(0.0, 2.82, z), 0.26, 0.032, 24, HAZARD)
+        n = ring(mut out, n, 1, v(0.0, 3.22, z), 0.26, 0.026, 24, DARK)
+        n = hose(mut out, n, v(0.0, 3.46, z), v(0.0, 3.72, z * 0.7), v(0.0, 3.22, z * 0.3), 0.055, 0.055, 10, 10, 0.0, DARK)
+        n = bar(mut out, n, v(-1.14, 1.45, z * 0.8), v(-0.9, 2.5, z * 0.8), 0.05, PAINT)
+    }
+    n = hose(mut out, n, v(0.45, 3.2, 0.25), v(0.45, 3.62, 0.25), v(0.72, 3.68, 0.25), 0.085, 0.085, 8, 14, 0.0, METAL)
+    n = ring(mut out, n, 1, v(0.45, 3.30, 0.25), 0.09, 0.03, 16, DARK)
+    n = bar(mut out, n, v(-0.98, 2.64, -0.98), v(-0.98, 3.86, -0.98), 0.035, METAL)
+    n = cone(mut out, n, 1, v(-0.98, 3.86, -0.98), 0.09, 0.07, 0.13, 14, LAMP)
+    n
 }
 
 fn drill(mut out: [f32]) -> u64 {

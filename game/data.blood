@@ -42,6 +42,19 @@ pub const REMOVE: u32 = 10
 /// Véhicules : des outils à part, qui ne vont pas sur la grille.
 pub const BUGGY: u32 = 12
 pub const BOAT: u32 = 13
+/// Logistique : réserve d'un seul type d'objet, posée sur une ligne.
+pub const CHEST: u32 = 14
+pub const CHEST_CAP: u32 = 200
+/// Répartiteur à filtre. Son réglage tient 8 bits par côté (gauche, devant, droite) : 0 rien, un objet, ou le reste.
+pub const SORTER: u32 = 15
+pub const SORT_ANY: u32 = 255
+/// Posé, il laisse tout passer tout droit.
+pub const SORT_DEFAULT: u32 = 65280
+/// Convoyeur en acier, deux fois plus rapide. Un élévateur ou un croisement posé par son tracé
+/// l'est aussi, et demande `QUICK_PART` en plus de son coût.
+pub const FAST_BELT: u32 = 16
+pub const FAST: f32 = 2.0
+pub const QUICK_PART: Lot = Lot { item: STEEL, n: 1 }
 
 /// Énergie (les règles sont dans `power.blood`).
 pub const SOLAR: u32 = 19
@@ -51,10 +64,15 @@ pub const BATTERY: u32 = 21
 /// Ce qu'on peut prendre en main ; les autres bâtiments sont posés par un tracé, ou dès le départ.
 pub fn is_tool(kind: u32) -> bool {
     match kind {
-        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY => true,
+        MINER | BELT | SMELTER | MAKER | ROUTER | ASSEMBLER | GENERATOR | REMOVE | BUGGY | BOAT | SOLAR | WIND | BATTERY | CHEST | SORTER | FAST_BELT | MINER2 => true,
         _ => false,
     }
 }
+
+/// Foreuse avancée : même gisement, deux fois plus de minerai par cycle. Elle se pose aussi par-dessus
+/// une foreuse, qu'elle remplace.
+pub const MINER2: u32 = 17
+pub fn is_miner(kind: u32) -> bool { kind == MINER || kind == MINER2 }
 
 /// Quantité d'un objet ; `item` à 0 = rien.
 @derive(Copy)
@@ -116,6 +134,10 @@ pub fn cost(kind: u32) -> Three {
         SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4) },
         WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
         BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
+        CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL },
+        SORTER => Three { a: lot(PLATE, 4), b: lot(SCREW, 8), c: lot(CABLE, 2) },
+        FAST_BELT => Three { a: lot(PLATE, 1), b: QUICK_PART, c: NIL },
+        MINER2 => Three { a: lot(FRAME, 1), b: lot(PIPE, 8), c: lot(CABLE, 12) },
         _ => Three { a: NIL, b: NIL, c: NIL },
     }
 }
@@ -123,10 +145,11 @@ pub fn cost(kind: u32) -> Three {
 /// Niveau (nombre de commandes expédiées) qui débloque un bâtiment.
 pub fn tier_of(kind: u32) -> u32 {
     match kind {
-        MAKER | ROUTER | BOAT => 1,
-        GENERATOR | BUGGY => 2,
+        MAKER | ROUTER | BOAT | CHEST => 1,
+        GENERATOR | BUGGY | SORTER => 2,
         ASSEMBLER | SOLAR | WIND => 3,
         BATTERY => 4,
+        FAST_BELT | MINER2 => 5,
         _ => 0,
     }
 }
@@ -136,7 +159,7 @@ pub fn watts(kind: u32) -> f32 {
     match kind {
         MINER => 5.0,
         SMELTER | MAKER => 4.0,
-        ASSEMBLER => 12.0,
+        ASSEMBLER | MINER2 => 12.0,
         _ => 0.0,
     }
 }

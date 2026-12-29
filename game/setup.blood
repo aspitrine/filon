@@ -24,8 +24,9 @@ pub fn wipe(mut w: World) {
 /// Un nouveau réglage de `Bld` se reprend ici.
 pub fn tune(mut w: World, id: u32, from: Bld) -> bool {
     if id == 0 || w.blds[(id - 1).to_u64()].kind != from.kind { return false }
-    // Le rendement d'une source tient au lieu, pas au réglage.
-    if !is_source(from.kind) { w.blds[(id - 1).to_u64()].opt = from.opt }
+    if !tunable(from.kind) { return false }
+    w.blds[(id - 1).to_u64()].opt = from.opt
+    if from.kind == SORTER { return true }
     set_recipe(mut w, id, from.recipe)
 }
 
@@ -33,7 +34,7 @@ pub fn tune(mut w: World, id: u32, from: Bld) -> bool {
 pub fn sample(mut w: World) -> bool {
     if w.hover == 0 || w.riding != 0 { return false }
     let b = w.blds[(w.hover - 1).to_u64()]
-    let tool = if b.kind == CROSS || b.kind == LIFT { BELT } else { b.kind }
+    let tool = if b.kind == CROSS || b.kind == LIFT { if any_quick(b) { FAST_BELT } else { BELT } } else { b.kind }
     if tool == HUB { return false }
     // L'outil déjà en main garde son étage et son tracé.
     if w.tool != tool { take(mut w, tool) }
@@ -44,13 +45,13 @@ pub fn sample(mut w: World) -> bool {
     true
 }
 
-fn tunable(kind: u32) -> bool { kind == SMELTER || kind == MAKER || kind == ASSEMBLER }
+fn tunable(kind: u32) -> bool { kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == SORTER }
 
 /// Copie les réglages de la machine visée : `STARTED`, ou `NOTHING` s'il n'y a rien à copier.
 pub fn copy_setup(mut w: World) -> u32 {
     if w.hover == 0 { return NOTHING }
     let b = w.blds[(w.hover - 1).to_u64()]
-    if !tunable(b.kind) || b.recipe == 0 { return NOTHING }
+    if !tunable(b.kind) || b.kind != SORTER && b.recipe == 0 { return NOTHING }
     w.memo.clip = b
     STARTED
 }
