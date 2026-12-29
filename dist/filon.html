@@ -599,6 +599,45 @@ function makeRenderer(canvas, game) {
     return { vertices: out.slice(0, used * k), order };
   }
   const store = (kind, data) => { gl.bindBuffer(kind, gl.createBuffer()); gl.bufferData(kind, data, gl.STATIC_DRAW); };
+  /**
+   * Range en tête les triangles des volumes fermés, tournés vers l'extérieur : leur face arrière ne se voit jamais.
+   * Un volume est fermé si chacune de ses arêtes est parcourue autant de fois dans un sens que dans l'autre.
+   * Renvoie le nombre de sommets de ces triangles ; les tôles et pièces ouvertes, qui se voient des deux côtés, suivent.
+   */
+  function closedFirst(data, solid) {
+    const n = solid.length / 3, points = new Map(), at = new Uint32Array(solid.length), up = [];
+    const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = 0; i < solid.length; i++) {
+      const key = [0, 1, 2].map((k) => Math.round(data[solid[i] * 8 + k] * 5000)).join();
+      let p = points.get(key);
+      if (p === undefined) { points.set(key, (p = up.length)); up.push(p); }
+      at[i] = p;
+    }
+    const edges = new Map(), volume = new Float64Array(up.length), open = new Uint8Array(up.length);
+    for (let t = 0; t < n; t++) {
+      const [a, b, c] = [0, 1, 2].map((k) => solid[t * 3 + k] * 8), d = (i, j, k) => data[i + k] - data[j + k];
+      const cross = [0, 1, 2].map((k) => { const x = (k + 1) % 3, y = (k + 2) % 3; return d(b, a, x) * d(c, a, y) - d(b, a, y) * d(c, a, x); });
+      if (cross.reduce((s, x, k) => s + x * (data[a + 3 + k] + data[b + 3 + k] + data[c + 3 + k]), 0) < 0) {
+        [solid[t * 3 + 1], solid[t * 3 + 2]] = [solid[t * 3 + 2], solid[t * 3 + 1]];
+        [at[t * 3 + 1], at[t * 3 + 2]] = [at[t * 3 + 2], at[t * 3 + 1]];
+      }
+      up[root(at[t * 3 + 1])] = root(at[t * 3]);
+      up[root(at[t * 3 + 2])] = root(at[t * 3]);
+      for (let k = 0; k < 3; k++) {
+        const i = at[t * 3 + k], j = at[t * 3 + ((k + 1) % 3)], key = Math.min(i, j) * up.length + Math.max(i, j);
+        if (i !== j) edges.set(key, (edges.get(key) ?? 0) + (i < j ? 1 : -1));
+      }
+    }
+    for (const [key, sum] of edges) if (sum) open[root(key % up.length)] = 1;
+    for (let t = 0; t < n; t++) {
+      const [a, b, c] = [0, 1, 2].map((k) => data.subarray(solid[t * 3 + k] * 8, solid[t * 3 + k] * 8 + 3));
+      volume[root(at[t * 3])] += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    const shut = [], rest = [];
+    for (let t = 0; t < n; t++) { const r = root(at[t * 3]); (!open[r] && volume[r] > 0 ? shut : rest).push(solid[t * 3], solid[t * 3 + 1], solid[t * 3 + 2]); }
+    shut.concat(rest).forEach((v, i) => { solid[i] = v; });
+    return shut.length;
+  }
   const isCard = (m) => m > CARD - 0.5 && m < CARD + 0.5;
 
   // Terrain découpé en carrés : seuls ceux que voit la caméra, ou le soleil, sont dessinés.
@@ -646,7 +685,7 @@ function makeRenderer(canvas, game) {
     const data = game.model(id).slice(), n = data.length / 8, solid = [], cards = [];
     let low = 1e9, high = -1e9, reach = 0;
     for (let i = 0; i < n; i++) { (isCard(data[i * 8 + 6]) ? cards : solid).push(i); low = Math.min(low, data[i * 8 + 1]); high = Math.max(high, data[i * 8 + 1]); }
-    const mid = (low + high) / 2;
+    const shut = closedFirst(data, solid), mid = (low + high) / 2;
     for (let i = 0; i < n; i++) reach = Math.max(reach, Math.hypot(data[i * 8], data[i * 8 + 1] - mid, data[i * 8 + 2]));
     const build = (keep, place) => {
       const vao = gl.createVertexArray(), { vertices, order } = weld(data, keep);
@@ -660,7 +699,7 @@ function makeRenderer(canvas, game) {
     return {
       vao: build([0, 1, 2, 3, 4, 5, 6, 7], () => { attrib(0, 3, 8, 0); attrib(1, 3, 8, 3); attrib(2, 2, 8, 6); }),
       flat: build(cards.length ? [0, 1, 2, 6, 7] : [0, 1, 2, 6], () => { const k = cards.length ? 5 : 4; attrib(0, 3, k, 0); attrib(2, k - 3, k, 3); }),
-      base: game.base(id), solid: solid.length, cards: cards.length, mid, reach, leafy: LEAFY.includes(id),
+      base: game.base(id), solid: solid.length, shut, cards: cards.length, mid, reach, leafy: LEAFY.includes(id),
     };
   });
 
@@ -740,10 +779,11 @@ function makeRenderer(canvas, game) {
     if (r.size < packed.length) { r.size = packed.length; gl.bufferData(gl.ARRAY_BUFFER, r.size * 4, gl.DYNAMIC_DRAW); }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, packed, 0, pack * STRIDE);
   }
-  const SOLID = 1, CARDS = 2;
+  const SOLID = 1, CARDS = 2, SHUT = 4, OPEN = 8;
   /** Dessine un modèle de la liste : ses matières pleines, ses cartes de feuillage, ou les deux. */
   function drawOne(list, id, parts, flat) {
-    const n = list.count[id], m = models[id], first = parts & SOLID ? 0 : m.solid, count = (parts & SOLID ? m.solid : 0) + (parts & CARDS ? m.cards : 0);
+    const n = list.count[id], m = models[id], first = parts & (SOLID | SHUT) ? 0 : parts & OPEN ? m.shut : m.solid;
+    const count = (parts & SOLID ? m.solid : 0) + (parts & SHUT ? m.shut : 0) + (parts & OPEN ? m.solid - m.shut : 0) + (parts & CARDS ? m.cards : 0);
     if (!n || !count) return;
     gl.bindVertexArray(flat ? m.flat : m.vao);
     for (let k = 0; k < 3; k++) gl.vertexAttribPointer(3 + k, 4, gl.FLOAT, false, STRIDE * 4, (list.first[id] * STRIDE + k * 4) * 4);
@@ -974,7 +1014,12 @@ function makeRenderer(canvas, game) {
         gl.uniformMatrix4fv(objP.u.pose, false, IDENTITY);
         gl.depthRange(0, 1);
       }
-      for (let id = 0; id < MODELS; id++) if (id !== GUN && id !== PUFF && id !== BEACON) drawOne(near, id, SOLID);
+      const plain = (parts) => { for (let id = 0; id < MODELS; id++) if (id !== GUN && id !== PUFF && id !== BEACON) drawOne(near, id, parts); };
+      // Les volumes fermés ne montrent jamais leur face arrière ; les tôles et pièces ouvertes, si.
+      gl.enable(gl.CULL_FACE);
+      plain(SHUT);
+      gl.disable(gl.CULL_FACE);
+      plain(OPEN);
       gl.useProgram(cardP.p);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       for (const id of LEAFY) drawOne(near, id, CARDS);
