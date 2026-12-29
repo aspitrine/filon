@@ -175,20 +175,25 @@ async function loadGame() {
     restore(b) {
       const version = this.readable(b);
       if (!version) return false;
-      let ok = true;
-      if (version === w.g_version()) this.bytes().set(b);
-      else {
+      const prev = this.bytes().slice();
+      let ok = false;
+      if (version === w.g_version()) {
+        this.bytes().set(b);
+        ok = w.g_valid(world) === 1;
+      } else {
         const old = alloc(b.length);
-        new Uint8Array(w.memory.buffer, old, b.length).set(b);
-        ok = w[`g_from_v${version}`](old, world) === 1;
-        w.blood_free(old, b.length);
+        try {
+          new Uint8Array(w.memory.buffer, old, b.length).set(b);
+          ok = w[`g_from_v${version}`](old, world) === 1 && w.g_valid(world) === 1;
+        } finally { w.blood_free(old, b.length); }
       }
+      if (!ok) { this.bytes().set(prev); return false; }
       w.g_shape(world);
       w.g_tool(world, 0);
-      return ok;
+      return true;
     },
     /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
-    readable(b) { const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), [w.g_version()]: kept }[v] ? v : 0; },
+    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), [w.g_version()]: kept }[v] ? v : 0; },
   };
 }
 

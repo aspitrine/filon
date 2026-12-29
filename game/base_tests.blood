@@ -199,3 +199,111 @@ test "les parties des versions 1 et 2 se lisent toujours" {
     two.blds[0] = BldV3 { kind: LIFT, x: 20, y: 20, z2: 1, item0: IRON, ..OLD_BLD }
     assert from_v2(two, mut w) && w.level == 3 && w.stock[23] == 9 && at_level(w, 20, 20, 1) == 1 && w.blds[0].item0 == IRON
 }
+
+test "une partie V3 avec un bâtiment sur une entrée de grotte le démonte et rend ses matériaux" {
+    let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+    let body = BodyV3 {
+        vx: 0.0, vz: 0.0, air: 0.0, fuel: 1.0, thrust: 0, slide: 0, crouch: 0, jump: 0,
+        phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+        steps: 0, lands: 0, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+    }
+    let o = WorldV3 {
+        version: 3, seed: 77, t: 100.0, level: 4, launch: 0.0, supply: 50.0, demand: 0.0, ratio: 1.0,
+        px: 36.0, pz: -62.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 24.0, drone: 0,
+        tool: 0, dir: 0, hover: 2, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 0, path_n: 0, path_state: 0, top: 4, stock: [0; 24], body, ax: 44.0, az: 54.0,
+        found: 0, gems: 0, places: 1, bumps: 0, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
+        blds: [OLD_BLD; 4000], age: [1.0; 4000], grid: [0; 786432],
+    }
+    o.blds[0] = BldV3 { kind: HUB, x: 48, y: 48, ..OLD_BLD }
+    o.blds[1] = BldV3 { kind: SMELTER, x: 36, y: -62, ..OLD_BLD }
+    o.blds[2] = BldV3 { kind: BELT, x: 38, y: -62, ..OLD_BLD }
+    o.blds[3] = BldV3 { kind: SMELTER, x: 60, y: 60, ..OLD_BLD }
+    let w = blank_world()
+    assert from_v3(o, mut w)
+    assert at(w, 48, 48) == 1 && at(w, 60, 60) == 4
+    assert at(w, 36, -62) == 0 && at(w, 38, -62) == 0
+    assert w.stock[PLATE.to_u64()] == 9 && w.stock[ROD.to_u64()] == 4
+    assert !at_mouth(w.px, w.pz) && w.hover == 0 && valid_world(w)
+}
+
+test "une sauvegarde abîmée ou trafiquée est refusée sans planter" {
+    let w = blank_world()
+    assert valid_world(w)
+    w.version = 99
+    assert !valid_world(w)
+    w.version = VERSION
+    w.top = MAX_BLDS.to_u32() + 1
+    assert !valid_world(w)
+    w.top = 1
+    w.grid[0] = 50000
+    assert !valid_world(w)
+    w.grid[0] = 0
+    w.marks[0] = Mark { used: 1, x: 0.0, z: 0.0, color: 99 }
+    assert !valid_world(w)
+    w.marks[0] = NO_MARK
+    w.bonus[0] = 99
+    assert !valid_world(w)
+    w.bonus[0] = 0
+    w.cave = 9
+    assert !valid_world(w)
+    w.cave = 0
+    w.clock = -1.0
+    assert !valid_world(w)
+    w.clock = 0.0 / 0.0
+    assert !valid_world(w)
+    w.clock = 0.5
+    // Coffre avec objet hors bornes, et bâtiment hors grille.
+    assert put_bld(mut w, CHEST, 20, 20, 0)
+    let ci = (at(w, 20, 20) - 1).to_u64()
+    assert valid_world(w)
+    w.blds[ci].opt = 99
+    assert !valid_world(w)
+    w.blds[ci].opt = IRON
+    w.blds[ci].x = 5000
+    assert !valid_world(w)
+    w.blds[ci].x = 20
+    assert valid_world(w)
+    // Port de fret avec objet hors bornes dans sa file.
+    assert put_bld(mut w, DRONE_PORT, 30, 20, 0)
+    let pi = (at(w, 30, 20) - 1).to_u64()
+    let r = (w.blds[pi].a - 1).to_u64()
+    w.ports[r].n = 1
+    w.ports[r].queue[0] = 250
+    assert !valid_world(w)
+    w.ports[r].queue[0] = IRON.to_u8()
+    assert valid_world(w)
+    // Élévateur à plat ou passerelle au sol : refusés avant l'affichage.
+    assert put_at(mut w, LIFT, 22, 20, 0, 0, 1)
+    let li = (at(w, 22, 20) - 1).to_u64()
+    w.blds[li].z2 = 0
+    assert !valid_world(w)
+    w.blds[li].z2 = 1
+    assert valid_world(w)
+    // Ancienne sauvegarde V3 trafiquée : refusée proprement.
+    let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
+    let body = BodyV3 {
+        vx: 0.0, vz: 0.0, air: 0.0, fuel: 1.0, thrust: 0, slide: 0, crouch: 0, jump: 0,
+        phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
+        steps: 0, lands: 0, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
+    }
+    let o = WorldV3 {
+        version: 3, seed: 77, t: 100.0, level: 4, launch: 0.0, supply: 50.0, demand: 0.0, ratio: 1.0,
+        px: 44.0, pz: 54.5, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 24.0, drone: 0,
+        tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 0, path_n: 0, path_state: 0, top: 2, stock: [0; 24], body, ax: 44.0, az: 54.0,
+        found: 0, gems: 0, places: 1, bumps: 0, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
+        blds: [OLD_BLD; 4000], age: [1.0; 4000], grid: [0; 786432],
+    }
+    o.blds[0] = BldV3 { kind: HUB, x: 48, y: 48, ..OLD_BLD }
+    o.blds[1] = BldV3 { kind: SMELTER, x: 5000, y: 20, ..OLD_BLD }
+    let dst = blank_world()
+    assert !from_v3(o, mut dst)
+    o.blds[1] = BldV3 { kind: SMELTER, x: 20, y: 20, z: 9, ..OLD_BLD }
+    assert !from_v3(o, mut dst)
+    o.blds[1] = BldV3 { kind: 999, x: 20, y: 20, ..OLD_BLD }
+    assert !from_v3(o, mut dst)
+    o.blds[1] = OLD_BLD
+    o.top = 5000
+    assert !from_v3(o, mut dst)
+}
