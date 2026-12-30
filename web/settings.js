@@ -16,8 +16,8 @@ const ALIAS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight:
 /** Échap, les chiffres, les raccourcis et les touches du navigateur ne se choisissent pas. */
 const reserved = (e) => e.ctrlKey || e.metaKey || e.altKey || /^$|^(Escape|Digit|Control|Alt|Meta|OS|F\d|Unidentified)/.test(e.code);
 
-const DEFAULTS = { volume: 100, music: 100, ambience: 100, mouse: 100, fov: 69 };
-const RANGE = { volume: [0, 100], music: [0, 100], ambience: [0, 100], mouse: [25, 300], fov: [55, 95] };
+const DEFAULTS = { volume: 100, music: 100, ambience: 100, mouse: 100, padSens: 100, deadzone: 15, fov: 69 };
+const RANGE = { volume: [0, 100], music: [0, 100], ambience: [0, 100], mouse: [25, 300], padSens: [25, 300], deadzone: [5, 35], fov: [55, 95] };
 const prefs = { ...DEFAULTS }, binds = {}, names = {};
 function defaultKeys() { for (const [a, , code] of ACTIONS) binds[a] = code; }
 // Ce qui est abîmé ou inconnu dans le navigateur reprend sa valeur d'origine.
@@ -33,9 +33,10 @@ function defaultKeys() { for (const [a, , code] of ACTIONS) binds[a] = code; }
   for (const [code, n] of Object.entries(s.names ?? {})) if (typeof n === "string" && n.length === 1) names[code] = n;
 })();
 // L'image reste-t-elle en plein jour ? Les règles, elles, suivent toujours l'heure.
-let daylong = false;
-try { daylong = localStorage.getItem("filon.daylong") === "1"; } catch {}
+let daylong = false, padInvert = false;
+try { daylong = localStorage.getItem("filon.daylong") === "1"; padInvert = localStorage.getItem("filon.padInvert") === "1"; } catch {}
 function setDaylong(on) { daylong = on; game.dayOnly(on); paused = false; try { localStorage.setItem("filon.daylong", on ? "1" : "0"); } catch {} }
+function setPadInvert(on) { padInvert = on; try { localStorage.setItem("filon.padInvert", on ? "1" : "0"); } catch {} }
 const storePrefs = () => { try { localStorage.setItem("filon.settings", JSON.stringify({ ...prefs, keys: binds, names })); } catch {} };
 
 const hits = (bind, e) => bind === e.code || bind === "@" + e.key.toLowerCase();
@@ -63,6 +64,7 @@ function showPrefs() {
   $("mute").setAttribute("aria-pressed", String(sound.muted));
   $("rate").textContent = swift ? "Images : rythme de l'écran" : "Images : 60 par seconde";
   $("daylong").textContent = daylong ? "Jour et nuit : toujours le jour" : "Jour et nuit : oui";
+  $("padInvert").textContent = padInvert ? "Axe Y manette : inversé" : "Axe Y manette : normal";
   for (const [a, label] of ACTIONS) {
     const b = $("binds").querySelector(`[data-bind="${a}"]`), text = waiting === a ? "Appuyez…" : kk(a);
     b.textContent = text;
@@ -123,6 +125,7 @@ function bindSettings() {
   $("mute").onclick = () => { sound.unlock(); sound.toggle(); sound.rest(); showPrefs(); };
   $("rate").onclick = () => { setRate(!swift); showPrefs(); };
   $("daylong").onclick = () => { setDaylong(!daylong); showPrefs(); };
+  $("padInvert").onclick = () => { setPadInvert(!padInvert); showPrefs(); };
   $("defaults").onclick = () => {
     Object.assign(prefs, DEFAULTS);
     defaultKeys();
@@ -130,6 +133,7 @@ function bindSettings() {
     if (sound.muted) sound.toggle();
     setRate(false);
     setDaylong(false);
+    setPadInvert(false);
     applyPrefs();
     storePrefs();
     showKeys();

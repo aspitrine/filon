@@ -55,7 +55,7 @@ function showMarks() {
   $("markHere").hidden = !!picking;
   // La consigne passe aussi dans le titre : sur un téléphone, le texte est sous la carte.
   $("mapT").textContent = picking ? "Choisissez l'arrivée" : "Carte";
-  $("markTip").textContent = picking ? (coarse ? "Touchez le port d'arrivée." : "Cliquez le port d'arrivée, ou flèches puis Entrée. Échap annule.") : m ? "" : coarse ? "Touchez la carte pour poser un repère, touchez-le pour le modifier." : "Cliquez sur la carte, ou flèches puis Entrée, pour poser un repère.";
+  $("markTip").textContent = picking ? (isTouch() ? "Touchez le port d'arrivée." : isPad() ? `Stick pour viser, ${padGlyph("a")} pour choisir, ${padGlyph("b")} annule.` : "Cliquez le port d'arrivée, ou flèches puis Entrée. Échap annule.") : m ? "" : isTouch() ? "Touchez la carte pour poser un repère, touchez-le pour le modifier." : isPad() ? `Stick pour déplacer le curseur, ${padGlyph("a")} poser/choisir, ${padGlyph("x")} supprimer, ${padGlyph("y")} suivre.` : "Cliquez sur la carte, ou flèches puis Entrée, pour poser un repère.";
   if (!m) return;
   $("markFollow").textContent = m.followed ? "Ne plus suivre" : "Suivre";
   [...$("tints").children].forEach((b, c) => b.setAttribute("aria-pressed", String(c === m.color)));
@@ -138,7 +138,7 @@ function bindMarks() {
   $("big").addEventListener("click", (e) => {
     const p = mapAt(e);
     // Un doigt est moins précis qu'une souris.
-    if (p) { cursor.on = false; mapPoint(p.x, p.z, (coarse ? 24 : 16) * p.px); }
+    if (p) { cursor.on = false; mapPoint(p.x, p.z, (isTouch() ? 24 : 16) * p.px); }
   });
   $("mapD").addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -334,7 +334,7 @@ function link(from, to) {
 }
 function pickPort(x, z, reach) {
   const from = picking, near = game.ports().list.filter((p) => p.id !== from).map((p) => [Math.hypot(p.x - x, p.z - z), p]).filter(([d]) => d < Math.max(reach, 5)).sort((a, b) => a[0] - b[0])[0];
-  if (!near) { toast(coarse ? "Touchez un port de fret" : "Visez un port de fret"); return; }
+  if (!near) { toast(isTouch() ? "Touchez un port de fret" : "Visez un port de fret"); return; }
   if (!link(from, near[1].id)) return;
   picking = 0;
   $("mapD").close();

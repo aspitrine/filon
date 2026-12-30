@@ -8,31 +8,48 @@ let toastTimer, bannerTimer;
 function toast(text, ms = 2200) { $("toast").textContent = text; $("toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), ms); }
 function banner(over, title, ms = 4200) { $("bannerS").textContent = over; $("bannerT").textContent = title; $("banner").classList.add("on"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => $("banner").classList.remove("on"), ms); }
 
+function setInputMode(mode) {
+  if (mode === inputMode && document.documentElement.dataset.input === mode) return;
+  inputMode = mode;
+  document.documentElement.dataset.input = mode;
+  if (mode !== "touch") {
+    pad.x = pad.y = 0; pad.run = pad.jump = pad.dive = pad.dismantle = false;
+    $("stick").hidden = true;
+  }
+  if (mode === "gamepad" && locked()) document.exitPointerLock();
+  $("touch").hidden = !isTouch();
+  $("touchAct").hidden = !isTouch() || drone;
+  forget("held"); forget("zone"); forget("info"); forget("touch");
+  labelKeys();
+}
+
 function labelKeys() {
   document.querySelectorAll("[data-act]").forEach((k) => { k.textContent = kk(k.dataset.act); });
   const move = ["up", "left", "down", "right"].map(kk).join(" ");
-  const help = coarse
-    ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Toucher", "poser, ouvrir une machine"], ["Utiliser", "extraire, fouiller, conduire, entrer ou sortir des grottes"], ["Zone, plans", "boutons du haut"]]
-    : [
-      [move, "marcher, conduire"],
-      [kk("run"), "courir"],
-      [kk("jump"), "sauter, propulseur"],
-      [kk("crouch"), "glisser, plonger"],
-      [kk("use"), "utiliser, extraire, entrer ou sortir des grottes"],
-      [kk("build"), "construire"],
-      [`Molette, ${kk("rotate")}`, "tourner"],
-      [kk("height"), "hauteur des convoyeurs et passerelles"],
-      [kk("remove"), "démonter"],
-      [kk("zone"), "zone : démonter, copier"],
-      [kk("plans"), "plans"],
-      ["Clic molette", "pipette"],
-      [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
-      [kk("inv"), "inventaire"],
-      [kk("map"), "carte, repères"],
-      [kk("stats"), "production"],
-      [kk("drone"), "vue drone"],
-      [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"],
-      ["Échap", "annuler, pause"]];
+  const help = isPad()
+    ? gamepadHelp()
+    : isTouch()
+      ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Poser / Démonter", "toucher ou bouton d'action (maintenir pour démonter)"], ["Utiliser", "extraire, fouiller, ouvrir, conduire, entrer ou sortir des grottes"], ["Barre du bas", "tourner, hauteur, pipette, copier/coller, défaire"], ["Zone, plans", "boutons du haut"]]
+      : [
+        [move, "marcher, conduire"],
+        [kk("run"), "courir"],
+        [kk("jump"), "sauter, propulseur"],
+        [kk("crouch"), "glisser, plonger"],
+        [kk("use"), "utiliser, extraire, entrer ou sortir des grottes"],
+        [kk("build"), "construire"],
+        [`Molette, ${kk("rotate")}`, "tourner"],
+        [kk("height"), "hauteur des convoyeurs et passerelles"],
+        [kk("remove"), "démonter"],
+        [kk("zone"), "zone : démonter, copier"],
+        [kk("plans"), "plans"],
+        ["Clic molette", "pipette"],
+        [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
+        [kk("inv"), "inventaire"],
+        [kk("map"), "carte, repères"],
+        [kk("stats"), "production"],
+        [kk("drone"), "vue drone"],
+        [`${/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl"} Z`, "annuler la construction"],
+        ["Échap", "annuler, pause"]];
   for (const id of ["keys", "keys2"]) $(id).replaceChildren(...help.flatMap(([k, d]) => [el("dt", "", el("kbd", "", k)), el("dd", "", d)]));
   forget("held");
 }
@@ -82,16 +99,18 @@ const costList = (cost) => cost.map(([item, n]) => el("li", f[STOCK + item] < n 
 /** Panneau de l'outil en main : ce qu'il coûte et ce qu'on peut faire. */
 function refreshHeld() {
   const k = f[36], stock = k && k !== REMOVE ? game.kinds[k].cost.map(([i]) => f[STOCK + i]).join() : "";
-  set("held", `${k}|${stock}|${f[71]}|${drone}|${f[53]}`, () => {
-    $("held").hidden = !k || coarse;
+  set("held", `${k}|${stock}|${f[71]}|${drone}|${f[53]}|${inputMode}`, () => {
+    $("held").hidden = !k || isTouch();
     if (!k) return;
     $("heldT").textContent = KIND[k];
     $("heldC").replaceChildren(...(k === REMOVE ? [] : costList(game.kinds[k].cost)));
-    const wheel = !drone, rows = k === REMOVE ? [["Clic", "maintenir pour démonter"]] : [["Clic", isBelt(k) ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : k === FLOOR ? (f[53] ? "daller jusqu'ici" : "premier coin, ou glisser") : "construire"]];
-    if (RAISED.includes(k)) rows.push([kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
-    if (ALOFT.includes(k)) rows.push([kk("height"), `${k === STAIRS ? "monte au" : "au"} ${LEVEL[f[71]]}`]);
-    if (k !== REMOVE && !isMiner(k) && k !== FLOOR && k !== WALKWAY) rows.push([wheel ? "Molette" : kk("rotate"), isBelt(k) && f[53] ? "orienter l'arrivée" : "tourner"]);
-    rows.push(["Clic droit", "ranger"]);
+    const gp = isPad(), wheel = !drone && !gp;
+    const actKey = gp ? padGlyph("r2") : "Clic";
+    const rows = k === REMOVE ? [[actKey, "maintenir pour démonter"]] : [[actKey, isBelt(k) ? (f[53] ? "poser jusqu'ici" : "choisir le départ") : k === FLOOR ? (f[53] ? "daller jusqu'ici" : "premier coin, ou glisser") : "construire"]];
+    if (RAISED.includes(k)) rows.push([gp ? "↑" : kk("height"), `hauteur : ${LEVEL[f[71]]}`]);
+    if (ALOFT.includes(k)) rows.push([gp ? "↑" : kk("height"), `${k === STAIRS ? "monte au" : "au"} ${LEVEL[f[71]]}`]);
+    if (k !== REMOVE && !isMiner(k) && k !== FLOOR && k !== WALKWAY) rows.push([gp ? "→" : wheel ? "Molette" : kk("rotate"), isBelt(k) && f[53] ? "orienter l'arrivée" : "tourner"]);
+    rows.push([gp ? padGlyph("b") : "Clic droit", "ranger"]);
     $("heldK").replaceChildren(...rows.flatMap(([a, b]) => [el("dt", "", el("kbd", "", a)), el("dd", "", b)]));
   });
 }
@@ -151,9 +170,9 @@ function refreshBank() {
   set("bankBar", Math.round(charged() * 200), (v) => { $("bank").querySelector("b").style.transform = `scaleX(${v / 200})`; });
 }
 function hint() {
-  if (below() && f[EXTRA + 60]) return "Plongez pour fouiller le fond. Surveillez votre air et remontez avec " + (coarse ? "Saut" : kk("jump")) + ".";
+  if (below() && f[EXTRA + 60]) return "Plongez pour fouiller le fond. Surveillez votre air et remontez avec " + (isTouch() ? "Sauter" : isPad() ? padGlyph("a") : kk("jump")) + ".";
   if (below()) return "Approchez des cristaux pour les ramasser. La sortie est à l’ouest.";
-  const n = (k) => f[TALLY + k], level = f[48], tap = coarse ? "Touchez" : "Cliquez", wreck = f[PLAYER + 12] === 0;
+  const n = (k) => f[TALLY + k], level = f[48], tap = isTouch() ? "Touchez" : isPad() ? `Appuyez sur ${padGlyph("r2")}` : "Cliquez", wreck = f[PLAYER + 12] === 0;
   if (f[51] > 0 && level < game.orders.length) return "La fusée est en vol. Elle reviendra se poser pour la commande suivante ; la station, elle, grandit dans le ciel.";
   if (f[PLAYER + 18]) return f[PLAYER + 20] === BOAT ? "Accostez puis descendez, ou plongez depuis le bateau pour fouiller le fond." : "Prenez de l'élan : les bosses font décoller.";
   if (f[49] === 1) return "Tout est prêt : expédiez la commande.";
@@ -205,13 +224,13 @@ function refreshZone() {
   set("bZone", mode > 0, (v) => $("bZone").setAttribute("aria-pressed", String(v)));
   if (!mode) { set("zone", "", () => { $("zone").hidden = true; }); return; }
   const z = readZone(), verdict = f[ZONE + 3], stamp = mode === Z.STAMP;
-  set("zone", [mode, z.count, z.slabs, z.skipped, z.blocked, z.unset, z.n, verdict, ...z.cost.flatMap(([i, n]) => [i, n, f[STOCK + i]])].join(), () => {
-    const act = coarse ? "Touchez" : "Cliquez", many400 = !stamp && z.count > PLAN_MAX;
+  set("zone", [mode, z.count, z.slabs, z.skipped, z.blocked, z.unset, z.n, verdict, inputMode, ...z.cost.flatMap(([i, n]) => [i, n, f[STOCK + i]])].join(), () => {
+    const act = isTouch() ? "Touchez" : isPad() ? padGlyph("r2") : "Cliquez", many400 = !stamp && z.count > PLAN_MAX;
     $("zone").hidden = false;
     const any = z.count + z.slabs;
     $("zoneT").textContent = stamp ? `Copie : ${holding(z.count, z.slabs)}` : mode === Z.START ? "Zone" : `Zone : ${holding(z.count, z.slabs)}`;
     const lines = stamp
-      ? [zoneWhy(verdict, z), z.skipped ? drills(z.skipped) : "", z.unset ? `${many(z.unset, "recette")} pas encore débloquée${z.unset > 1 ? "s" : ""}` : "", !verdict && coarse ? "Touchez l'emplacement." : ""]
+      ? [zoneWhy(verdict, z), z.skipped ? drills(z.skipped) : "", z.unset ? `${many(z.unset, "recette")} pas encore débloquée${z.unset > 1 ? "s" : ""}` : "", !verdict && isTouch() ? "Touchez l'emplacement." : ""]
       : [mode === Z.START ? `${act} le premier coin.` : mode === Z.END ? `${act} le coin opposé.` : many400 ? `Trop de bâtiments : ${PLAN_MAX} au plus.` : any ? "La base n'est jamais prise." : "Aucun bâtiment ici."];
     $("zoneS").textContent = lines.filter(Boolean).join(" · ");
     $("zoneC").replaceChildren(...(stamp ? costList(z.cost) : []));
@@ -220,7 +239,7 @@ function refreshZone() {
     for (const id of ["zDel", "zCopy"]) { $(id).hidden = mode !== Z.SET; $(id).disabled = !any || many400; }
     $("zPaste").hidden = mode !== Z.START || !z.n;
     $("zSave").hidden = !(stamp || mode === Z.SET && any && !many400);
-    $("zPut").hidden = !stamp || !coarse;
+    $("zPut").hidden = !stamp || !isTouch();
     $("zPut").disabled = verdict !== STAMP.OK;
   });
 }
@@ -360,17 +379,17 @@ function surfaceOnly() {
 function describe() {
   const tool = f[36], step = f[54], kind = f[38], P = (i) => f[PLAYER + i];
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
-  const use = (t) => (coarse ? `<strong>Utiliser</strong> : ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
+  const use = (t) => (isTouch() ? `<strong>Utiliser</strong> : ${t}` : isPad() ? `<kbd>${padGlyph("x")}</kbd> ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
   if (f[EXTRA + 48]) return use(below() ? "revenir à la surface" : "entrer · " + CAVE[f[EXTRA + 48]]);
   if (f[EXTRA + 51]) return use((f[EXTRA + 51] === 1 ? "maintenir pour extraire la géode" : "maintenir pour fouiller la foreuse") + " · " + f[EXTRA + 59] + " × " + ITEM[f[EXTRA + 58]]);
   if (below()) return "";
-  if (P(18)) return coarse ? use("descendre") : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
+  if (P(18)) return isTouch() ? use("descendre") : isPad() ? `<kbd>${padGlyph("x")}</kbd> descendre · <kbd>↓</kbd> ranger le véhicule` : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
   // En tactile, le panneau de la zone dit déjà tout, et la place manque.
-  if (zoneMode()) return coarse ? "" : zoneLine();
+  if (zoneMode()) return isTouch() ? "" : zoneLine();
   if (tool === REMOVE) return kind && kind !== HUB ? `<strong>Démonter : ${KIND[kind]}</strong>` : "<strong>Démonter</strong> · visez un bâtiment";
   if (tool) {
-    const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !coarse ? ` (<kbd>${kk("height")}</kbd> pour changer)` : ""}`, act = coarse ? "touchez" : "cliquez";
-    if (!step) return coarse ? `${name} · touchez ${isBelt(tool) ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) || ALOFT.includes(tool) ? up : ""}` : `${name} · visez le sol`;
+    const name = `<strong>${KIND[tool]}</strong>`, up = ` · <strong>${LEVEL[f[71]]}</strong>${f[71] && !isTouch() ? ` (<kbd>${isPad() ? "↑" : kk("height")}</kbd> pour changer)` : ""}`, act = isTouch() ? "touchez" : isPad() ? padGlyph("r2") : "cliquez";
+    if (!step) return isTouch() ? `${name} · touchez ${isBelt(tool) ? (f[53] ? "l'arrivée" : "le départ") : "l'emplacement"}${RAISED.includes(tool) || ALOFT.includes(tool) ? up : ""}` : `${name} · visez le sol`;
     if (tool === FLOOR) {
       const n = f[EXTRA + SLABS], lack = step === 3 ? ` · ${bad("béton insuffisant")}` : "";
       if (step === 2) return `${name} · ${bad("rien à daller ici")}`;
@@ -641,7 +660,7 @@ function detail(k) {
   if (gives && SOURCES.includes(k)) bits.push(el("p", "", `Fournit ${gives} MW ${k === WIND ? "en plaine, par vent moyen" : "en plaine, en plein jour"}.`));
   if (store) bits.push(el("p", "", `Garde ${number.format(store)} MJ, soit 30 MW pendant ${lasts(store / 30)}.`));
   bits.push(el("ul", "costs", ...costList(game.kinds[k].cost)));
-  if (!coarse) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
+  if (!isTouch() && !isPad()) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
   $("detail").replaceChildren(...bits);
 }
 
@@ -889,7 +908,7 @@ const locked = () => document.pointerLockElement === canvas;
 /** Touches maintenues : position → action. */
 const keys = new Map();
 const mouse = { x: 0, y: 0, down: false, turning: false, sx: -1, sy: -1, last: 0 };
-const pad = { x: 0, y: 0, jump: false, dive: false };
+const pad = { x: 0, y: 0, run: false, jump: false, dive: false, dismantle: false };
 /** Dernières valeurs des compteurs du joueur, pour réagir à leurs changements. */
 let was = null;
 
@@ -905,7 +924,7 @@ function show(next) {
   if (b) $(b).focus({ preventScroll: true });
 }
 async function grab() {
-  if (drone || coarse || locked() || panel()) return;
+  if (drone || inputMode !== "kbm" || locked() || panel()) return;
   try { await canvas.requestPointerLock(); }
   catch { if (state === "play" && !panel()) toast("Cliquez dans l'image pour regarder autour de vous"); }
 }
@@ -921,7 +940,9 @@ function setDrone(on) {
 function showDrone() {
   $("drone").setAttribute("aria-pressed", String(drone));
   $("hud").classList.toggle("walk", !drone);
-  for (const id of ["tUse", "tJump", "tDive"]) $(id).hidden = drone;
+  $("touchAct").hidden = !isTouch() || drone;
+  if (drone) { pad.x = pad.y = 0; pad.run = false; $("stick").hidden = true; }
+  forget("touch");
 }
 function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
 function fresh() {
@@ -929,7 +950,7 @@ function fresh() {
   game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
   begin();
   drone = false;
-  setDrone(coarse);
+  setDrone(isTouch());
   play();
   save();
   banner("Atterrissage réussi", PLACE[0][0]);
@@ -941,7 +962,7 @@ function resumeSave() {
   const g = game.draw(1);
   won = g[48] >= game.orders.length;
   drone = g[52] === 1;
-  if (coarse && !drone && !g[PLAYER + 18] && !g[EXTRA + 43]) { drone = true; game.drone(true); }
+  if (isTouch() && !drone && !g[PLAYER + 18] && !g[EXTRA + 43]) { drone = true; game.drone(true); }
   showDrone();
   play();
 }
@@ -968,7 +989,7 @@ function act() {
   if (stamp && r === R.PLACED) toast(`${many(stamp.count, "bâtiment")} posé${stamp.count > 1 ? "s" : ""}${stamp.skipped ? ` · ${drills(stamp.skipped)}` : ""}`);
   if (stamp && r === R.BLOCKED) toast(zoneWhy(verdict, stamp));
   if (stamp && r === R.NOTHING && stamp.skipped && !stamp.count) toast(`Rien à poser : ${drills(stamp.skipped)}`);
-  if (r === R.OPENED && (drone || coarse)) openMachine();
+  if (r === R.OPENED && (drone || isTouch())) openMachine();
   return r;
 }
 /** Touche E : véhicule, épave, machine ou gisement, selon ce qui se trouve à portée. */
@@ -1021,7 +1042,7 @@ function ship() {
   f = game.draw(canvas.width / canvas.height);
   const level = f[48];
   sound.ship();
-  const flying = f[51] > 0, back = coarse ? "" : ` · ${kk("drone")} pour revenir à pied`;
+  const flying = f[51] > 0, back = isTouch() ? "" : ` · ${isPad() ? padGlyph("r3") : kk("drone")} pour revenir à pied`;
   if (flying) {
     drone = true;
     showDrone();
@@ -1073,6 +1094,7 @@ function panelKey(e, d) {
 }
 function bindKeys() {
   addEventListener("keydown", (e) => {
+    setInputMode("kbm");
     if (undoKey(e)) {
       if (state === "play" && !panel()) { e.preventDefault(); if (!e.repeat) undo(); }
       return;
@@ -1111,7 +1133,9 @@ function openMap() { if (surfaceOnly()) return; open("mapD"); fillMapSide(); ope
 function bindMouse() {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousedown", (e) => {
-    if (coarse || state !== "play") return;
+    if (state !== "play") return;
+    if (isTouch() && coarse) return;
+    setInputMode("kbm");
     sound.unlock();
     if (!drone && !locked()) { grab(); return; }
     if (e.button === 0) pressed();
@@ -1119,9 +1143,9 @@ function bindMouse() {
     else if (e.button === 2 && busy()) cancel();
     else if (drone) mouse.turning = true;
   });
-  addEventListener("mouseup", (e) => { if (coarse) return; if (e.button === 0) released(); else mouse.turning = false; });
+  addEventListener("mouseup", (e) => { if (isTouch() && coarse) return; if (e.button === 0) released(); else mouse.turning = false; });
   addEventListener("mousemove", (e) => {
-    if (coarse) return;
+    if (isTouch() && coarse) return;
     mouse.x = (e.clientX / innerWidth) * 2 - 1;
     mouse.y = 1 - (e.clientY / innerHeight) * 2;
     if (state === "play" && (locked() || mouse.turning)) { const k = 0.000023 * prefs.mouse; game.look(e.movementX * k, -e.movementY * k); };
@@ -1150,9 +1174,27 @@ function bindTouch() {
   const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }; };
   canvas.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || state !== "play") return;
+    setInputMode("touch");
     sound.unlock();
     if (!touches.size) travel = 0;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, stick: !drone && e.clientX < innerWidth / 2 });
+    const stick = !drone && e.clientX < innerWidth / 2;
+    const entry = { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, stick, hold: 0 };
+    touches.set(e.pointerId, entry);
+    if (stick) {
+      const s = $("stick");
+      s.style.left = `${e.clientX}px`; s.style.top = `${e.clientY}px`;
+      s.firstElementChild.style.transform = "";
+      s.classList.remove("run");
+      s.hidden = false;
+    } else if (drone && f[36] === REMOVE && touches.size === 1) {
+      // En vue drone avec l'outil Démonter : maintenir le doigt sur un bâtiment le démonte.
+      entry.hold = setTimeout(() => {
+        if (!touches.has(e.pointerId) || travel > 12) return;
+        place(entry);
+        f = game.draw(innerWidth / innerHeight);
+        pad.dismantle = true;
+      }, 220);
+    }
   });
   canvas.addEventListener("pointermove", (e) => {
     const t = touches.get(e.pointerId);
@@ -1160,9 +1202,17 @@ function bindTouch() {
     const before = drone && touches.size === 2 ? spread() : null, dx = e.clientX - t.x, dy = e.clientY - t.y;
     Object.assign(t, { x: e.clientX, y: e.clientY });
     travel += Math.abs(dx) + Math.abs(dy);
+    if (travel > 12 && t.hold) { clearTimeout(t.hold); t.hold = 0; pad.dismantle = false; }
     if (!drone) {
       // À pied : le pouce gauche marche, le droit regarde.
-      if (t.stick) { const x = (t.x - t.ox) / 55, y = (t.oy - t.y) / 55, l = Math.max(1, Math.hypot(x, y)); pad.x = x / l; pad.y = y / l; pad.run = l > 1.25; } else game.look(dx * 0.006, -dy * 0.006);
+      if (t.stick) {
+        const rawX = (t.x - t.ox) / 55, rawY = (t.oy - t.y) / 55, mag = Math.hypot(rawX, rawY);
+        const l = Math.max(1, mag), dead = mag < 0.14;
+        pad.x = dead ? 0 : rawX / l; pad.y = dead ? 0 : rawY / l; pad.run = mag > 1.2;
+        const s = $("stick"), kx = Math.max(-44, Math.min(44, (t.x - t.ox))), ky = Math.max(-44, Math.min(44, (t.y - t.oy)));
+        s.firstElementChild.style.transform = `translate(${kx}px, ${ky}px)`;
+        s.classList.toggle("run", pad.run);
+      } else game.look(dx * 0.006, -dy * 0.006);
     } else if (before) {
       const now = spread();
       game.zoom(before.d / Math.max(now.d, 1));
@@ -1174,9 +1224,12 @@ function bindTouch() {
   const up = (e) => {
     const t = touches.get(e.pointerId);
     if (!t) return;
+    if (t.hold) clearTimeout(t.hold);
     touches.delete(e.pointerId);
-    if (t.stick) pad.x = pad.y = 0;
-    if (e.type === "pointerup" && travel <= 9 && state === "play") {
+    if (t.stick) { pad.x = pad.y = 0; pad.run = false; $("stick").hidden = true; }
+    const wasDismantling = pad.dismantle;
+    if (!touches.size) pad.dismantle = false;
+    if (e.type === "pointerup" && travel <= 9 && state === "play" && !wasDismantling) {
       place(t);
       f = game.draw(innerWidth / innerHeight);
       // En vue drone, toucher déplace seulement la copie : « Poser » la confirme.
@@ -1187,10 +1240,38 @@ function bindTouch() {
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
-  const holdButton = (id, on, off) => { $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); on(); }); for (const type of ["pointerup", "pointercancel", "pointerleave"]) $(id).addEventListener(type, off); };
+  const holdButton = (id, on, off) => {
+    const b = $(id);
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); setInputMode("touch"); sound.unlock(); b.classList.add("held"); on(); });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(type, () => { b.classList.remove("held"); off(); });
+  };
+  holdButton("tAct", () => { if (f[36] === REMOVE) pad.dismantle = true; else act(); }, () => { pad.dismantle = false; });
   holdButton("tUse", interact, () => { digging = false; });
   holdButton("tJump", () => { pad.jump = true; }, () => { pad.jump = false; });
   holdButton("tDive", () => { pad.dive = true; }, () => { pad.dive = false; });
+}
+
+/** Met à jour les boutons tactiles selon l'outil en main, le véhicule et la vue. */
+function refreshTouch() {
+  if (!isTouch()) return;
+  const k = f[36], zm = zoneMode(), driving = f[PLAYER + 18] > 0, kind = f[38];
+  const cfg = kind === SIGN || [SMELTER, 4, 6, MIXER, SORTER].includes(kind);
+  set("touch", `${k}|${zm}|${driving}|${drone}|${kind}|${cfg}`, () => {
+    $("touchAct").hidden = drone;
+    const hasAct = k > 0 || zm > 0;
+    $("tAct").hidden = !hasAct || driving;
+    $("tAct").textContent = k === REMOVE ? "Démonter" : zm === Z.START || zm === Z.END ? "Coin" : "Poser";
+    $("tAct").classList.toggle("danger", k === REMOVE);
+    $("tJump").hidden = driving;
+    $("tDive").hidden = driving;
+    $("tRotate").hidden = driving || ((k === 0 || k === REMOVE || isMiner(k) || k === FLOOR || k === WALKWAY) && zm !== Z.STAMP);
+    $("tHeight").hidden = driving || (!RAISED.includes(k) && !ALOFT.includes(k));
+    $("tSample").hidden = driving || (!kind && !drone);
+    $("tCopy").hidden = driving || (!cfg && !drone);
+    $("tPaste").hidden = driving || (!cfg && !drone);
+    $("tPack").hidden = !driving;
+    $("tCancel").hidden = !busy();
+  });
 }
 /** Message du menu principal : les fiches de l'écran de jeu n'y sont pas visibles. */
 function note(text) { $("note").textContent = text; $("note").hidden = !text; }
@@ -1245,8 +1326,12 @@ function bindButtons() {
   $("bStats").onclick = openStats;
   bindFlows();
   $("menuB").onclick = pause;
-  $("tRotate").onclick = () => game.rotate();
+  $("tRotate").onclick = () => { game.rotate(); sound.act(R.STARTED); };
   $("tHeight").onclick = () => changeHeight();
+  $("tSample").onclick = sample;
+  $("tCopy").onclick = () => setup(false);
+  $("tPaste").onclick = () => setup(true);
+  $("tPack").onclick = () => { if (game.pack()) { sound.act(R.REMOVED); toast("Véhicule rangé, matériaux rendus"); } };
   $("tCancel").onclick = cancel;
   $("bZone").onclick = () => { toggleZone(); $("bZone").blur(); };
   for (const [id, go] of [["zDel", zoneRemove], ["zCopy", zoneCopy], ["zPaste", zonePaste], ["zPut", () => act()]]) $(id).onclick = () => { go(); $(id).blur(); };
@@ -1254,7 +1339,9 @@ function bindButtons() {
   $("zStop").onclick = () => { game.tool(0); $("zStop").blur(); };
   $("tUndo").onclick = undo;
   for (const [id, paste] of [["mCopy", false], ["mPaste", true], ["sCopy", false], ["sPaste", true]]) $(id).onclick = () => { setup(paste); $(id).closest("dialog").close(); };
-  $("touch").hidden = !coarse;
+  document.documentElement.dataset.input = inputMode;
+  $("touch").hidden = !isTouch();
+  $("touchAct").hidden = !isTouch() || drone;
   bindSettings();
   labelKeys();
 }
@@ -1278,17 +1365,18 @@ function skip(now) {
 }
 let mapped = 0, drawn = 0, last = 0, debt = 0, slow = 0, sinceSave = 0;
 function movePlayer(elapsed) {
-  let fwd = pad.y, side = pad.x;
+  let fwd = pad.y + gp.my, side = pad.x + gp.mx;
   for (const a of keys.values()) if (MOVE[a]) { fwd += MOVE[a][0]; side += MOVE[a][1]; }
   const l = Math.max(1, Math.hypot(fwd, side));
-  const flags = (holds("run") || pad.run ? RUN : 0) | (holds("jump") || pad.jump ? JUMP : 0) | (holds("crouch") || pad.dive ? CROUCH : 0) | (calm.matches ? CALM : 0);
+  const flags = (holds("run") || pad.run || gp.run ? RUN : 0) | (holds("jump") || pad.jump || gp.jump ? JUMP : 0) | (holds("crouch") || pad.dive || gp.dive ? CROUCH : 0) | (calm.matches ? CALM : 0);
   // Les grands pas de temps sont découpés pour ne rien traverser.
-  for (let t = Math.min(elapsed, 0.1); t > 0; t -= 1 / 60) if (!coarse || !drone) game.walk(fwd / l, side / l, flags, Math.min(t, 1 / 60));
+  for (let t = Math.min(elapsed, 0.1); t > 0; t -= 1 / 60) if (!isTouch() || !drone) game.walk(fwd / l, side / l, flags, Math.min(t, 1 / 60));
 }
 /** Geste maintenu, et ce qu'il rapporte. */
 function holdGesture(elapsed) {
   const wreck = f[PLAYER + 22], item = f[45];
-  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] || wreck < game.wrecks.length ? SEARCH : DIG) : mouse.down && f[36] === REMOVE && !panel() ? DISMANTLE : 0;
+  const dismantling = (mouse.down || pad.dismantle || gp.dismantle) && f[36] === REMOVE && !panel();
+  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] || wreck < game.wrecks.length ? SEARCH : DIG) : dismantling ? DISMANTLE : 0;
   const r = game.hold(what, bench, elapsed);
   if (r === R.GAINED && below()) { digging = false; gain(f[EXTRA + 58], f[EXTRA + 59]); sound.discover(); save(); }
   else if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
@@ -1329,6 +1417,7 @@ function frame(now) {
   if (skip(now)) return;
   const elapsed = Math.min((now - last) / 1000, 0.25);
   last = now;
+  pollGamepad(elapsed, now);
   // En pause, tout est immobile : l'image déjà affichée suffit, sauf si la fenêtre change de taille.
   if (state === "pause" && paused && !renderer.resized()) return;
   paused = state === "pause";
@@ -1338,7 +1427,7 @@ function frame(now) {
   } else if (state === "menu") game.look(elapsed * 0.03, 0);
   if (state === "play") {
     movePlayer(elapsed);
-    if (!d) game.pick(drone ? mouse.x : 0, drone ? mouse.y : 0, canvas.clientWidth / canvas.clientHeight);
+    if (!d) game.pick(drone && !isPad() ? mouse.x : 0, drone && !isPad() ? mouse.y : 0, canvas.clientWidth / canvas.clientHeight);
     holdGesture(elapsed);
   }
   // Derrière un panneau, le décor assombri se contente de 20 images par seconde ; l'état du jeu, lui, reste à jour.
@@ -1346,7 +1435,7 @@ function frame(now) {
   else { drawn = now; f = renderer.render(); }
   if (state === "play") {
     react();
-    refreshBar(); refreshHeld(); refreshZone(); refreshOrder(); refreshGauges(); refreshClock();
+    refreshBar(); refreshHeld(); refreshZone(); refreshOrder(); refreshGauges(); refreshClock(); refreshTouch();
     set("info", d ? "" : describe(), (v) => { $("info").innerHTML = v; });
     if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();

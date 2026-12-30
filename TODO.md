@@ -6,8 +6,7 @@ Effort : **S** petit, **M** moyen, **L** gros chantier. Les points cochés sont 
 
 - [ ] À décider : poteaux et câbles (section 4), agrandir la carte ou ajouter une île (section 7).
 - [ ] Grottes : un minerai qu'on ne trouve que sous terre. Aujourd'hui, chaque salle a des cristaux, une géode et une épave à prise unique, sans gisement à exploiter. **M**
-- [ ] Écran étroit (390 px) : le bouton Pause sort de l'écran, la barre du haut est trop large. **S**
-- [ ] Essayer sur un vrai écran tactile, et écouter la musique et les sons de biome.
+- [ ] Essayer sur un vrai iPad et avec de vraies manettes, et écouter la musique et les sons de biome.
 - [ ] Jouer une partie entière à la main : l'équilibre des paliers 7 à 10 n'est que calculé.
 
 ## 1. Confort de construction

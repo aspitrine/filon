@@ -3,6 +3,9 @@
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
 const coarse = matchMedia("(pointer: coarse)").matches;
+let inputMode = coarse ? "touch" : "kbm";
+const isTouch = () => inputMode === "touch";
+const isPad = () => inputMode === "gamepad";
 
 const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", "Lingot de fer", "Lingot de cuivre", "Lingot d'acier", "Plaque de fer", "Tige de fer", "Vis",
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
@@ -64,8 +67,18 @@ const number = new Intl.NumberFormat("fr-FR");
 
 // ── Module Blood ────────────────────────────────────────────────────────────
 async function loadGame() {
-  const bytes = Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0));
-  const { instance } = await WebAssembly.instantiate(bytes, {});
+  let instance;
+  if (typeof WASM_BASE64 === "string") {
+    const bytes = Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0));
+    ({ instance } = await WebAssembly.instantiate(bytes, {}));
+  } else {
+    const res = await fetch(typeof WASM_URL === "string" ? WASM_URL : "./filon.wasm");
+    if (!res.ok) throw new Error(`Impossible de charger le module du jeu (${res.status}).`);
+    if (WebAssembly.instantiateStreaming) {
+      try { ({ instance } = await WebAssembly.instantiateStreaming(res.clone(), {})); }
+      catch { ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {})); }
+    } else ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
+  }
   const w = instance.exports;
   w.__wasm_call_ctors?.();
   const alloc = (n) => { const p = w.blood_alloc(n, 16) >>> 0; if (!p) throw new Error("Mémoire insuffisante."); return p; };
@@ -246,13 +259,16 @@ async function readFile(file) {
 
 /*SOUND*/
 /*INTERFACE*/
+/*GAMEPAD*/
+/*PWA*/
 try {
+  initPwa();
   game = await loadGame();
   game.reset(77);
   saved = await readSave();
   $("cont").hidden = !saved;
   renderer = makeRenderer(canvas, game);
-  makeIcons(); paintMap(); bindPanels(); bindPlans(); bindTransport(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch();
+  makeIcons(); paintMap(); bindPanels(); bindPlans(); bindTransport(); buildBar(); bindButtons(); bindKeys(); bindMouse(); bindTouch(); bindGamepad();
   addEventListener("blur", () => keys.clear());
   document.addEventListener("visibilitychange", () => { if (document.hidden) { panel()?.close(); pause(); } });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); save().then(() => location.reload()); });

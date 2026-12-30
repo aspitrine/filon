@@ -2,15 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#181b1e">
+/*PWA_HEAD*/
 <title>Filon</title>
 <style>
 :root { color-scheme: dark; --ink: #f1efea; --soft: #a9adb0; --panel: #1b1e21e0; --solid: #202428; --cell: #2c3136; --line: #ffffff1c; --gold: #f59331; --dark: #221305; --bad: #ff7d5c; --good: #7ed39b; --air: #6fd0ee;
   --l: max(18px, env(safe-area-inset-left)); --r: max(18px, env(safe-area-inset-right)); --t: max(14px, env(safe-area-inset-top)); --b: max(14px, env(safe-area-inset-bottom)); }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #181b1e; color: var(--ink);
-  font: 15px/1.4 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #181b1e; color: var(--ink);
+  font: 15px/1.4 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -74,7 +75,17 @@ kbd { display: inline-block; min-width: 1.75em; font: inherit; font-size: .84em;
 #bar button .k { position: absolute; top: 1px; left: 5px; font-size: .74rem; font-weight: 650; color: var(--soft); }
 #bar button[aria-pressed="true"] { background: #4a3520f0; border-bottom-color: var(--gold); }
 #bar button.off .ic { opacity: .3; filter: grayscale(1); } #bar button.lack .n { color: var(--bad); }
-#touch { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; } #touch button { min-height: 44px; padding: 0 15px; border: 0; border-radius: 4px; background: var(--panel); font-weight: 600; }
+#touch { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#touch button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--panel); font-weight: 600; touch-action: none; }
+#touch button:active { background: #ffffff30; }
+#touchAct { position: absolute; right: var(--r); bottom: calc(var(--b) + 96px); display: grid; grid-template-columns: repeat(2, 64px); gap: 8px; pointer-events: none; }
+#touchAct button { width: 64px; height: 64px; border: 2px solid #ffffff28; border-radius: 50%; background: var(--panel); color: var(--ink); font-size: .82rem; font-weight: 700; display: grid; place-items: center; text-align: center; line-height: 1.1; padding: 4px; touch-action: none; pointer-events: auto; }
+#touchAct button:active, #touchAct button.held { background: var(--gold); color: var(--dark); border-color: var(--gold); text-shadow: none; }
+#touchAct #tAct { background: #f59331e0; color: var(--dark); border-color: var(--gold); text-shadow: none; }
+#touchAct #tAct.danger { background: #ff7d5ce0; border-color: var(--bad); }
+#stick { position: fixed; width: 112px; height: 112px; margin: -56px; border-radius: 50%; border: 2px solid #ffffff48; background: #1b1e2178; pointer-events: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: #f1efea99; border: 2px solid #ffffff99; }
+#stick.run { border-color: var(--gold); } #stick.run i { background: var(--gold); border-color: #fff; }
 
 #toast { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); padding: 9px 17px; background: var(--panel); font-weight: 600; font-size: 1.05rem; text-align: center; opacity: 0; transition: opacity .2s; max-width: 86vw; width: max-content; }
 #banner { position: absolute; left: 0; right: 0; top: 17%; text-align: center; opacity: 0; transition: opacity .6s; padding: 0 5vw; }
@@ -173,6 +184,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #craft { position: relative; width: 100%; margin-top: 10px; overflow: hidden; touch-action: none; } #craft i { position: absolute; inset: 0; background: #fff6; transform: scaleX(0); transform-origin: 0 50%; } #craft span { position: relative; }
 
 @media (max-width: 860px) {
+  #tools { right: var(--l); gap: 4px; } #tools button { flex: 0 1 44px; min-width: 0; padding: 0; }
   #compass { top: calc(var(--t) + 52px); left: var(--l); transform: none; width: 40vw; height: 40px; }
   #clock { top: calc(var(--t) + 96px); left: var(--l); transform: none; }
   #order { width: min(210px, 50vw); padding: 9px 11px; font-size: .86rem; } #hint { font-size: .84rem; } #toast { top: 47%; } #held { display: none; } #banner { top: 36%; } #banner.on + #toast { top: calc(36% + 7rem); }
@@ -188,7 +200,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 }
 /* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
 @media (max-width: 560px) { #order { top: calc(var(--t) + 52px); } }
-@media (pointer: coarse) { #bar .k, #ship kbd, #zone kbd, #setup kbd, dialog .x kbd { display: none; } }
+:root[data-input="touch"] #bar .k, :root[data-input="touch"] #ship kbd, :root[data-input="touch"] #zone kbd, :root[data-input="touch"] #setup kbd, :root[data-input="touch"] dialog .x kbd { display: none; }
+:root[data-input="gamepad"] #bar .k { display: none; }
+:root[data-input="touch"] #gauges { bottom: calc(var(--b) + 150px); }
+:root[data-input="touch"] #gains { bottom: calc(var(--b) + 210px); }
+:root[data-input="touch"] #hud.walk #info { top: calc(50% + 40px); }
+@media (max-width: 1024px) {
+  #touchAct { bottom: calc(var(--b) + 148px); }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -228,10 +247,17 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <div class="meter" id="gJet" hidden>Propulseur<i><b></b></i></div>
   </div>
   <section id="held" hidden><h3 id="heldT"></h3><ul class="costs" id="heldC"></ul><dl id="heldK"></dl></section>
+  <div id="stick" hidden aria-hidden="true"><i></i></div>
+  <div id="touchAct" hidden>
+    <button id="tAct">Poser</button>
+    <button id="tUse">Utiliser</button>
+    <button id="tJump">Sauter</button>
+    <button id="tDive">Plonger</button>
+  </div>
   <div id="foot">
     <section id="zone" hidden aria-labelledby="zoneT"><h3 id="zoneT"></h3><p id="zoneS"></p><ul class="costs" id="zoneC"></ul>
       <div class="row"><button class="go" id="zPut">Poser</button><button class="go" id="zCopy">Copier <kbd data-act="copy"></kbd></button><button class="go alt" id="zDel">Démonter <kbd data-act="remove"></kbd></button><button class="go alt" id="zPaste">Reposer la copie <kbd data-act="paste"></kbd></button><button class="go alt" id="zSave">Enregistrer <kbd data-act="plans"></kbd></button><button class="go alt" id="zStop">Quitter</button></div></section>
-    <div id="touch" hidden><button id="tUse">Utiliser</button><button id="tJump">Sauter</button><button id="tDive">Plonger</button><button id="tRotate">Tourner</button><button id="tHeight">Hauteur</button><button id="tCancel">Annuler</button><button id="tUndo">Défaire</button></div>
+    <div id="touch" hidden><button id="tRotate">Tourner</button><button id="tHeight">Hauteur</button><button id="tSample">Pipette</button><button id="tCopy">Copier</button><button id="tPaste">Coller</button><button id="tPack">Ranger</button><button id="tUndo">Défaire</button><button id="tCancel">Annuler</button></div>
     <div id="bar" role="toolbar" aria-label="Raccourcis de construction"></div>
   </div>
 </div>
@@ -241,7 +267,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <p>Votre capsule s'est posée au milieu d'une île inconnue. Bâtissez une usine, fouillez les épaves cachées dans le désert, la forêt, les montagnes et sous la mer, puis faites décoller la fusée et assemblez une station en orbite.</p>
   <dl id="keys"></dl>
   <p id="note" role="alert" hidden></p>
-  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button><button class="go alt" id="import">Importer</button><button class="go alt prefsB">Réglages</button></div>
+  <div class="row"><button class="go" id="cont" hidden>Continuer</button><button class="go" id="fresh">Nouvelle partie</button><button class="go alt" id="import">Importer</button><button class="go alt prefsB">Réglages</button><button class="go alt" id="pwaInstall" hidden>Installer</button><button class="go" id="pwaUpdate" hidden>Mise à jour</button></div>
   <input type="file" id="file" hidden>
 </main>
 <section class="screen" id="pause" hidden aria-labelledby="pauseT">
@@ -302,9 +328,11 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <label>Musique<input type="range" id="music" min="0" max="100" step="5"><output></output></label>
     <label>Ambiance<input type="range" id="ambience" min="0" max="100" step="5"><output></output></label>
     <label>Sensibilité de la souris<input type="range" id="mouse" min="25" max="300" step="5"><output></output></label>
+    <label>Sensibilité manette<input type="range" id="padSens" min="25" max="300" step="5"><output></output></label>
+    <label>Zone morte manette<input type="range" id="deadzone" min="5" max="35" step="1"><output></output></label>
     <label>Champ de vision, à pied et au volant<input type="range" id="fov" min="55" max="95" step="1"><output></output></label>
     <div class="row"><button class="go alt" id="mute" aria-pressed="false">Couper le son</button><button class="go alt" id="rate">Images : 60 par seconde</button></div>
-    <div class="row"><button class="go alt" id="daylong">Jour et nuit : oui</button></div>
+    <div class="row"><button class="go alt" id="daylong">Jour et nuit : oui</button><button class="go alt" id="padInvert">Axe Y manette : normal</button></div>
     <p class="soft">« Toujours le jour » ne change que l'image : l'heure tourne, et les panneaux solaires ne produisent toujours rien la nuit.</p>
     <div class="row"><button class="go alt" id="defaults">Valeurs d'origine</button></div></section>
   <section><h3>Touches</h3><p class="soft">Les flèches déplacent aussi. Échap et les chiffres sont réservés.</p><ul id="binds"></ul><p id="bindNote" role="status"></p></section></div></dialog>

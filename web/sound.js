@@ -9,8 +9,8 @@ const sound = (() => {
   let place = 0, under = false, busy = 0, light = 1, gustAt = 0, padAt = 0, noteAt = 0, lifeAt = 0, degree = 4, left = 0;
   try { muted = localStorage.getItem("filon.mute") === "1"; } catch {}
   /** Coupé ou en pause, le son n'est plus calculé du tout, une fois les derniers échos éteints. */
-  const rest = () => { clearTimeout(resting); resting = setTimeout(() => ctx?.suspend(), 1500); };
-  const wake = () => { clearTimeout(resting); if (muted) rest(); else ctx?.resume(); };
+  const rest = () => { clearTimeout(resting); resting = setTimeout(() => ctx?.suspend?.().catch(() => {}), 1500); };
+  const wake = () => { clearTimeout(resting); if (muted) rest(); else if (ctx && ctx.state !== "running") ctx.resume().catch(() => {}); };
   const level = () => (muted ? 0 : 0.5 * volume);
   function tone(type, f0, f1, dur, vol, delay = 0) {
     if (!ctx || muted) return;
