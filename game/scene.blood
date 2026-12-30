@@ -29,7 +29,7 @@ pub const MODELS: u64 = 126
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
 pub const CAP: [u32; 126] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
-    1, 1, 64, 2400, 2000, 2400, 8000, 2000, 2000, 4500, 2400, 700, 700, 1600,
+    1, 1, 128, 2400, 2000, 2400, 8000, 2000, 2000, 4500, 2400, 700, 700, 1600,
     2200, 2200, 900, 900, 1,
     700, 1800, 1100, 900, 2600, 1400, 8, 30, 8, 8, 90, 6, 3800, 60,
     2000, 4000, 1800, 2000, 1600, 1600,
@@ -38,7 +38,7 @@ pub const CAP: [u32; 126] = [
     1000, 1000, 4000, 1300, 1300, 1300,
     // Minerais des biomes (objets), puis leurs gisements.
     900, 600, 600, 600, 600, 600, 600, 600, 600,
-    8, 8, 8,
+    16, 16, 16,
     600,
     // Tôles, ordinateurs, moteurs de fusée ; façonneuse et son plateau.
     600, 600, 600, 600, 600,
@@ -718,6 +718,7 @@ fn status(w: World, mut out: [f32]) {
     let car = w.cars[(if w.riding != 0 { w.riding - 1 } else if near_car(w) != 0 { near_car(w) - 1 } else { 0 }).to_u64()]
     out[PLAYER + 20] = car.kind.to_f32()
     out[PLAYER + 21] = if w.riding != 0 { car.speed } else { 0.0 }
+    out[PLAYER + 27] = if w.riding != 0 && car.kind == BUGGY { road_hint(w, car).to_f32() } else { 0.0 }
     out[PLAYER + 22] = near_wreck(w).to_f32()
     out[PLAYER + 23] = belt_speed(w)
     out[PLAYER + 24] = w.px
@@ -1130,13 +1131,17 @@ fn draw_grass(w: World, c: Cam, mut out: [f32], base: Base) {
     }
 }
 
-/// `extra` à 5 : `glow` et `alpha` transportent le tangage et le roulis.
+/// Le buggy utilise la partie entière de `extra` pour le braquage (centièmes
+/// de radian autour de 64), la fraction pour le tour de roue. Le bateau garde 5.
 fn draw_cars(w: World, mut out: [f32], base: Base) {
     for i in 0..CARS {
         let c = w.cars[i]
         if c.kind == 0 { continue }
         let y = if c.kind == BOAT && w.riding != i.to_u32() + 1 { WATER + 0.06 * (w.t * 1.5 + i.to_f32()).sin() } else { c.y }
-        emit(mut out, base, if c.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(c.x, y, c.z), c: c.yaw.cos(), s: c.yaw.sin(), color: paint(c.kind), glow: c.pitch, alpha: c.roll, extra: 5.0 })
+        let extra = if c.kind == BOAT { 5.0 } else {
+            64.0 + (w.memo.steer[i] * 100.0 + 0.5).floor() + 0.5 + w.memo.spin[i] / std.f32.TAU
+        }
+        emit(mut out, base, if c.kind == BOAT { M_BOAT } else { M_BUGGY }, Inst { p: math.Vec3.new(c.x, y, c.z), c: c.yaw.cos(), s: c.yaw.sin(), color: paint(c.kind), glow: c.pitch, alpha: c.roll, extra })
         // Gerbe d'écume ou poussière derrière un véhicule lancé.
         if c.speed.abs() > 4.0 && w.riding == i.to_u32() + 1 && (c.kind == BOAT || c.y < ground(w, c.x, c.z) + 0.2) {
             for q in 0..9u64 {

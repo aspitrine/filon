@@ -563,7 +563,7 @@ test "on flotte, on plonge avec C, et sans air la base vient au secours" {
     assert w.rescues == 1
 }
 
-test "le buggy roule, s'arrête devant l'eau, et se range contre ses matériaux" {
+test "le buggy roule et se range contre ses matériaux" {
     let w = blank_world()
     w.level = 2
     w.stock[SCREW.to_u64()] = 100
@@ -575,9 +575,6 @@ test "le buggy roule, s'arrête devant l'eau, et se range contre ses matériaux"
     assert board(mut w) && w.riding == 1
     go(mut w, 1.0, 0, 180)
     assert w.cars[0].speed > 14.0 && w.px > 120.0
-    flood(mut w, -4.0)
-    go(mut w, -1.0, 0, 900)
-    assert w.px > 88.0
     assert pack_up(mut w) && w.riding == 0 && have(w, PLATE) == plates + 30
 }
 
@@ -843,7 +840,7 @@ test "le buggy file à plus de 30 m/s, dérape au frein à main et glisse le lon
         let slip = (w.body.vz * k - w.body.vx * s).abs()
         max_slip = std.f32.max(max_slip, slip)
     }
-    assert max_slip > 2.0
+    assert max_slip > 2.0 && w.memo.steer[0] > 0.1
     // Glissade le long d'un mur pris en biais.
     reset(mut w, 5)
     for x in 10..40i32 { let _ = put_bld(mut w, WALL, x, 25, 0) }
@@ -855,7 +852,7 @@ test "le buggy file à plus de 30 m/s, dérape au frein à main et glisse le lon
     assert w.px > start_x + 15.0 && w.pz < 25.0
 }
 
-test "le buggy passe à gué, freine en douceur avant l'eau profonde sans rebond, et le bateau s'échoue sans choc" {
+test "le buggy passe à gué, coule en eau profonde, et le bateau s'échoue sans choc" {
     let w = blank_world()
     // Bassin peu profond (x dans [0..90]) : le buggy passe à gué avec swim == 1 et allure bridée.
     flood(mut w, WATER - 0.5)
@@ -864,14 +861,16 @@ test "le buggy passe à gué, freine en douceur avant l'eau profonde sans rebond
     w.cars[0].yaw = std.f32.PI
     for _ in 0..180u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
     assert w.px < 85.0 && w.body.swim == 1 && w.cars[0].speed <= WADE + 0.5 && w.bumps == 0
-    // Eau profonde : arrêt doux sans choc ni rebond.
+    // Eau profonde : le conducteur rejoint la surface sans récupérer les matériaux.
     reset(mut w, 5)
     flood(mut w, -4.0)
     stand(mut w, 120.0, 80.0)
     assert add_car(mut w, BUGGY, 120.0, 80.0) && board(mut w)
     w.cars[0].yaw = std.f32.PI
-    for _ in 0..300u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
-    assert w.px > 88.0 && w.bumps == 0
+    let plates = have(w, PLATE)
+    go(mut w, 1.0, 0, 180)
+    assert w.px < 88.0 && w.bumps == 0 && w.riding == 0
+    assert w.cars[0].kind == 0 && w.body.swim == 1 && have(w, PLATE) == plates
     // Bateau : échouage doux sur la rive sans choc.
     reset(mut w, 5)
     flood(mut w, -4.0)
@@ -881,4 +880,88 @@ test "le buggy passe à gué, freine en douceur avant l'eau profonde sans rebond
     w.cars[0].yaw = 0.0
     for _ in 0..360u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
     assert w.px > 80.0 && w.px < 91.0 && w.bumps == 0 && w.cars[0].speed.abs() < 0.1
+}
+
+test "le buggy franchit le bord du bassin en plein saut" {
+    let w = blank_world()
+    flood(mut w, -4.0)
+    stand(mut w, 92.0, 80.0)
+    assert add_car(mut w, BUGGY, 92.0, 80.0) && board(mut w)
+    w.cars[0].yaw = std.f32.PI
+    w.cars[0].speed = 30.0
+    w.cars[0].y = 5.0
+    for _ in 0..12u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
+    assert w.px < 87.0 && w.riding == 1
+}
+
+fn run_up(mut w: World) {
+    stand(mut w, 100.0, 80.0)
+    assert add_car(mut w, BUGGY, 100.0, 80.0) && board(mut w)
+    w.cars[0].yaw = 0.0
+    w.cars[0].speed = 22.0
+}
+
+test "le buggy roule sur une petite pierre et ses roues tournent" {
+    let w = blank_world()
+    run_up(mut w)
+    w.trees[0] = Tree { x: 105.0, z: 80.0, scale: 0.85, yaw: 0.0, kind: ROCK }
+    let peak: f32 = 0.0
+    for _ in 0..24u64 {
+        drive(mut w, 1.0, 0.0, false, 0.0167)
+        peak = std.f32.max(peak, w.py)
+    }
+    assert w.px > 109.0 && w.bumps == 0
+    assert peak > 0.3 && peak < 1.0 && w.memo.spin[0].abs() > 0.01
+}
+
+test "le buggy ne déracine pas les arbres et ne rebondit pas sur les blocs" {
+    let w = blank_world()
+    for kind in [TREE, PINE, PALM, GIANT, ROCK] {
+        run_up(mut w)
+        w.trees[0] = Tree { x: 105.0, z: 80.0, scale: 1.4, yaw: 0.0, kind }
+        for _ in 0..24u64 {
+            drive(mut w, 1.0, 0.0, false, 0.0167)
+            assert w.cars[0].speed >= 0.0
+        }
+        assert w.px < 104.0 && w.trees[0].scale == 1.4
+        w.riding = 0
+        w.cars[0] = NO_CAR
+    }
+}
+
+test "le buggy ne grimpe pas une pente à 100 pour cent même en biais" {
+    let w = blank_world()
+    for j in 0..LAND { for i in 348..360u64 { w.land[j * LAND + i] = (i - 348).to_f32() * 2.0 } }
+    for angle in [0.0f32, 0.65] {
+        run_up(mut w)
+        w.cars[0].yaw = angle
+        go(mut w, 1.0, 0, 45)
+        assert w.px < 104.5
+        w.riding = 0
+        w.cars[0] = NO_CAR
+    }
+}
+
+test "le buggy saute un bras d'eau sans freiner et reprend appui" {
+    let w = blank_world()
+    run_up(mut w)
+    for j in 0..LAND { for i in 349..351u64 { w.land[j * LAND + i] = -6.0 } }
+    w.cars[0].speed = 32.0
+    assert road_hint(w, w.cars[0]) == 5
+    go(mut w, 1.0, 0, 28)
+    assert w.px > 114.0 && w.riding == 1 && w.body.swim == 0
+    assert w.py == 0.0 && w.cars[0].speed > 30.0 && w.bumps == 0
+}
+
+test "le buggy signale la première pierre et les troncs dans le sens de marche" {
+    let w = blank_world()
+    run_up(mut w)
+    w.trees[0] = Tree { x: 108.0, z: 80.0, scale: 1.3, yaw: 0.0, kind: TREE }
+    w.trees[1] = Tree { x: 105.0, z: 80.0, scale: 0.85, yaw: 0.0, kind: ROCK }
+    w.trees[2] = Tree { x: 95.0, z: 80.0, scale: 1.4, yaw: 0.0, kind: ROCK }
+    assert road_hint(w, w.cars[0]) == 1
+    w.trees[1].z += 4.0
+    assert road_hint(w, w.cars[0]) == 4
+    w.body.vx = -5.0
+    assert road_hint(w, w.cars[0]) == 2
 }

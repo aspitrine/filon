@@ -31,6 +31,7 @@ function gamepadHelp() {
     [`${g("l1")} / ${g("r1")}`, "changer d'outil, changer d'onglet dans les menus"],
     ["↑ / → / ↓ / ←", "hauteur / tourner / pipette / défaire"],
     [`${g("l1")} + ↑ / ↓ / ← / →`, "zone / copier-coller réglages"],
+    [`${g("select")} puis ${g("r1")}`, "scanner un minerai"],
     [`${g("select")} / ${g("start")}`, "carte / pause"],
   ];
 }
@@ -68,7 +69,7 @@ function cycleBar(dir) {
   sound.act(R.STARTED);
 }
 
-const MAIN_PANELS = ["build", "inv", "mapD", "stats", "plans"];
+const MAIN_PANELS = ["build", "inv", "mapD", "scanD", "stats", "plans"];
 function cyclePanel(curId, dir) {
   const i = MAIN_PANELS.indexOf(curId);
   if (i < 0) return false;
@@ -77,6 +78,7 @@ function cyclePanel(curId, dir) {
   if (next === "build") openBuild();
   else if (next === "inv") open("inv");
   else if (next === "mapD") openMap();
+  else if (next === "scanD") openScanner();
   else if (next === "stats") openStats();
   else if (next === "plans") openPlans();
   return true;

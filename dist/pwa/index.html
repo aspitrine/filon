@@ -141,6 +141,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #detail { background: #191c1f; padding: 14px; } #detail .ic.big { width: 120px; height: 120px; margin: 0 auto 6px; } #detail p { margin: 5px 0 10px; color: #cfcfca; font-size: .95rem; }
 
 #inv, #signD { width: min(760px, 96vw); } #inv .slot b { font-size: 1.02rem; font-weight: 650; } #inv .slot { min-height: 110px; }
+#scanD { width: min(610px, 96vw); }
+#scanChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 7px; }
+#scanChoices button { display: flex; gap: 10px; align-items: center; text-align: left; background: var(--cell); border: 1px solid var(--line); padding: 10px; border-radius: 5px; }
+#scanChoices small { display: block; color: var(--soft); }
+#scanChoices button:hover, #scanChoices button[aria-pressed=true] { border-color: var(--gold); }
+#clearScan { margin-top: 12px; }
+#legend button { background: transparent; padding: 2px 0; border: 0; text-align: left; }
+#legend button:hover, #mapScan { color: var(--gold); }
 #mapD { width: min(1000px, 96vw); } #mapD .in { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; }
 #big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
@@ -231,6 +239,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div id="tools">
     <button id="bBuild" aria-label="Construire" title="Construire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l4 4M4 20l9-9M12 4l8 8 2-2-8-8Z"/></svg></button>
     <button id="bInv" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+    <button id="bScan" aria-label="Scanner" title="Scanner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 21 3"/></svg></button>
     <button id="bMap" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
     <button id="bStats" aria-label="Production" title="Production"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6"/></svg></button>
     <button id="bZone" aria-label="Zone" title="Zone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2"/></svg></button>
@@ -296,9 +305,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
 <dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
+<dialog id="scanD" aria-labelledby="scanT"><header><h2 id="scanT">Scanner de gisements</h2><button class="x">Fermer <kbd data-act="scan"></kbd></button></header>
+  <div class="in"><p class="soft">Les signaux restent visibles sur la boussole et la carte pendant 60 s.</p>
+    <div id="scanChoices"></div><button id="clearScan" class="go alt" hidden>Effacer le scan</button>
+  </div>
+</dialog>
 <dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><div id="mapZoom"><button class="go alt" id="mapOut" aria-label="Zoom arrière">−</button><button class="go alt" id="mapCenter">Centrer</button><button class="go alt" id="mapIn" aria-label="Zoom avant">+</button></div><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
   <div class="in"><canvas id="big" width="1024" height="1024" tabindex="0" autofocus role="application" aria-label="Carte de l'île, nord en haut. Flèches pour déplacer le curseur, Entrée pour poser un repère."></canvas><div>
-    <h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
+    <div id="mapScan" role="status"></div><h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
     <div id="markEdit" hidden><div id="tints"></div><div class="row"><button class="go alt" id="markFollow">Suivre</button><button class="go alt" id="markDrop">Supprimer</button></div></div>
     <div class="row"><button class="go alt" id="markHere">Repère ici</button></div>
     <h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>
@@ -539,13 +553,26 @@ layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) i
 layout(location=3) in vec4 ps; layout(location=4) in vec4 cs; layout(location=5) in vec4 ce;
 uniform mat4 vp,pose; uniform float time;
 vec2 spun(vec2 v,float a){ return mat2(cos(a),sin(a),-sin(a),cos(a))*v; }
+// Même rotation rigide pour la géométrie, les normales et les ombres.
+vec3 vehicle(vec3 a, float point){
+  if(mu.x>=32. && ce.w>=8.){
+    vec3 hub=point*vec3(p.x>0.?.95:-.93,.43,sign(p.z)*.80);
+    a-=hub;
+    a.xy=spun(a.xy,(fract(ce.w)-.5)*6.2831853);
+    if(p.x>0.) a.xz=spun(a.xz,(floor(ce.w)-64.)*.01);
+    a+=hub;
+  }
+  a.xy=spun(a.xy,cs.z);
+  a.zy=spun(a.zy,cs.w);
+  return a;
+}
 vec3 place(vec3 a){
   // Rotor d'éolienne : tour complet autour de l'axe avant, à la hauteur cs.w.
   // Au-delà de 6,5, la pièce s'aplatit avant de tourner : un objet dressé en enseigne.
-  if(ce.w>6.5) a.y*=.25;
-  if(ce.w>5.5) a.yz=spun(a.yz-vec2(cs.w,0),cs.z)+vec2(cs.w,0);
+  if(ce.w>6.5 && ce.w<7.5) a.y*=.25;
+  if(ce.w>5.5 && ce.w<7.5) a.yz=spun(a.yz-vec2(cs.w,0),cs.z)+vec2(cs.w,0);
   // Même inclinaison pour la carrosserie et son ombre portée.
-  else if(ce.w>4.5) a+=vec3(-p.y*cs.z*.5,p.x*cs.z+p.z*cs.w,-p.y*cs.w*.5);
+  else if(ce.w>4.5) a=vehicle(a,1.);
   vec3 q=vec3(cs.x*a.x-cs.y*a.z,a.y,cs.y*a.x+cs.x*a.z)*ps.w;
   if(ce.w>.5&&ce.w<1.5){
     // Plante : le tronc ploie lentement, les feuilles frémissent.
@@ -557,12 +584,13 @@ const OBJ_VS = COMMON + PLACE_VS + `
 out vec3 P,N,L,M,C; out vec3 T; flat out vec4 K;
 void main(){ vec3 m=n; bool car=ce.w>4.5; vec4 k=cs;
   // Véhicule : tangage et roulis.
-  if(ce.w>5.5){ if(ce.w>6.5) m.y*=4.; m.yz=spun(m.yz,cs.z); k.zw=vec2(1); }
-  else if(car){ m=normalize(n+vec3(-cs.z*n.y,cs.z*n.x+cs.w*n.z,-cs.w*n.y)); k.zw=vec2(1); }
+  if(ce.w>5.5 && ce.w<7.5){ if(ce.w>6.5) m.y*=4.; m.yz=spun(m.yz,cs.z); k.zw=vec2(1); }
+  else if(car){ m=vehicle(n,0.); k.zw=vec2(1); }
   P=(pose*vec4(ps.xyz+place(p),1)).xyz; N=mat3(pose)*vec3(cs.x*m.x-cs.y*m.z,m.y,cs.y*m.x+cs.x*m.z);
-  L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(mu.x>16.5) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
+  float material=mod(mu.x,32.);
+  L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(material>16.5) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
   if(mu.x==12.||mu.x==16.) T.xy=vec2(floor(mu.y)*.001,fract(mu.y));
-  K=vec4(mu.x,k.z,k.w,car?0.:ce.w); gl_Position=vp*vec4(P,1); }`;
+  K=vec4(material,k.z,k.w,car?0.:ce.w); gl_Position=vp*vec4(P,1); }`;
 // Deux variantes : `CARDS` pour les cartes de feuillage découpées, l'autre pour les matières pleines. Sans `discard`,
 // la carte graphique écarte d'elle-même les surfaces cachées avant de les calculer.
 const OBJ_FS = COMMON + SHADE + `
@@ -1940,6 +1968,7 @@ const sound = (() => {
     dig() { puff(1500, 0.07, 0.5); tone("square", 190, 120, 0.05, 0.16); },
     splash(speed) { puff(800 + Math.random() * 450, 0.32, Math.min(0.24, 0.06 + speed * 0.012)); },
     bump() { puff(220, 0.25, 0.9); tone("triangle", 120, 50, 0.18, 0.5); },
+    scan() { tone("sine", 660, 880, 0.16, 0.26); tone("sine", 1100, 1320, 0.52, 0.22, 0.09); },
     gem() { [880, 1175, 1568].forEach((f, i) => tone("sine", f, f, 0.3, 0.22, i * 0.06)); },
     discover() { [262, 392, 523, 659].forEach((f, i) => tone("triangle", f, f, 0.9, 0.2, i * 0.13)); },
     hum(v) { if (!muted) hum?.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },
@@ -1963,7 +1992,7 @@ const ACTIONS = [
   ["up", "Avancer", "KeyW"], ["down", "Reculer", "KeyS"], ["left", "Aller à gauche", "KeyA"], ["right", "Aller à droite", "KeyD"],
   ["run", "Courir", "ShiftLeft"], ["jump", "Sauter, propulseur", "Space"], ["crouch", "Glisser, plonger", "KeyC"],
   ["use", "Utiliser, extraire", "KeyE"], ["build", "Construire", "KeyQ"], ["rotate", "Tourner", "KeyR"], ["height", "Hauteur des convoyeurs et passerelles", "KeyT"],
-  ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyX"], ["ship", "Expédier la commande", "Enter"],
+  ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyJ"], ["scan", "Scanner un minerai", "KeyX"], ["ship", "Expédier la commande", "Enter"],
   ["zone", "Zone : démonter, copier", "KeyN"], ["plans", "Plans enregistrés", "KeyL"],
   ["inv", "Inventaire", "Tab"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
   ["stats", "Production", "KeyP"],
@@ -1982,6 +2011,7 @@ function defaultKeys() { for (const [a, , code] of ACTIONS) binds[a] = code; }
   let s = {};
   try { s = JSON.parse(localStorage.getItem("filon.settings")) ?? {}; } catch {}
   for (const k in DEFAULTS) if (Number.isFinite(s[k])) prefs[k] = Math.min(RANGE[k][1], Math.max(RANGE[k][0], s[k]));
+  if (s.keys?.cancel === "KeyX" && !("scan" in s.keys)) delete s.keys.cancel;
   const used = new Set();
   const give = (a, code) => { if (typeof code === "string" && /^(@.|[A-Z]\w+)$/.test(code) && !used.has(code) && !reserved({ code })) { binds[a] = code; used.add(code); } };
   for (const [a] of ACTIONS) give(a, s.keys?.[a]);
@@ -2129,7 +2159,7 @@ function labelKeys() {
   const help = isPad()
     ? gamepadHelp()
     : isTouch()
-      ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Poser / Démonter", "toucher ou bouton d'action (maintenir pour démonter)"], ["Utiliser", "extraire, fouiller, ouvrir, conduire, entrer ou sortir des grottes"], ["Barre du bas", "tourner, hauteur, pipette, copier/coller, défaire"], ["Zone, plans", "boutons du haut"]]
+      ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Poser / Démonter", "toucher ou bouton d'action (maintenir pour démonter)"], ["Utiliser", "extraire, fouiller, ouvrir, conduire, entrer ou sortir des grottes"], ["Barre du bas", "tourner, hauteur, pipette, copier/coller, défaire"], ["Zone, plans, scanner", "boutons du haut"]]
       : [
         [move, "marcher, conduire"],
         [kk("run"), "courir"],
@@ -2145,6 +2175,7 @@ function labelKeys() {
         ["Clic molette", "pipette"],
         [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
         [kk("inv"), "inventaire"],
+        [kk("scan"), "scanner un minerai"],
         [kk("map"), "carte, repères"],
         [kk("stats"), "production"],
         [kk("drone"), "vue drone"],
@@ -2484,6 +2515,10 @@ function describe() {
   if (f[EXTRA + 51] === 3) return `<strong>Gisement souterrain : ${ITEM[f[EXTRA + 58]].toLowerCase()}</strong> · ${use("maintenir pour extraire")}`;
   if (f[EXTRA + 51]) return use((f[EXTRA + 51] === 1 ? "maintenir pour extraire la géode" : "maintenir pour fouiller la foreuse") + " · " + f[EXTRA + 59] + " × " + ITEM[f[EXTRA + 58]]);
   if (below()) return "";
+  if (P(18) && P(27)) {
+    if (P(27) === 1) return ok("Petite pierre · passage possible");
+    return bad(["", "", "Gros rocher · contournez", "Cactus · contournez", "Tronc · contournez", "Eau profonde · risque de perdre le buggy", "Pente trop raide · contournez"][P(27)]);
+  }
   if (P(18)) return isTouch() ? use("descendre") : isPad() ? `<kbd>${padGlyph("x")}</kbd> descendre · <kbd>↓</kbd> ranger le véhicule` : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
   // En tactile, le panneau de la zone dit déjà tout, et la place manque.
   if (zoneMode()) return isTouch() ? "" : zoneLine();
@@ -2609,6 +2644,62 @@ function spots(model, visit) {
   const o = HEADER + game.base(model) * STRIDE;
   for (let i = 0; i < f[FIRST_COUNT + model]; i++) visit(f[o + i * STRIDE], f[o + i * STRIDE + 2], o + i * STRIDE);
 }
+const SCAN_ORES = [
+  [1, "Plaine et biomes"], [2, "Plaine et biomes"], [3, "Plaine et biomes"], [4, "Plaine et biomes"],
+  [20, "Dunes d'ambre"], [21, "Marais"], [22, "Monts gelés"], [23, "Forêt géante"],
+  [37, "Uniquement dans les grottes"],
+];
+let scan = null, scanTimer;
+function clearScan() {
+  clearTimeout(scanTimer);
+  scan = null;
+  $("mapScan").textContent = "";
+  $("clearScan").hidden = true;
+  $("scanChoices").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+}
+function openScanner() {
+  if (surfaceOnly()) return;
+  $("scanChoices").replaceChildren(...SCAN_ORES.map(([id, region]) => {
+    const b = el("button", "", itemIcon(id), el("span", "", ITEM[id], el("small", "", region)));
+    b.setAttribute("aria-pressed", String(scan?.id === id));
+    b.onclick = () => { $("scanD").close(); scanOre(id); };
+    return b;
+  }));
+  $("clearScan").hidden = !scan;
+  open("scanD");
+}
+const scanDistance = ({ x, z }) => Math.hypot(x - f[PLAYER + 24], z - f[PLAYER + 25]);
+const nearestFirst = (a, b) => scanDistance(a) - scanDistance(b);
+function scanOre(id) {
+  const caves = id === 37;
+  const targets = (caves ? [...game.caves] : game.nodes.filter((n) => n.item === id))
+    .sort(nearestFirst).slice(0, caves ? 2 : 3);
+  clearScan();
+  if (!targets.length) { toast("Aucun signal détecté"); return; }
+  scan = { id, targets, color: game.color(id) };
+  scanTimer = setTimeout(clearScan, 60000);
+  sound.scan();
+  const distance = Math.round(scanDistance(targets[0]));
+  const count = targets.length === 1 ? "1 gisement repéré" : targets.length + " gisements repérés";
+  const message = caves
+    ? `Cobalt : uniquement dans les grottes · entrée la plus proche à ${distance} m`
+    : `Scanner : ${ITEM[id].toLowerCase()} le plus proche à ${distance} m (${count})`;
+  toast(message, 4000);
+  $("mapScan").textContent = message;
+  if ($("mapD").open) {
+    mapView.span = MAP_SIZE;
+    panMap(MAP_LOW, MAP_LOW);
+    refreshMap();
+  }
+}
+function scanRing(c, x, y, radius) {
+  c.save();
+  c.beginPath();
+  c.arc(x, y, radius * (1 + 0.2 * Math.sin(performance.now() / 220)), 0, 2 * Math.PI);
+  c.strokeStyle = "#fff"; c.lineWidth = 6; c.stroke();
+  c.strokeStyle = scan.color; c.lineWidth = 4; c.stroke();
+  c.restore();
+}
 function drawCompass() {
   // La toile suit la taille affichée : les lettres gardent leurs proportions sur un écran étroit.
   const c = compass, H = c.canvas.height, W = Math.max(2, Math.round((H * c.canvas.clientWidth) / Math.max(1, c.canvas.clientHeight)));
@@ -2619,6 +2710,7 @@ function drawCompass() {
   for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
   if (sought) still += `|${sought.id},${sought.why}`;
   still += `|${markRev}|${below()}`;
+  if (scan) still += "|" + performance.now();
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -2665,6 +2757,22 @@ function drawCompass() {
     c.fillText(`${Math.round(Math.hypot(sought.x - px, sought.z - pz))} m`, x, 88);
   }
   c.globalAlpha = 1;
+  if (scan) {
+    const targets = scan.targets.sort(nearestFirst);
+    // Dessiner le plus proche en dernier pour garder sa distance lisible.
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const t = targets[i], angle = Math.atan2(t.x - px, pz - t.z) * deg;
+      const pos = at(angle);
+      if (pos === null && i > 0) continue;
+      const x = Math.max(42, Math.min(W - 42, pos ?? (wrap(angle - facing) < 0 ? 0 : W)));
+      scanRing(c, x, 52, 13);
+      c.fillStyle = scan.color;
+      c.fillRect(x - 5, 47, 10, 10);
+      c.fillStyle = "#14171a"; c.fillRect(x - 40, 69, 80, 25);
+      c.fillStyle = "#fff"; c.font = '600 20px system-ui';
+      c.fillText(`${Math.round(scanDistance(t))} m`, x, 89);
+    }
+  }
 }
 
 // ── Carte ───────────────────────────────────────────────────────────────────
@@ -2729,6 +2837,10 @@ function refreshMap() {
   c.restore();
   drawTransport(c, X, Y);
   drawMarks(c, X, Y);
+  if (scan) for (const t of scan.targets) {
+    dot(t.x, t.z, 7, scan.color, "#fff");
+    scanRing(c, X(t.x), Y(t.z), 22);
+  }
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
@@ -2736,7 +2848,12 @@ function fillMapSide() {
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#ffcb70", "Grotte"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...transportLegend(line), ...halted);
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#ffcb70", "Grotte"), line("#f1efea", "Véhicules"), ...SCAN_ORES.map(([id]) => {
+    const b = el("button", "", ITEM[id]);
+    b.title = "Scanner : " + ITEM[id];
+    b.onclick = () => scanOre(id);
+    return line(game.color(id), b);
+  }), ...transportLegend(line), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }
@@ -3057,7 +3174,7 @@ function showDrone() {
   if (drone) { pad.x = pad.y = 0; pad.run = false; $("stick").hidden = true; }
   forget("touch");
 }
-function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
+function begin() { clearScan(); was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
 function fresh() {
   won = false;
   game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -3206,7 +3323,7 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use", tele: "use", port: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
   const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
@@ -3245,6 +3362,7 @@ function bindKeys() {
     else if (a === "use") interact();
     else if (a === "cancel") cancel();
     else if (a === "ship") ship();
+    else if (a === "scan") openScanner();
     else if (a === "map") openMap();
     else if (a === "stats") openStats();
     else return;
@@ -3445,6 +3563,8 @@ function bindButtons() {
   $("drone").onclick = () => { setDrone(!drone); $("drone").blur(); };
   $("bBuild").onclick = openBuild;
   $("bInv").onclick = () => open("inv");
+  $("bScan").onclick = openScanner;
+  $("clearScan").onclick = () => { clearScan(); $("scanD").close(); };
   $("bMap").onclick = openMap;
   $("bStats").onclick = openStats;
   bindFlows();
@@ -3517,18 +3637,22 @@ function holdGesture(elapsed) {
 /** Sons et annonces déclenchés par les compteurs du joueur. */
 let nextSplash = 0;
 function react() {
-  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
+  const P = (i) => f[PLAYER + i], now = { buggy: P(18) && P(20) === BUGGY, steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
     if (!below() && now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
     const wading = P(18) > 0 && now.swim;
+    if (was.buggy && !P(18) && now.swim) {
+      sound.splash(18);
+      toast("Le buggy a coulé. Rejoignez la rive à la nage.", 3500);
+    }
     if (wading && Math.abs(P(21)) > 1 && performance.now() >= nextSplash) {
       sound.splash(Math.abs(P(21)));
       nextSplash = performance.now() + 180 + Math.random() * 80;
     }
     if (!wading && now.swim && !was.swim) sound.step(true);
-    if (!wading && now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
+    if (!wading && now.bumps !== was.bumps) sound.bump();
     if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
     if (now.rescues !== was.rescues) { panel()?.close(); digging = grabbing = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
     const met = now.places & ~was.places;
@@ -4077,6 +4201,7 @@ function gamepadHelp() {
     [`${g("l1")} / ${g("r1")}`, "changer d'outil, changer d'onglet dans les menus"],
     ["↑ / → / ↓ / ←", "hauteur / tourner / pipette / défaire"],
     [`${g("l1")} + ↑ / ↓ / ← / →`, "zone / copier-coller réglages"],
+    [`${g("select")} puis ${g("r1")}`, "scanner un minerai"],
     [`${g("select")} / ${g("start")}`, "carte / pause"],
   ];
 }
@@ -4114,7 +4239,7 @@ function cycleBar(dir) {
   sound.act(R.STARTED);
 }
 
-const MAIN_PANELS = ["build", "inv", "mapD", "stats", "plans"];
+const MAIN_PANELS = ["build", "inv", "mapD", "scanD", "stats", "plans"];
 function cyclePanel(curId, dir) {
   const i = MAIN_PANELS.indexOf(curId);
   if (i < 0) return false;
@@ -4123,6 +4248,7 @@ function cyclePanel(curId, dir) {
   if (next === "build") openBuild();
   else if (next === "inv") open("inv");
   else if (next === "mapD") openMap();
+  else if (next === "scanD") openScanner();
   else if (next === "stats") openStats();
   else if (next === "plans") openPlans();
   return true;

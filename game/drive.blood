@@ -33,6 +33,8 @@ pub fn car_floor(w: World, kind: u32, x: f32, z: f32) -> f32 { if kind == BOAT {
 pub fn add_car(mut w: World, kind: u32, x: f32, z: f32) -> bool {
     for i in 0..CARS {
         if w.cars[i].kind == 0 {
+            w.memo.spin[i] = 0.0
+            w.memo.steer[i] = 0.0
             w.cars[i] = Car { kind, x, y: car_floor(w, kind, x, z), z, yaw: w.dir.to_f32() * std.f32.HALF_PI, ..NO_CAR }
             return true
         }
@@ -133,15 +135,18 @@ pub fn pack_up(mut w: World) -> bool {
     true
 }
 
-/// Au-delà de cette profondeur, le buggy n'avance plus ; en deçà, il passe à gué.
+/// Au-delà de cette profondeur, le buggy coule ; en deçà, il passe à gué.
 const FORD: f32 = 1.15
 /// Allure maximale les roues dans l'eau.
 const WADE: f32 = 11.0
+const MAX_GRADE: f32 = 0.85
+const WHEEL_RADIUS: f32 = 0.43
 
 /// Conduite : `fwd` accélère ou freine, `side` braque, `brake` tire le frein à main.
 /// La vitesse vraie (`body.vx`, `body.vz`) peut s'écarter du cap : c'est la dérive.
 /// `speed` en reste la composante vers l'avant, pour le compteur et le moteur.
 pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
+    if dt <= 0.0 { return }
     let i = (w.riding - 1).to_u64()
     let c = w.cars[i]
     let boat = c.kind == BOAT
@@ -153,8 +158,8 @@ pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
         w.body.vx = k * c.speed
         w.body.vz = s * c.speed
     }
-    let floor = car_floor(w, c.kind, c.x, c.z)
-    let rolling = c.y <= floor + 0.12
+    let floor = support(w, c)
+    let rolling = boat || c.y <= floor + 0.01
     let wet = !boat && ground(w, c.x, c.z) < WATER - 0.05 && c.y < WATER
     if rolling {
         let vf = w.body.vx * k + w.body.vz * s
@@ -201,31 +206,48 @@ pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
                 w.body.vz *= keep
             }
         }
-        soften(mut w, c, dt)
+        if boat { soften(mut w, c, dt) }
     }
-    roll_on(mut w, mut c, rolling, dt)
+    let start_x = c.x
+    let start_z = c.z
+    let old_speed = c.speed
+    roll_on(mut w, mut c, dt)
     let (s2, k2) = c.yaw.sin_cos()
     c.speed = w.body.vx * k2 + w.body.vz * s2
-    let under = car_floor(w, c.kind, c.x, c.z)
+    let under = support(w, c)
     if boat {
         c.y = under + 0.07 * (w.t * 1.7 + c.x * 0.2).sin()
         c.pitch = toward(c.pitch, 0.10 * clampf(c.speed / 26.0, 0.0, 1.0) + 0.02 * (w.t * 1.3).sin(), dt * 3.0)
         c.roll = toward(c.roll, side * 0.12 * clampf(c.speed / 12.0, -1.0, 1.0), dt * 3.0)
     } else {
+        // Distance signée le long du châssis, sans compter la dérive latérale.
+        let travel = (c.x - start_x) * k2 + (c.z - start_z) * s2
+        w.memo.spin[i] = wrap(w.memo.spin[i] - travel / WHEEL_RADIUS)
+        let lock = 0.48 - 0.31 * clampf(c.speed.abs() / 32.0, 0.0, 1.0)
+        w.memo.steer[i] = toward(w.memo.steer[i], side * lock, dt * 12.0)
         // Une bosse prise vite fait décoller : la vitesse verticale suit la pente quittée.
-        c.vy -= 17.0 * dt
+        c.vy -= 26.0 * dt
         let ny = c.y + c.vy * dt
         if ny <= under {
-            c.vy = clampf((under - c.y) / dt, -9.0, 9.0) * 0.8
+            let impact = if rolling { 0.0 } else { clampf(-c.vy * 0.008, 0.0, 0.14) }
+            let rise = ground(w, c.x, c.z) - ground(w, start_x, start_z)
+            // Le rebord attrapé à la réception ne relance pas le buggy en l’air.
+            let (sx, sz) = slope(w, start_x, start_z)
+            c.vy = if rolling && sx * sx + sz * sz <= MAX_GRADE * MAX_GRADE { clampf(rise / dt, -8.0, 6.0) } else { 0.0 }
             c.y = under
             let (gx, gz) = slope(w, c.x, c.z)
             // La caisse penche vers l'extérieur du virage.
             let turning = if c.speed.abs() > 0.8 { side * c.speed } else { 0.0 }
             let lean = clampf(turning * 0.004 - (w.body.vz * k2 - w.body.vx * s2) * 0.008, -0.16, 0.16)
-            c.pitch = toward(c.pitch, clampf(gx * k2 + gz * s2, -0.9, 0.9), dt * 10.0)
+            // Transfert de charge au freinage, à l’accélération et à la réception.
+            let load = clampf((c.speed - old_speed) * 0.002 / dt, -0.10, 0.07)
+            c.pitch = toward(c.pitch, clampf(gx * k2 + gz * s2 + load, -0.8, 0.8), dt * 10.0) - impact
             c.roll = toward(c.roll, clampf(gz * k2 - gx * s2 + lean, -0.9, 0.9), dt * 10.0)
         } else {
             c.y = ny
+            let nose = c.vy * c.speed / (c.speed * c.speed + 36.0)
+            c.pitch = toward(c.pitch, clampf(nose, -0.55, 0.45), dt * 4.0)
+            c.roll = toward(c.roll, 0.0, dt * 2.0)
         }
     }
     let pace = (w.body.vx * w.body.vx + w.body.vz * w.body.vz).sqrt()
@@ -238,46 +260,74 @@ pub fn drive(mut w: World, fwd: f32, side: f32, brake: bool, dt: f32) {
     w.pz = c.z
     w.py = c.y
     w.body.breath = 1.0
+    // Seule l’immersion réelle compte, même au-dessus d’un gouffre.
+    if !boat && c.y < WATER - FORD {
+        w.cars[i] = NO_CAR
+        w.riding = 0
+        w.py = WATER - AFLOAT
+        w.vy = 0.0
+        w.body.vx = 0.0
+        w.body.vz = 0.0
+        w.body.rush = 0.0
+    }
 }
 
 /// Ramène un angle entre -π et π.
 fn wrap(a: f32) -> f32 { a - std.f32.TAU * (a / std.f32.TAU + 0.5).floor() }
 
-/// Ce fond arrête-t-il le véhicule : haut-fond pour le bateau, eau profonde pour le buggy ?
-fn stops(boat: bool, h: f32) -> bool { if boat { h > WATER - 0.55 } else { h < WATER - FORD } }
-
 /// Ralentit à l'approche du rivage, pour ne pas s'y arrêter net.
 fn soften(mut w: World, c: Car, dt: f32) {
-    let boat = c.kind == BOAT
     let mag = (w.body.vx * w.body.vx + w.body.vz * w.body.vz).sqrt()
-    let least: f32 = if boat { 3.0 } else { 4.0 }
+    let least: f32 = 3.0
     if mag <= least { return }
     let ahead = 2.5 + mag * 0.35
-    if !stops(boat, ground(w, c.x + w.body.vx / mag * ahead, c.z + w.body.vz / mag * ahead)) { return }
+    if ground(w, c.x + w.body.vx / mag * ahead, c.z + w.body.vz / mag * ahead) <= WATER - 0.55 { return }
     let keep = std.f32.max(1.0 - 4.0 * dt, least / mag)
     w.body.vx *= keep
     w.body.vz *= keep
 }
 
-/// Le rivage laisse-t-il aller jusqu'à `(x, z)`, avec l'avant en `(px, pz)` ?
-/// Un buggy tombé à l'eau peut toujours en ressortir.
-fn shore(w: World, c: Car, x: f32, z: f32, px: f32, pz: f32) -> bool {
-    if c.kind == BOAT { return !stops(true, ground(w, px, pz)) }
-    let here = ground(w, c.x, c.z)
-    if stops(false, here) { return ground(w, x, z) >= here - 0.01 }
-    !stops(false, ground(w, px, pz)) && !stops(false, ground(w, x, z))
+/// Seul le bateau doit garder assez de fond sous sa proue.
+fn afloat(w: World, c: Car, x: f32, z: f32) -> bool {
+    c.kind != BOAT || ground(w, x, z) <= WATER - 0.55
 }
 
-/// Un mur, un bâtiment, un tronc ou une falaise barre-t-il le chemin vers `(x, z)` ?
-fn solid(mut w: World, c: Car, rolling: bool, x: f32, z: f32, ux: f32, uz: f32, pace: f32) -> bool {
+fn small_rock(t: Tree) -> bool { t.kind == ROCK && t.scale <= 1.10 }
+
+/// La caisse suit une bosse arrondie, sans transformer la pierre en tremplin.
+fn support(w: World, c: Car) -> f32 {
+    if c.kind == BOAT { return WATER }
+    let h = ground(w, c.x, c.z)
+    for i in 0..TREES {
+        let t = w.trees[i]
+        if t.scale <= 0.0 || !small_rock(t) { continue }
+        let dx = c.x - t.x
+        let dz = c.z - t.z
+        let d2 = dx * dx + dz * dz
+        if d2 < 4.0 {
+            let weight = 1.0 - d2 * 0.25
+            h = std.f32.max(h, ground(w, t.x, t.z) + 0.72 * t.scale * weight * weight)
+        }
+    }
+    h
+}
+
+/// Mesure la pente du versant, même en travers. On peut redescendre ou passer au-dessus.
+fn too_steep(w: World, c: Car, x: f32, z: f32, ux: f32, uz: f32) -> bool {
+    // En réception le pneu peut accrocher une lèvre de la hauteur de son rayon.
+    if c.kind == BOAT || ground(w, x, z) <= c.y + WHEEL_RADIUS { return false }
+    let (gx, gz) = slope(w, x, z)
+    gx * gx + gz * gz > MAX_GRADE * MAX_GRADE && gx * ux + gz * uz > 0.01
+}
+
+fn solid(w: World, c: Car, x: f32, z: f32, ux: f32, uz: f32) -> bool {
     let px = x + ux * 1.5
     let pz = z + uz * 1.5
-    let steep = c.kind != BOAT && rolling && !stops(false, ground(w, c.x, c.z)) && (ground(w, px, pz) - ground(w, x, z)) / 1.5 > 1.5
-    steep || blocked(w, px, pz, std.f32.max(c.y, 0.0)) != 0 || bars_car(w, px, pz, ux, uz) || rammed(mut w, px, pz, pace)
+    too_steep(w, c, px, pz, ux, uz) || blocked(w, px, pz, std.f32.max(c.y, 0.0)) != 0 || bars_car(w, px, pz, ux, uz) || rammed(w, c, px, pz)
 }
 
 /// Avance par petits pas. Contre un obstacle on essaie de glisser le long d'un axe avant de s'arrêter.
-fn roll_on(mut w: World, mut c: Car, rolling: bool, dt: f32) {
+fn roll_on(mut w: World, mut c: Car, dt: f32) {
     let start = (w.body.vx * w.body.vx + w.body.vz * w.body.vz).sqrt()
     let n = std.num.min(std.num.max((start * dt / 0.3).ceil().to_i32(), 1), 8)
     let step = dt / n.to_f32()
@@ -290,9 +340,9 @@ fn roll_on(mut w: World, mut c: Car, rolling: bool, dt: f32) {
         let uz = vz / pace
         let nx = clampf(c.x + vx * step, -575.0, 671.0)
         let nz = clampf(c.z + vz * step, -575.0, 671.0)
-        let dry = shore(w, c, nx, nz, nx + ux * 1.5, nz + uz * 1.5)
-        let hit = solid(mut w, c, rolling, nx, nz, ux, uz, pace)
-        if dry && !hit {
+        let clear = afloat(w, c, nx + ux * 1.5, nz + uz * 1.5)
+        let hit = solid(w, c, nx, nz, ux, uz)
+        if clear && !hit {
             c.x = nx
             c.z = nz
             continue
@@ -300,8 +350,8 @@ fn roll_on(mut w: World, mut c: Car, rolling: bool, dt: f32) {
         // Glissade le long de l'obstacle, seulement si l'on ne le prend pas de face.
         let sx: f32 = if ux < 0.0 { -1.0 } else { 1.0 }
         let sz: f32 = if uz < 0.0 { -1.0 } else { 1.0 }
-        let along_x = ux.abs() > 0.35 && ux.abs() < 0.999 && shore(w, c, nx, c.z, nx + sx * 1.5, c.z) && !solid(mut w, c, rolling, nx, c.z, sx, 0.0, pace)
-        let along_z = !along_x && uz.abs() > 0.35 && uz.abs() < 0.999 && shore(w, c, c.x, nz, c.x, nz + sz * 1.5) && !solid(mut w, c, rolling, c.x, nz, 0.0, sz, pace)
+        let along_x = ux.abs() > 0.35 && ux.abs() < 0.999 && afloat(w, c, nx + sx * 1.5, c.z) && !solid(w, c, nx, c.z, sx, 0.0)
+        let along_z = !along_x && uz.abs() > 0.35 && uz.abs() < 0.999 && afloat(w, c, c.x, nz + sz * 1.5) && !solid(w, c, c.x, nz, 0.0, sz)
         if along_x || along_z {
             if along_x {
                 c.x = nx
@@ -321,53 +371,60 @@ fn roll_on(mut w: World, mut c: Car, rolling: bool, dt: f32) {
                 if pace * (if along_x { uz.abs() } else { ux.abs() }) > 9.0 { w.bumps += 1 }
             }
         } else if hit {
-            // Petit choc ; on ne rebondit que si l'on arrive vite.
-            let back: f32 = if pace > 20.0 { -0.2 } else if pace > 8.0 { -0.12 } else { 0.0 }
-            w.body.vx *= back
-            w.body.vz *= back
+            // Le choc absorbe la vitesse sans renvoyer le conducteur en arrière.
+            w.body.vx = 0.0
+            w.body.vz = 0.0
             if pace > 4.0 { w.bumps += 1 }
             return
-        } else if c.kind == BOAT {
+        } else {
             // Échouage doux.
             w.body.vx = 0.0
             w.body.vz = 0.0
             return
-        } else {
-            // Eau profonde : on retire ce qui enfonce, sans choc.
-            let (gx, gz) = slope(w, nx + ux * 1.5, nz + uz * 1.5)
-            let g = (gx * gx + gz * gz).sqrt()
-            let hx = if g > 0.001 { gx / g } else { -ux }
-            let hz = if g > 0.001 { gz / g } else { -uz }
-            let down = std.f32.min(vx * hx + vz * hz, 0.0)
-            w.body.vx -= hx * down
-            w.body.vz -= hz * down
-            if stops(false, ground(w, c.x, c.z)) {
-                w.body.vx += hx * 5.0 * step
-                w.body.vz += hz * 5.0 * step
-            }
-            // Ce qui reste le long du bord pousserait encore vers le large : on s'arrête là.
-            if down == 0.0 {
-                w.body.vx = 0.0
-                w.body.vz = 0.0
-                return
-            }
         }
     }
 }
 
-/// Les arbustes cèdent à pleine vitesse ; les rochers et les grands troncs arrêtent.
-fn rammed(mut w: World, x: f32, z: f32, speed: f32) -> bool {
+/// Les troncs restent solides à toute vitesse. Un saut peut dégager un bloc.
+fn rammed(w: World, c: Car, x: f32, z: f32) -> bool {
     if at_mouth(x, z) { return true }
     for i in 0..TREES {
         let t = w.trees[i]
+        if t.scale <= 0.0 || small_rock(t) { continue }
         let r = trunk(t)
-        if t.scale <= 0.0 || r == 0.0 || far_from(x, z, t.x, t.z) > r + 0.6 { continue }
-        if speed > 10.0 && (t.kind == TREE || t.kind == PINE || t.kind == CACTUS || t.kind == PALM) {
-            w.trees[i].scale = 0.0
-            w.bumps += 1
-            continue
-        }
+        if r == 0.0 || far_from(x, z, t.x, t.z) > r + 0.6 { continue }
+        if t.kind == ROCK && c.y > ground(w, t.x, t.z) + t.scale * 0.8 { continue }
         return true
     }
     false
+}
+
+/// Prévoit le premier obstacle sur la trajectoire, y compris en dérive ou en marche arrière.
+fn road_hint(w: World, c: Car) -> u32 {
+    let speed = (w.body.vx * w.body.vx + w.body.vz * w.body.vz).sqrt()
+    let ux = if speed > 0.5 { w.body.vx / speed } else { c.yaw.cos() }
+    let uz = if speed > 0.5 { w.body.vz / speed } else { c.yaw.sin() }
+    let nearest = clampf(speed * 0.9, 9.0, 40.0)
+    let hint = 0u32
+    for i in 0..TREES {
+        let t = w.trees[i]
+        if t.scale <= 0.0 { continue }
+        let dx = t.x - c.x
+        let dz = t.z - c.z
+        let along = dx * ux + dz * uz
+        if along < 0.0 || along > nearest { continue }
+        let r = trunk(t)
+        if r == 0.0 || (dx * uz - dz * ux).abs() > r + 0.6 { continue }
+        nearest = along
+        hint = if small_rock(t) { 1 } else if t.kind == ROCK { 2 } else if t.kind == CACTUS { 3 } else { 4 }
+    }
+    for i in 1..41u32 {
+        let d = i.to_f32()
+        if d > nearest { break }
+        let x = c.x + ux * d
+        let z = c.z + uz * d
+        if ground(w, x, z) < WATER - FORD { return 5 }
+        if too_steep(w, c, x, z, ux, uz) { return 6 }
+    }
+    hint
 }

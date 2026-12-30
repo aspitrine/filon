@@ -978,7 +978,10 @@ fn buggy(mut out: [f32]) -> u64 {
         n = block(mut out, n, -1.37, 0.86, s * 0.26, 0.022, 0.045, 0.075, 0.014, FIRE)
         for q in 0..2u64 {
             let x: f32 = if q == 0 { -0.93 } else { 0.95 }
+            // Le bit 32 de la matière identifie les sommets mobiles, ombres comprises.
+            let first = n
             n = wheel(mut out, n, x, 0.43, s * 0.80, 0.43, 0.17)
+            for j in first..n { out[j * 8 + 6] += 32.0 }
             // Triangle de suspension et amortisseur à ressort.
             n = bar(mut out, n, v(x - 0.20, 0.52, s * 0.40), v(x, 0.43, s * 0.70), 0.026, METAL)
             n = bar(mut out, n, v(x + 0.20, 0.52, s * 0.40), v(x, 0.43, s * 0.70), 0.026, METAL)

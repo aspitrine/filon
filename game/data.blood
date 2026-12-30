@@ -286,10 +286,10 @@ pub fn order(i: u32) -> Three {
 @derive(Copy)
 pub struct Node { x: i32, y: i32, item: u32 }
 /// À partir de `POOR`, les gisements sont riches : la foreuse y sort deux minerais à la fois.
-pub const NODES: u64 = 52
+pub const NODES: u64 = 100
 pub const POOR: u64 = 16
 /// Gisements de 3 × 3 cases, repérés par leur centre. La base occupe le milieu (48, 48).
-pub const NODE: [Node; 52] = [
+pub const NODE: [Node; 100] = [
     Node { x: 33, y: 46, item: 1 }, Node { x: 34, y: 54, item: 1 }, Node { x: 62, y: 39, item: 1 },
     Node { x: 24, y: 38, item: 1 }, Node { x: 78, y: 62, item: 1 }, Node { x: 50, y: 12, item: 1 },
     Node { x: 45, y: 31, item: 2 }, Node { x: 53, y: 27, item: 2 }, Node { x: 20, y: 70, item: 2 },
@@ -318,4 +318,29 @@ pub const NODE: [Node; 52] = [
     Node { x: 44, y: -112, item: COPPER_ORE }, Node { x: 56, y: -154, item: LIMESTONE },
     Node { x: 42, y: 122, item: COPPER_ORE }, Node { x: 56, y: 164, item: LIMESTONE },
     Node { x: 44, y: 206, item: IRON_ORE }, Node { x: 56, y: 246, item: COAL },
+    // Grappes riches du désert (est).
+    Node { x: 346, y: -94, item: QUARTZ }, Node { x: 358, y: -90, item: IRON_ORE }, Node { x: 352, y: -80, item: COAL },
+    Node { x: 402, y: 16, item: QUARTZ }, Node { x: 412, y: 24, item: COPPER_ORE }, Node { x: 400, y: 28, item: IRON_ORE },
+    Node { x: 376, y: 126, item: QUARTZ }, Node { x: 386, y: 134, item: LIMESTONE },
+    Node { x: 266, y: -112, item: COPPER_ORE }, Node { x: 276, y: -104, item: LIMESTONE },
+    // Grappes riches de la forêt géante (ouest).
+    Node { x: -328, y: 32, item: RESIN }, Node { x: -318, y: 40, item: IRON_ORE }, Node { x: -330, y: 44, item: COPPER_ORE },
+    Node { x: -288, y: 148, item: RESIN }, Node { x: -276, y: 152, item: COAL }, Node { x: -282, y: 160, item: LIMESTONE },
+    Node { x: -258, y: -128, item: RESIN }, Node { x: -248, y: -120, item: IRON_ORE },
+    Node { x: -192, y: -86, item: COAL }, Node { x: -182, y: -78, item: LIMESTONE },
+    // Grappes riches des montagnes enneigées (nord).
+    Node { x: 160, y: -254, item: BAUXITE }, Node { x: 172, y: -250, item: IRON_ORE }, Node { x: 166, y: -240, item: COAL },
+    Node { x: 74, y: -314, item: BAUXITE }, Node { x: 86, y: -310, item: COPPER_ORE }, Node { x: 80, y: -300, item: LIMESTONE },
+    Node { x: -128, y: -238, item: BAUXITE }, Node { x: -118, y: -230, item: IRON_ORE },
+    Node { x: -14, y: -184, item: LIMESTONE }, Node { x: -4, y: -176, item: COAL },
+    // Grappes riches du marais (sud).
+    Node { x: 162, y: 262, item: OIL }, Node { x: 174, y: 266, item: COPPER_ORE }, Node { x: 168, y: 276, item: IRON_ORE },
+    Node { x: 82, y: 362, item: OIL }, Node { x: 94, y: 366, item: COAL }, Node { x: 88, y: 376, item: LIMESTONE },
+    Node { x: -120, y: 270, item: OIL }, Node { x: -110, y: 278, item: COPPER_ORE },
+    Node { x: -18, y: 322, item: IRON_ORE }, Node { x: -8, y: 330, item: LIMESTONE },
+    // Grappes frontalières dans les quatre diagonales entre biomes.
+    Node { x: 232, y: -188, item: IRON_ORE }, Node { x: 242, y: -180, item: COAL },
+    Node { x: 310, y: 208, item: COPPER_ORE }, Node { x: 320, y: 216, item: IRON_ORE },
+    Node { x: -190, y: 202, item: COAL }, Node { x: -180, y: 210, item: COPPER_ORE },
+    Node { x: -188, y: -176, item: LIMESTONE }, Node { x: -178, y: -168, item: COPPER_ORE },
 ]

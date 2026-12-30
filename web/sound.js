@@ -318,6 +318,7 @@ const sound = (() => {
     dig() { puff(1500, 0.07, 0.5); tone("square", 190, 120, 0.05, 0.16); },
     splash(speed) { puff(800 + Math.random() * 450, 0.32, Math.min(0.24, 0.06 + speed * 0.012)); },
     bump() { puff(220, 0.25, 0.9); tone("triangle", 120, 50, 0.18, 0.5); },
+    scan() { tone("sine", 660, 880, 0.16, 0.26); tone("sine", 1100, 1320, 0.52, 0.22, 0.09); },
     gem() { [880, 1175, 1568].forEach((f, i) => tone("sine", f, f, 0.3, 0.22, i * 0.06)); },
     discover() { [262, 392, 523, 659].forEach((f, i) => tone("triangle", f, f, 0.9, 0.2, i * 0.13)); },
     hum(v) { if (!muted) hum?.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },

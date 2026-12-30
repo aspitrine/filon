@@ -189,13 +189,26 @@ layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) i
 layout(location=3) in vec4 ps; layout(location=4) in vec4 cs; layout(location=5) in vec4 ce;
 uniform mat4 vp,pose; uniform float time;
 vec2 spun(vec2 v,float a){ return mat2(cos(a),sin(a),-sin(a),cos(a))*v; }
+// Même rotation rigide pour la géométrie, les normales et les ombres.
+vec3 vehicle(vec3 a, float point){
+  if(mu.x>=32. && ce.w>=8.){
+    vec3 hub=point*vec3(p.x>0.?.95:-.93,.43,sign(p.z)*.80);
+    a-=hub;
+    a.xy=spun(a.xy,(fract(ce.w)-.5)*6.2831853);
+    if(p.x>0.) a.xz=spun(a.xz,(floor(ce.w)-64.)*.01);
+    a+=hub;
+  }
+  a.xy=spun(a.xy,cs.z);
+  a.zy=spun(a.zy,cs.w);
+  return a;
+}
 vec3 place(vec3 a){
   // Rotor d'éolienne : tour complet autour de l'axe avant, à la hauteur cs.w.
   // Au-delà de 6,5, la pièce s'aplatit avant de tourner : un objet dressé en enseigne.
-  if(ce.w>6.5) a.y*=.25;
-  if(ce.w>5.5) a.yz=spun(a.yz-vec2(cs.w,0),cs.z)+vec2(cs.w,0);
+  if(ce.w>6.5 && ce.w<7.5) a.y*=.25;
+  if(ce.w>5.5 && ce.w<7.5) a.yz=spun(a.yz-vec2(cs.w,0),cs.z)+vec2(cs.w,0);
   // Même inclinaison pour la carrosserie et son ombre portée.
-  else if(ce.w>4.5) a+=vec3(-p.y*cs.z*.5,p.x*cs.z+p.z*cs.w,-p.y*cs.w*.5);
+  else if(ce.w>4.5) a=vehicle(a,1.);
   vec3 q=vec3(cs.x*a.x-cs.y*a.z,a.y,cs.y*a.x+cs.x*a.z)*ps.w;
   if(ce.w>.5&&ce.w<1.5){
     // Plante : le tronc ploie lentement, les feuilles frémissent.
@@ -207,12 +220,13 @@ const OBJ_VS = COMMON + PLACE_VS + `
 out vec3 P,N,L,M,C; out vec3 T; flat out vec4 K;
 void main(){ vec3 m=n; bool car=ce.w>4.5; vec4 k=cs;
   // Véhicule : tangage et roulis.
-  if(ce.w>5.5){ if(ce.w>6.5) m.y*=4.; m.yz=spun(m.yz,cs.z); k.zw=vec2(1); }
-  else if(car){ m=normalize(n+vec3(-cs.z*n.y,cs.z*n.x+cs.w*n.z,-cs.w*n.y)); k.zw=vec2(1); }
+  if(ce.w>5.5 && ce.w<7.5){ if(ce.w>6.5) m.y*=4.; m.yz=spun(m.yz,cs.z); k.zw=vec2(1); }
+  else if(car){ m=vehicle(n,0.); k.zw=vec2(1); }
   P=(pose*vec4(ps.xyz+place(p),1)).xyz; N=mat3(pose)*vec3(cs.x*m.x-cs.y*m.z,m.y,cs.y*m.x+cs.x*m.z);
-  L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(mu.x>16.5) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
+  float material=mod(mu.x,32.);
+  L=p; M=n; C=ce.rgb; T=vec3(mu.y,0.,ps.w); if(material>16.5) T.xy=vec2(mod(mu.y,2.),step(2.,mu.y));
   if(mu.x==12.||mu.x==16.) T.xy=vec2(floor(mu.y)*.001,fract(mu.y));
-  K=vec4(mu.x,k.z,k.w,car?0.:ce.w); gl_Position=vp*vec4(P,1); }`;
+  K=vec4(material,k.z,k.w,car?0.:ce.w); gl_Position=vp*vec4(P,1); }`;
 // Deux variantes : `CARDS` pour les cartes de feuillage découpées, l'autre pour les matières pleines. Sans `discard`,
 // la carte graphique écarte d'elle-même les surfaces cachées avant de les calculer.
 const OBJ_FS = COMMON + SHADE + `

@@ -135,6 +135,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #detail { background: #191c1f; padding: 14px; } #detail .ic.big { width: 120px; height: 120px; margin: 0 auto 6px; } #detail p { margin: 5px 0 10px; color: #cfcfca; font-size: .95rem; }
 
 #inv, #signD { width: min(760px, 96vw); } #inv .slot b { font-size: 1.02rem; font-weight: 650; } #inv .slot { min-height: 110px; }
+#scanD { width: min(610px, 96vw); }
+#scanChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 7px; }
+#scanChoices button { display: flex; gap: 10px; align-items: center; text-align: left; background: var(--cell); border: 1px solid var(--line); padding: 10px; border-radius: 5px; }
+#scanChoices small { display: block; color: var(--soft); }
+#scanChoices button:hover, #scanChoices button[aria-pressed=true] { border-color: var(--gold); }
+#clearScan { margin-top: 12px; }
+#legend button { background: transparent; padding: 2px 0; border: 0; text-align: left; }
+#legend button:hover, #mapScan { color: var(--gold); }
 #mapD { width: min(1000px, 96vw); } #mapD .in { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; }
 #big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
@@ -225,6 +233,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div id="tools">
     <button id="bBuild" aria-label="Construire" title="Construire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l4 4M4 20l9-9M12 4l8 8 2-2-8-8Z"/></svg></button>
     <button id="bInv" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+    <button id="bScan" aria-label="Scanner" title="Scanner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 21 3"/></svg></button>
     <button id="bMap" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
     <button id="bStats" aria-label="Production" title="Production"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6"/></svg></button>
     <button id="bZone" aria-label="Zone" title="Zone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2"/></svg></button>
@@ -290,9 +299,14 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
 <dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
+<dialog id="scanD" aria-labelledby="scanT"><header><h2 id="scanT">Scanner de gisements</h2><button class="x">Fermer <kbd data-act="scan"></kbd></button></header>
+  <div class="in"><p class="soft">Les signaux restent visibles sur la boussole et la carte pendant 60 s.</p>
+    <div id="scanChoices"></div><button id="clearScan" class="go alt" hidden>Effacer le scan</button>
+  </div>
+</dialog>
 <dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><div id="mapZoom"><button class="go alt" id="mapOut" aria-label="Zoom arrière">−</button><button class="go alt" id="mapCenter">Centrer</button><button class="go alt" id="mapIn" aria-label="Zoom avant">+</button></div><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
   <div class="in"><canvas id="big" width="1024" height="1024" tabindex="0" autofocus role="application" aria-label="Carte de l'île, nord en haut. Flèches pour déplacer le curseur, Entrée pour poser un repère."></canvas><div>
-    <h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
+    <div id="mapScan" role="status"></div><h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
     <div id="markEdit" hidden><div id="tints"></div><div class="row"><button class="go alt" id="markFollow">Suivre</button><button class="go alt" id="markDrop">Supprimer</button></div></div>
     <div class="row"><button class="go alt" id="markHere">Repère ici</button></div>
     <h3>Explorer</h3><ul class="legend" id="tally"></ul><h3>Légende</h3><ul class="legend" id="legend"></ul><h3>Améliorations trouvées</h3><ul class="legend" id="ups"></ul></div></div></dialog>

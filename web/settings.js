@@ -6,7 +6,7 @@ const ACTIONS = [
   ["up", "Avancer", "KeyW"], ["down", "Reculer", "KeyS"], ["left", "Aller à gauche", "KeyA"], ["right", "Aller à droite", "KeyD"],
   ["run", "Courir", "ShiftLeft"], ["jump", "Sauter, propulseur", "Space"], ["crouch", "Glisser, plonger", "KeyC"],
   ["use", "Utiliser, extraire", "KeyE"], ["build", "Construire", "KeyQ"], ["rotate", "Tourner", "KeyR"], ["height", "Hauteur des convoyeurs et passerelles", "KeyT"],
-  ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyX"], ["ship", "Expédier la commande", "Enter"],
+  ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyJ"], ["scan", "Scanner un minerai", "KeyX"], ["ship", "Expédier la commande", "Enter"],
   ["zone", "Zone : démonter, copier", "KeyN"], ["plans", "Plans enregistrés", "KeyL"],
   ["inv", "Inventaire", "Tab"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
   ["stats", "Production", "KeyP"],
@@ -25,6 +25,7 @@ function defaultKeys() { for (const [a, , code] of ACTIONS) binds[a] = code; }
   let s = {};
   try { s = JSON.parse(localStorage.getItem("filon.settings")) ?? {}; } catch {}
   for (const k in DEFAULTS) if (Number.isFinite(s[k])) prefs[k] = Math.min(RANGE[k][1], Math.max(RANGE[k][0], s[k]));
+  if (s.keys?.cancel === "KeyX" && !("scan" in s.keys)) delete s.keys.cancel;
   const used = new Set();
   const give = (a, code) => { if (typeof code === "string" && /^(@.|[A-Z]\w+)$/.test(code) && !used.has(code) && !reserved({ code })) { binds[a] = code; used.add(code); } };
   for (const [a] of ACTIONS) give(a, s.keys?.[a]);

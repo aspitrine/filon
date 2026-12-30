@@ -29,7 +29,7 @@ function labelKeys() {
   const help = isPad()
     ? gamepadHelp()
     : isTouch()
-      ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Poser / Démonter", "toucher ou bouton d'action (maintenir pour démonter)"], ["Utiliser", "extraire, fouiller, ouvrir, conduire, entrer ou sortir des grottes"], ["Barre du bas", "tourner, hauteur, pipette, copier/coller, défaire"], ["Zone, plans", "boutons du haut"]]
+      ? [["Vue drone", "un doigt déplace, deux zooment"], ["À pied", "pouce gauche marche, droit regarde"], ["Poser / Démonter", "toucher ou bouton d'action (maintenir pour démonter)"], ["Utiliser", "extraire, fouiller, ouvrir, conduire, entrer ou sortir des grottes"], ["Barre du bas", "tourner, hauteur, pipette, copier/coller, défaire"], ["Zone, plans, scanner", "boutons du haut"]]
       : [
         [move, "marcher, conduire"],
         [kk("run"), "courir"],
@@ -45,6 +45,7 @@ function labelKeys() {
         ["Clic molette", "pipette"],
         [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
         [kk("inv"), "inventaire"],
+        [kk("scan"), "scanner un minerai"],
         [kk("map"), "carte, repères"],
         [kk("stats"), "production"],
         [kk("drone"), "vue drone"],
@@ -384,6 +385,10 @@ function describe() {
   if (f[EXTRA + 51] === 3) return `<strong>Gisement souterrain : ${ITEM[f[EXTRA + 58]].toLowerCase()}</strong> · ${use("maintenir pour extraire")}`;
   if (f[EXTRA + 51]) return use((f[EXTRA + 51] === 1 ? "maintenir pour extraire la géode" : "maintenir pour fouiller la foreuse") + " · " + f[EXTRA + 59] + " × " + ITEM[f[EXTRA + 58]]);
   if (below()) return "";
+  if (P(18) && P(27)) {
+    if (P(27) === 1) return ok("Petite pierre · passage possible");
+    return bad(["", "", "Gros rocher · contournez", "Cactus · contournez", "Tronc · contournez", "Eau profonde · risque de perdre le buggy", "Pente trop raide · contournez"][P(27)]);
+  }
   if (P(18)) return isTouch() ? use("descendre") : isPad() ? `<kbd>${padGlyph("x")}</kbd> descendre · <kbd>↓</kbd> ranger le véhicule` : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
   // En tactile, le panneau de la zone dit déjà tout, et la place manque.
   if (zoneMode()) return isTouch() ? "" : zoneLine();
@@ -509,6 +514,62 @@ function spots(model, visit) {
   const o = HEADER + game.base(model) * STRIDE;
   for (let i = 0; i < f[FIRST_COUNT + model]; i++) visit(f[o + i * STRIDE], f[o + i * STRIDE + 2], o + i * STRIDE);
 }
+const SCAN_ORES = [
+  [1, "Plaine et biomes"], [2, "Plaine et biomes"], [3, "Plaine et biomes"], [4, "Plaine et biomes"],
+  [20, "Dunes d'ambre"], [21, "Marais"], [22, "Monts gelés"], [23, "Forêt géante"],
+  [37, "Uniquement dans les grottes"],
+];
+let scan = null, scanTimer;
+function clearScan() {
+  clearTimeout(scanTimer);
+  scan = null;
+  $("mapScan").textContent = "";
+  $("clearScan").hidden = true;
+  $("scanChoices").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+}
+function openScanner() {
+  if (surfaceOnly()) return;
+  $("scanChoices").replaceChildren(...SCAN_ORES.map(([id, region]) => {
+    const b = el("button", "", itemIcon(id), el("span", "", ITEM[id], el("small", "", region)));
+    b.setAttribute("aria-pressed", String(scan?.id === id));
+    b.onclick = () => { $("scanD").close(); scanOre(id); };
+    return b;
+  }));
+  $("clearScan").hidden = !scan;
+  open("scanD");
+}
+const scanDistance = ({ x, z }) => Math.hypot(x - f[PLAYER + 24], z - f[PLAYER + 25]);
+const nearestFirst = (a, b) => scanDistance(a) - scanDistance(b);
+function scanOre(id) {
+  const caves = id === 37;
+  const targets = (caves ? [...game.caves] : game.nodes.filter((n) => n.item === id))
+    .sort(nearestFirst).slice(0, caves ? 2 : 3);
+  clearScan();
+  if (!targets.length) { toast("Aucun signal détecté"); return; }
+  scan = { id, targets, color: game.color(id) };
+  scanTimer = setTimeout(clearScan, 60000);
+  sound.scan();
+  const distance = Math.round(scanDistance(targets[0]));
+  const count = targets.length === 1 ? "1 gisement repéré" : targets.length + " gisements repérés";
+  const message = caves
+    ? `Cobalt : uniquement dans les grottes · entrée la plus proche à ${distance} m`
+    : `Scanner : ${ITEM[id].toLowerCase()} le plus proche à ${distance} m (${count})`;
+  toast(message, 4000);
+  $("mapScan").textContent = message;
+  if ($("mapD").open) {
+    mapView.span = MAP_SIZE;
+    panMap(MAP_LOW, MAP_LOW);
+    refreshMap();
+  }
+}
+function scanRing(c, x, y, radius) {
+  c.save();
+  c.beginPath();
+  c.arc(x, y, radius * (1 + 0.2 * Math.sin(performance.now() / 220)), 0, 2 * Math.PI);
+  c.strokeStyle = "#fff"; c.lineWidth = 6; c.stroke();
+  c.strokeStyle = scan.color; c.lineWidth = 4; c.stroke();
+  c.restore();
+}
 function drawCompass() {
   // La toile suit la taille affichée : les lettres gardent leurs proportions sur un écran étroit.
   const c = compass, H = c.canvas.height, W = Math.max(2, Math.round((H * c.canvas.clientWidth) / Math.max(1, c.canvas.clientHeight)));
@@ -519,6 +580,7 @@ function drawCompass() {
   for (const m of VEHICLES) spots(m, (x, z) => { still += `|${x},${z}`; });
   if (sought) still += `|${sought.id},${sought.why}`;
   still += `|${markRev}|${below()}`;
+  if (scan) still += "|" + performance.now();
   if (cache.compass === still) return;
   cache.compass = still;
   const facing = Math.atan2(f[60], -f[62]) * deg, wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -565,6 +627,22 @@ function drawCompass() {
     c.fillText(`${Math.round(Math.hypot(sought.x - px, sought.z - pz))} m`, x, 88);
   }
   c.globalAlpha = 1;
+  if (scan) {
+    const targets = scan.targets.sort(nearestFirst);
+    // Dessiner le plus proche en dernier pour garder sa distance lisible.
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const t = targets[i], angle = Math.atan2(t.x - px, pz - t.z) * deg;
+      const pos = at(angle);
+      if (pos === null && i > 0) continue;
+      const x = Math.max(42, Math.min(W - 42, pos ?? (wrap(angle - facing) < 0 ? 0 : W)));
+      scanRing(c, x, 52, 13);
+      c.fillStyle = scan.color;
+      c.fillRect(x - 5, 47, 10, 10);
+      c.fillStyle = "#14171a"; c.fillRect(x - 40, 69, 80, 25);
+      c.fillStyle = "#fff"; c.font = '600 20px system-ui';
+      c.fillText(`${Math.round(scanDistance(t))} m`, x, 89);
+    }
+  }
 }
 
 // ── Carte ───────────────────────────────────────────────────────────────────
@@ -629,6 +707,10 @@ function refreshMap() {
   c.restore();
   drawTransport(c, X, Y);
   drawMarks(c, X, Y);
+  if (scan) for (const t of scan.targets) {
+    dot(t.x, t.z, 7, scan.color, "#fff");
+    scanRing(c, X(t.x), Y(t.z), 22);
+  }
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
@@ -636,7 +718,12 @@ function fillMapSide() {
   const places = f[PLAYER + 14];
   $("tally").replaceChildren(...PLACE.map(([name, color], i) => ((places >> i) & 1 ? line(color, name) : line("#3a4046", "Région inconnue"))), line("#5ff0d6", "Épaves", `${ones(f[PLAYER + 12])} / ${game.wrecks.length}`), line("#6fd8ff", "Cristaux", `${f[PLAYER + 13]} / ${game.gems}`));
   const { count } = game.halts(), halted = HALT.map((h, why) => { if (!why) return ""; const li = line("", h.name, count[why] || ""); li.firstChild.replaceWith(haltIcon(why)); return li; });
-  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#ffcb70", "Grotte"), line("#f1efea", "Véhicules"), ...[...new Set(game.nodes.map((n) => n.item))].map((i) => line(game.color(i), ITEM[i])), ...transportLegend(line), ...halted);
+  $("legend").replaceChildren(line("#f59331", "Base et machines"), line("#ffcb70", "Grotte"), line("#f1efea", "Véhicules"), ...SCAN_ORES.map(([id]) => {
+    const b = el("button", "", ITEM[id]);
+    b.title = "Scanner : " + ITEM[id];
+    b.onclick = () => scanOre(id);
+    return line(game.color(id), b);
+  }), ...transportLegend(line), ...halted);
   const got = UPGRADE.filter((_, i) => (f[PLAYER + 12] >> i) & 1);
   $("ups").replaceChildren(...(got.length ? got.map(([a, b]) => el("li", "", `${a} : ${b}`)) : [el("li", "soft", "Aucune pour l'instant. Suivez le losange de la boussole.")]));
 }
@@ -957,7 +1044,7 @@ function showDrone() {
   if (drone) { pad.x = pad.y = 0; pad.run = false; $("stick").hidden = true; }
   forget("touch");
 }
-function begin() { was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
+function begin() { clearScan(); was = null; sought = null; for (const k in cache) delete cache[k]; renderer.reshape(); paintMap(); readMarks(); }
 function fresh() {
   won = false;
   game.reset(crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -1106,7 +1193,7 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use", tele: "use", port: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
   const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
@@ -1145,6 +1232,7 @@ function bindKeys() {
     else if (a === "use") interact();
     else if (a === "cancel") cancel();
     else if (a === "ship") ship();
+    else if (a === "scan") openScanner();
     else if (a === "map") openMap();
     else if (a === "stats") openStats();
     else return;
@@ -1345,6 +1433,8 @@ function bindButtons() {
   $("drone").onclick = () => { setDrone(!drone); $("drone").blur(); };
   $("bBuild").onclick = openBuild;
   $("bInv").onclick = () => open("inv");
+  $("bScan").onclick = openScanner;
+  $("clearScan").onclick = () => { clearScan(); $("scanD").close(); };
   $("bMap").onclick = openMap;
   $("bStats").onclick = openStats;
   bindFlows();
@@ -1417,18 +1507,22 @@ function holdGesture(elapsed) {
 /** Sons et annonces déclenchés par les compteurs du joueur. */
 let nextSplash = 0;
 function react() {
-  const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
+  const P = (i) => f[PLAYER + i], now = { buggy: P(18) && P(20) === BUGGY, steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
     if (!below() && now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
     const wading = P(18) > 0 && now.swim;
+    if (was.buggy && !P(18) && now.swim) {
+      sound.splash(18);
+      toast("Le buggy a coulé. Rejoignez la rive à la nage.", 3500);
+    }
     if (wading && Math.abs(P(21)) > 1 && performance.now() >= nextSplash) {
       sound.splash(Math.abs(P(21)));
       nextSplash = performance.now() + 180 + Math.random() * 80;
     }
     if (!wading && now.swim && !was.swim) sound.step(true);
-    if (!wading && now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
+    if (!wading && now.bumps !== was.bumps) sound.bump();
     if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
     if (now.rescues !== was.rescues) { panel()?.close(); digging = grabbing = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
     const met = now.places & ~was.places;

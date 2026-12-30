@@ -8,14 +8,17 @@ pub struct Memo {
     held: Bld,
     /// Machine dont les réglages sont copiés (`kind` 0 : aucune).
     clip: Bld,
+    spin: [f32; 8], steer: [f32; 8],
     hist: History,
     zone: Zone,
     /// Cases à découper en rectangles (voir `pull_rect`).
     mark: [u32; 512],
 }
-pub const NO_MEMO: Memo = Memo { held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY, zone: NO_ZONE, mark: [0; 512] }
+pub const NO_MEMO: Memo = Memo { spin: [0.0; 8], steer: [0.0; 8], held: NO_BLD, clip: NO_BLD, hist: NO_HISTORY, zone: NO_ZONE, mark: [0; 512] }
 
 pub fn wipe(mut w: World) {
+    w.memo.spin = [0.0; 8]
+    w.memo.steer = [0.0; 8]
     w.memo.held = NO_BLD
     w.memo.clip = NO_BLD
     w.memo.zone = NO_ZONE

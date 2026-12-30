@@ -168,12 +168,14 @@ fn draw_cache(w: World, mut out: [f32], base: Base, kind: u32) {
     }
 }
 
-/// Filon de cobalt, exploitable à la main à volonté.
+/// Filon de cobalt, exploitable à la main à volonté. Grand amas, éclat flottant et halo : visible dès l'entrée.
 fn draw_vein(w: World, mut out: [f32], base: Base) {
     let p = vein_at(w.cave)
-    let color = item_color(COBALT_ORE)
-    emit(mut out, base, M_QUARTZ_PATCH, Inst { p, color, glow: 1.5 })
-    put_light(mut out, LIGHTS + 4 + out[LIGHTS].to_u64() * 8, p.add(v(0.0, 1.8, 0.0)), 8.5, v(0.4, 1.6, 5.0), 0.0)
+    emit(mut out, base, M_QUARTZ_PATCH, Inst { p, scale: 1.95, color: v(0.10, 0.42, 1.0), glow: 2.2 })
+    let (s, c) = (w.t * 1.1).sin_cos()
+    let above = p.add(v(0.0, 2.0 + 0.14 * (w.t * 2.4).sin(), 0.0))
+    emit(mut out, base, M_SHARD, Inst { p: above, scale: 2.4, c, s, color: v(0.14, 0.52, 1.0), glow: 2.5 })
+    put_light(mut out, LIGHTS + 4 + out[LIGHTS].to_u64() * 8, p.add(v(0.0, 2.2, 0.0)), 13.0, v(0.45, 2.1, 6.5), 0.0)
     out[LIGHTS] += 1.0
 }
 
