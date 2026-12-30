@@ -40,7 +40,7 @@ const LEVEL = ["au sol", "1er étage", "2e étage"];
 const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage", "Acier", "Premier lancement", "Électronique", "Informatique", "Voiles solaires", "Station habitée"];
 /** Les améliorations des commandes sans fin, dans l'ordre de Blood : nom, et ce qu'un niveau ajoute. */
 const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énergie", "de production"], ["Foreuses", "de rendement"], ["Batteries", "de réserve"], ["Propulseur", "d'autonomie"], ["Véhicules", "de vitesse"], ["Base", "de courant"]];
-const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, tubes, châssis et batteries débloqués", "Stator et moteur débloqués",
+const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, châssis, batteries et téléporteur débloqués", "Moteur, convoyeur rapide, foreuse avancée et drones débloqués",
   "Quartz, verre et circuits débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255;

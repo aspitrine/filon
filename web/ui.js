@@ -566,14 +566,15 @@ function paintMap() {
   }
   relief.getContext("2d").putImageData(image, 0, 0);
 }
+// Le brouillard de la carte, une case par pixel : seule l'opacité change ensuite.
+const fog = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), cloud = new ImageData(64, 64);
+for (let i = 0; i < 4096; i++) cloud.data.set([24, 28, 32], i * 4);
 function refreshMap() {
   const c = $("big").getContext("2d"), W = 1024, k = W / 512, X = (x) => (x + 208) * k;
   c.imageSmoothingQuality = "high";
   c.drawImage(relief, 32, 32, 256, 256, 0, 0, W, W);
   const seen = game.seen(), known = (x, z) => seen[Math.floor((z + 208) / 8) * 64 + Math.floor((x + 208) / 8)] > 0;
-  const fog = document.createElement("canvas"), g = fog.getContext("2d"), cloud = new ImageData(64, 64);
-  fog.width = fog.height = 64;
-  for (let i = 0; i < 4096; i++) cloud.data.set([24, 28, 32, seen[i] ? 0 : 244], i * 4);
+  for (let i = 0; i < 4096; i++) cloud.data[i * 4 + 3] = seen[i] ? 0 : 244;
   const stopped = game.halts().list;
   const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
   for (const n of game.nodes) if (known(n.x, n.z)) dot(n.x, n.z, n.rich ? 11 : 8, game.color(n.item), "#f1efea");
@@ -581,7 +582,7 @@ function refreshMap() {
   for (const m of LINES) spots(m, (x, z) => c.fillRect(X(x) - 1.5, X(z) - 1.5, 3, 3));
   c.fillStyle = "#f59331";
   for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
-  g.putImageData(cloud, 0, 0);
+  fog.getContext("2d").putImageData(cloud, 0, 0);
   c.drawImage(fog, 0, 0, W, W);
   game.caves.forEach(({ x, z }, i) => {
     if (!(f[EXTRA + 49] & (2 << i))) return;
