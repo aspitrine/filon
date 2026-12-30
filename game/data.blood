@@ -286,10 +286,10 @@ pub fn order(i: u32) -> Three {
 @derive(Copy)
 pub struct Node { x: i32, y: i32, item: u32 }
 /// À partir de `POOR`, les gisements sont riches : la foreuse y sort deux minerais à la fois.
-pub const NODES: u64 = 36
+pub const NODES: u64 = 44
 pub const POOR: u64 = 16
 /// Gisements de 3 × 3 cases, repérés par leur centre. La base occupe le milieu (48, 48).
-pub const NODE: [Node; 36] = [
+pub const NODE: [Node; 44] = [
     Node { x: 33, y: 46, item: 1 }, Node { x: 34, y: 54, item: 1 }, Node { x: 62, y: 39, item: 1 },
     Node { x: 24, y: 38, item: 1 }, Node { x: 78, y: 62, item: 1 }, Node { x: 50, y: 12, item: 1 },
     Node { x: 45, y: 31, item: 2 }, Node { x: 53, y: 27, item: 2 }, Node { x: 20, y: 70, item: 2 },
@@ -309,4 +309,9 @@ pub const NODE: [Node; 36] = [
     Node { x: 75, y: 157, item: OIL }, Node { x: 34, y: 152, item: OIL },
     Node { x: 41, y: -95, item: BAUXITE }, Node { x: 62, y: -58, item: BAUXITE },
     Node { x: -94, y: 54, item: RESIN }, Node { x: -70, y: 19, item: RESIN },
+    // Gisements intermédiaires le long des quatre vallées entre la plaine et les biomes.
+    Node { x: 112, y: 42, item: IRON_ORE }, Node { x: 132, y: 58, item: COPPER_ORE },
+    Node { x: -48, y: 42, item: IRON_ORE }, Node { x: -58, y: 56, item: COAL },
+    Node { x: 42, y: -14, item: COAL }, Node { x: 56, y: -38, item: IRON_ORE },
+    Node { x: 42, y: 112, item: COPPER_ORE }, Node { x: 58, y: 132, item: LIMESTONE },
 ]
