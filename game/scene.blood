@@ -742,7 +742,7 @@ fn status(w: World, mut out: [f32]) {
 }
 
 /// La case voisine alimente-t-elle (x, y) en allant vers `m` ?
-fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
+pub fn feeds(w: World, x: i32, y: i32, z: u32, m: u32) -> bool {
     let id = at_level(w, x - dx(m), y - dy(m), z)
     if id == 0 { return false }
     let b = w.blds[(id - 1).to_u64()]

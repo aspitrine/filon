@@ -2536,7 +2536,7 @@ function describe() {
     if (step === 3) return `${name}${elevated ? up : ""} · ${bad("matériaux insuffisants")}`;
     if (step === 2) return `${name}${elevated ? up : ""} · ${bad(tool === DRONE_PORT && f[TALLY + DRONE_PORT] >= PORT_MAX ? `${PORT_MAX} ports au plus` : { [MINER]: "à poser sur un gisement", [MINER2]: "à poser sur un gisement", [BELT]: "passage bloqué", [FAST_BELT]: "passage bloqué", [BOAT]: "à mettre à l'eau", [WIND]: "il faut une pente douce, au sec et libre", [BUGGY]: "terrain trop encombré", [WALKWAY]: "place occupée ou terrain trop haut", [STAIRS]: "il faut deux étages libres, et trois marches au plus" }[tool] ?? "il faut un sol plat et libre")}`;
     if (ALOFT.includes(tool)) return `${name}${up}${drone ? ` · ${act} pour poser` : ""}`;
-    if (f[EXTRA + 4]) return `${name} · ${act} pour ${tool === MINER2 ? "remplacer cette foreuse" : "accélérer ce tronçon"}`;
+    if (f[EXTRA + 4]) return `${name} · ${act} pour remplacer cette foreuse`;
     if (isBelt(tool)) return f[53] ? `${name} · ${f[50]} case${f[50] > 1 ? "s" : ""}${up}` : `${name} · ${act} sur le départ${elevated ? " au sol" : ""}${up}`;
     const here = SOURCES.includes(tool) ? ` · ${ok(`≈ ${Math.round(f[EXTRA + 10])} MW ici`)}` : f[71] && RAISED.includes(tool) ? up : "";
     return drone || here ? `${name}${here}${drone ? ` · ${act} pour poser` : ""}` : "";

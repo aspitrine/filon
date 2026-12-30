@@ -127,18 +127,67 @@ pub fn aim(mut w: World) {
     w.path_state = if !fits(w, w.tool, x, y, z) { 2 } else if can_pay(w, cost(w.tool), 1) { 1 } else { 3 }
 }
 
+fn incoming_of(w: World, b: Bld) -> u32 {
+    if feeds(w, b.x, b.y, b.z, b.dir) { return b.dir }
+    let left = feeds(w, b.x, b.y, b.z, (b.dir + 1) % 4)
+    let right = feeds(w, b.x, b.y, b.z, (b.dir + 3) % 4)
+    if left == right { b.dir } else if left { (b.dir + 1) % 4 } else { (b.dir + 3) % 4 }
+}
+
+fn cross_dir(w: World, b: Bld) -> u32 {
+    let a = if (b.opt >> (w.dir % 2)) & 1 == 0 { w.dir % 2 } else { 1 - (w.dir % 2) }
+    let d0 = if w.dir % 2 == a { w.dir } else { a }
+    let d1 = back(d0)
+    if !feeds(w, b.x, b.y, b.z, d0) && feeds(w, b.x, b.y, b.z, d1) { d1 } else { d0 }
+}
+
+fn start_step(w: World, s: Step) -> Step {
+    if w.tool != FAST_BELT || !inside(s.x, s.y) { return s }
+    let id = at_level(w, s.x, s.y, s.z)
+    if id == 0 { return s }
+    let b = w.blds[(id - 1).to_u64()]
+    if b.z != s.z { return s }
+    match b.kind {
+        BELT | FAST_BELT => if b.dir != back(s.from) { Step { dir: b.dir, kind: FAST_BELT, z2: b.z2, ..s } } else { s },
+        LIFT => if b.dir != back(s.from) { Step { dir: b.dir, kind: LIFT, z2: b.z2, ..s } } else { s },
+        CROSS => Step { kind: CROSS, z2: b.z, ..s },
+        _ => s,
+    }
+}
+
+fn can_start_belt(w: World, s: Step) -> bool {
+    if fits(w, BELT, s.x, s.y, s.z) { return true }
+    if w.tool != FAST_BELT || !inside(s.x, s.y) { return false }
+    let id = at_level(w, s.x, s.y, s.z)
+    if id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    if b.z != s.z { return false }
+    match b.kind {
+        BELT | FAST_BELT | LIFT => b.dir != back(s.from)
+        CROSS => true
+        _ => false,
+    }
+}
+
+fn any_step_changes(w: World) -> bool {
+    for i in 0..w.path_n.to_u64() { if step_changes(w, w.path[i]) { return true } }
+    false
+}
+
 fn aim_belt(mut w: World) {
     let ok: bool = false
     if w.laying == 0 {
         if upgrades(w, w.hover) {
-            // L'outil rapide posé sur un convoyeur normal le remplace.
+            // Départ directement sur un convoyeur, élévateur ou croisement à accélérer.
             let b = w.blds[(w.hover - 1).to_u64()]
-            w.path[0] = Step { x: b.x, y: b.y, dir: if b.kind == CROSS && (b.opt & 1) != 0 { 1 } else if b.kind == CROSS { 0 } else { b.dir }, from: b.dir, kind: if b.kind == BELT { FAST_BELT } else { b.kind }, z: b.z, z2: b.z2 }
+            let d = if b.kind == CROSS { cross_dir(w, b) } else { b.dir }
+            let from = if b.kind == BELT { incoming_of(w, b) } else { d }
+            w.path[0] = Step { x: b.x, y: b.y, dir: d, from, kind: if b.kind == BELT { FAST_BELT } else { b.kind }, z: b.z, z2: b.z2 }
             ok = true
         } else {
             let (x, y, d, z) = belt_start(w)
-            w.path[0] = Step { x, y, dir: d, from: d, kind: w.tool, z, z2: z }
-            ok = fits(w, BELT, x, y, z)
+            w.path[0] = start_step(w, Step { x, y, dir: d, from: d, kind: w.tool, z, z2: z })
+            ok = can_start_belt(w, w.path[0])
         }
         w.path_n = 1
     } else {
@@ -150,19 +199,20 @@ fn aim_belt(mut w: World) {
             w.laying = 2
         }
         if !ok { let _ = trace(mut w, 0) }
+        if ok && !any_step_changes(w) { ok = false }
     }
     let bill: [i32; 48] = [0; 48]
     for i in 0..w.path_n.to_u64() { quote(w, w.path[i], mut bill) }
     w.path_state = if !ok { 2 } else if affords(w, bill) { 1 } else { 3 }
 }
 
-/// Bâtiment où le tracé s'arrête. L'outil rapide visant un convoyeur normal va jusque sur lui.
+/// Bâtiment où le tracé s'arrête. L'outil rapide visant une voie va jusque sur elle.
 fn goal_of(w: World) -> u32 {
-    if w.tool == FAST_BELT && w.hover != 0 && w.blds[(w.hover - 1).to_u64()].kind == BELT { 0 } else { w.hover }
+    if w.tool == FAST_BELT && w.hover != 0 && is_carrier(w.blds[(w.hover - 1).to_u64()].kind) { 0 } else { w.hover }
 }
 
 fn route(mut w: World) -> bool {
-    trace(mut w, 0) && turned_right(w) || trace(mut w, 1) && turned_right(w) || detour(mut w) && turned_right(w)
+    follow_belt(mut w) && turned_right(w) || trace(mut w, 0) && turned_right(w) || trace(mut w, 1) && turned_right(w) || detour(mut w) && turned_right(w)
 }
 /// `laying` vaut 2 quand le joueur a choisi l'orientation de la dernière case : c'est alors `dir`.
 fn turned_right(w: World) -> bool { w.laying != 2 || w.path[(w.path_n - 1).to_u64()].dir == w.dir }
@@ -179,8 +229,66 @@ fn belt_start(w: World) -> (i32, i32, u32, u32) {
             let d = if w.dir == back(b.dir) { b.dir } else { w.dir }
             return (b.x + dx(d), b.y + dy(d), d, b.z)
         }
+        if b.kind == ROUTER {
+            return (b.x + dx(w.dir), b.y + dy(w.dir), w.dir, b.z)
+        }
     }
     (w.hx, w.hy, w.dir, w.height)
+}
+
+/// Suit une ligne de convoyeurs déjà posée depuis `(sx, sy, sz)` jusqu'à la case ou la machine visée,
+/// à travers virages, élévateurs et croisements.
+fn follow_belt(mut w: World) -> bool {
+    if w.tool != FAST_BELT { return false }
+    let goal = goal_of(w)
+    let x = w.sx
+    let y = w.sy
+    let z = w.sz
+    let from = w.sdir
+    w.path_n = 0
+    for n in 0..MAX_PATH {
+        if !inside(x, y) { return false }
+        let id = at_level(w, x, y, z)
+        if id == 0 { return false }
+        let b = w.blds[(id - 1).to_u64()]
+        if b.z != z { return false }
+        let step = match b.kind {
+            BELT | FAST_BELT => {
+                if b.dir == back(from) { return false }
+                Step { x, y, dir: b.dir, from, kind: FAST_BELT, z: b.z, z2: b.z2 }
+            }
+            LIFT => {
+                if b.dir == back(from) { return false }
+                Step { x, y, dir: b.dir, from, kind: LIFT, z: b.z, z2: b.z2 }
+            }
+            CROSS => Step { x, y, dir: from, from, kind: CROSS, z: b.z, z2: b.z },
+            _ => return false,
+        }
+        for k in 0..n {
+            let p = w.path[k]
+            if p.x == x && p.y == y && p.z == z && (b.kind != CROSS || p.dir % 2 == step.dir % 2) { return false }
+        }
+        w.path[n] = step
+        w.path_n = (n + 1).to_u32()
+        let nx = x + dx(step.dir)
+        let ny = y + dy(step.dir)
+        let nz = step.z2
+        if goal == 0 {
+            if if w.hover != 0 { id == w.hover } else { x == w.hx && y == w.hy } { return true }
+        } else if covers(w, goal, nx, ny) {
+            let g = w.blds[(goal - 1).to_u64()]
+            let out = has_exit(g.kind) && exit_x(g) == nx && exit_y(g) == ny
+            if nz == g.z && !out && !(is_belt(g.kind) && g.dir == back(step.dir)) && (g.kind != SORTER || g.dir == step.dir) {
+                return true
+            }
+            return false
+        }
+        x = nx
+        y = ny
+        z = nz
+        from = step.dir
+    }
+    false
 }
 
 /// Un convoyeur droit peut être enjambé à angle droit, à son propre étage.
@@ -232,6 +340,14 @@ fn settle(mut w: World) -> bool {
         if g.kind == SORTER && g.dir != e.dir { ok = false }
     }
     w.path[0].z = w.sz
+    if goal_of(w) == 0 && w.hover != 0 {
+        let h = w.blds[(w.hover - 1).to_u64()]
+        if is_carrier(h.kind) && w.path[n - 1].x == h.x && w.path[n - 1].y == h.y {
+            if n > 1 { w.path[n - 2].z2 = h.z }
+            w.path[n - 1].z = if n > 1 { h.z } else { w.sz }
+            end_z = h.z2
+        }
+    }
     w.path[n - 1].z2 = end_z
     for i in 0..n {
         let s = w.path[i]
@@ -257,17 +373,35 @@ fn settle(mut w: World) -> bool {
 fn near(w: World, x: i32, y: i32) -> u64 { ((y - w.sy + WINDOW / 2) * WINDOW + x - w.sx + WINDOW / 2).to_u64() }
 fn in_window(w: World, x: i32, y: i32) -> bool { (x - w.sx).abs() < WINDOW / 2 && (y - w.sy).abs() < WINDOW / 2 && inside(x, y) }
 
+fn detour_end(w: World, x: i32, y: i32, z: u32) -> bool {
+    if clear(w, x, y, z, z) { return true }
+    if w.tool != FAST_BELT || !inside(x, y) { return false }
+    let id = at_level(w, x, y, z)
+    if id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    b.z == z && b.z2 == z && (is_belt(b.kind) || b.kind == CROSS)
+}
+
+fn detour_step(w: World, x: i32, y: i32, z: u32, dir: u32) -> bool {
+    if clear(w, x, y, z, z) { return true }
+    if w.tool != FAST_BELT || !inside(x, y) { return false }
+    let id = at_level(w, x, y, z)
+    if id == 0 { return false }
+    let b = w.blds[(id - 1).to_u64()]
+    b.z == z && b.z2 == z && is_belt(b.kind) && b.dir == dir
+}
+
 /// Plus court chemin qui contourne les obstacles de l'étage, en préférant les lignes droites.
 fn detour(mut w: World) -> bool {
     let z = w.height
     let goal = goal_of(w)
-    if !clear(w, w.sx, w.sy, z, z) { return false }
+    if !detour_end(w, w.sx, w.sy, z) { return false }
     for i in 0..(WINDOW * WINDOW).to_u64() { w.dist[i] = 0 }
     // On part de l'arrivée : `dist` vaut alors la distance restante, plus un.
     let head: u64 = 0
     let tail: u64 = 0
     if goal == 0 {
-        if !in_window(w, w.hx, w.hy) || !clear(w, w.hx, w.hy, z, z) { return false }
+        if !in_window(w, w.hx, w.hy) || !detour_end(w, w.hx, w.hy, z) { return false }
         w.dist[near(w, w.hx, w.hy)] = 1
         w.queue[0] = near(w, w.hx, w.hy).to_u32()
         tail = 1
@@ -280,7 +414,8 @@ fn detour(mut w: World) -> bool {
                 let x = b.x + dx(d) * (h + 1) + dy(d) * (k - h)
                 let y = b.y + dy(d) * (h + 1) + dx(d) * (k - h)
                 let out = has_exit(b.kind) && exit_x(b) == x && exit_y(b) == y
-                if out || b.kind == SORTER && d != back(b.dir) || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !clear(w, x, y, lo, hi) || is_belt(b.kind) && b.dir == d { continue }
+                let room = clear(w, x, y, lo, hi) || overlays(w, at_level(w, x, y, z), Step { x, y, dir: back(d), from: back(d), kind: if z != b.z { LIFT } else { FAST_BELT }, z, z2: b.z }, true)
+                if out || b.kind == SORTER && d != back(b.dir) || w.laying == 2 && back(d) != w.dir || !in_window(w, x, y) || !room || is_belt(b.kind) && b.dir == d { continue }
                 w.dist[near(w, x, y)] = 1
                 w.queue[tail] = near(w, x, y).to_u32()
                 tail += 1
@@ -295,7 +430,7 @@ fn detour(mut w: World) -> bool {
         for d in 0..4u32 {
             let x = c % WINDOW - WINDOW / 2 + w.sx + dx(d)
             let y = c / WINDOW - WINDOW / 2 + w.sy + dy(d)
-            if !in_window(w, x, y) || w.dist[near(w, x, y)] != 0 || !clear(w, x, y, z, z) { continue }
+            if !in_window(w, x, y) || w.dist[near(w, x, y)] != 0 || !detour_step(w, x, y, z, back(d)) { continue }
             w.dist[near(w, x, y)] = w.dist[c.to_u64()] + 1
             w.queue[tail] = near(w, x, y).to_u32()
             tail += 1
@@ -341,13 +476,13 @@ pub fn click(mut w: World) -> u32 {
     if w.tool == REMOVE { return remove(mut w, false) }
     if w.tool == FLOOR { return floor_click(mut w) }
     aim(mut w)
-    if is_belt(w.tool) && w.laying == 0 && !upgrades(w, w.hover) {
+    if is_belt(w.tool) && w.laying == 0 {
         let s = w.path[0]
-        if w.path_n == 0 || !fits(w, BELT, s.x, s.y, s.z) { return BLOCKED }
+        if w.path_n == 0 || !can_start_belt(w, s) { return BLOCKED }
         w.laying = 1
         w.sx = s.x
         w.sy = s.y
-        w.sdir = s.dir
+        w.sdir = s.from
         w.sz = s.z
         return STARTED
     }
@@ -361,23 +496,25 @@ pub fn click(mut w: World) -> u32 {
         return PLACED
     }
     let goal = goal_of(w)
-    let replaced = w.laying == 0 && upgrades(w, w.hover)
     let n = w.path_n.to_u64()
     let bill: [i32; 48] = [0; 48]
+    let noted: bool = false
     for i in 0..n {
-        if !lay_step(mut w, i, mut bill) {
+        if !lay_step(mut w, i, mut noted, mut bill) {
             settle_bill(mut w, bill)
             return BLOCKED
         }
     }
     settle_bill(mut w, bill)
     w.body.chain = 0
-    if is_belt(w.tool) && !replaced {
-        // Arrivé dans le vide, on enchaîne ; arrivé dans un bâtiment, le tracé est fini.
+    if is_belt(w.tool) {
+        // Arrivé dans le vide ou sur une ligne encore lente, on enchaîne ; sinon le tracé est fini.
         let e = w.path[n - 1]
         let nx = e.x + dx(e.dir)
         let ny = e.y + dy(e.dir)
-        w.laying = if goal == 0 && clear(w, nx, ny, e.z2, e.z2) && n > 1 { 1 } else { 0 }
+        let next_step = Step { x: nx, y: ny, dir: e.dir, from: e.dir, kind: w.tool, z: e.z2, z2: e.z2 }
+        let chain = clear(w, nx, ny, e.z2, e.z2) || can_start_belt(w, next_step) && upgrades(w, at_level(w, nx, ny, e.z2))
+        w.laying = if goal == 0 && chain && n > 1 { 1 } else { 0 }
         w.sx = nx
         w.sy = ny
         w.sdir = e.dir

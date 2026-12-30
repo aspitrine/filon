@@ -362,10 +362,9 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
     take(mut w, BELT)
     assert click_at(mut w, 13, 22) == STARTED && click_at(mut w, 13, 26) == PLACED
     assert w.blds[(at(w, 13, 24) - 1).to_u64()].kind == CROSS && valid_world(w)
-    // Remplacement sur place en rapide (convoyeur + croisement).
+    // Remplacement sur place en rapide (convoyeur + croisement, en un tracé).
     take(mut w, FAST_BELT)
-    assert click_at(mut w, 11, 24) == PLACED && valid_world(w)
-    assert click_at(mut w, 13, 24) == PLACED && valid_world(w)
+    assert click_at(mut w, 11, 24) == STARTED && click_at(mut w, 13, 24) == PLACED && valid_world(w)
 
     // Coffre rempli à plein puis vidé, et répartiteur filtré.
     take(mut w, CHEST)

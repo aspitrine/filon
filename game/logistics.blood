@@ -5,6 +5,8 @@ namespace filon
 pub fn is_belt(kind: u32) -> bool { kind == BELT || kind == FAST_BELT }
 /// Ce qui porte deux objets et les passe à la case suivante.
 fn carries(kind: u32) -> bool { is_belt(kind) || kind == LIFT }
+/// Voie que le tracé rapide peut recouvrir ou prolonger jusque sur sa case.
+pub fn is_carrier(kind: u32) -> bool { carries(kind) || kind == CROSS }
 /// Aiguillage : un objet à la fois, qu'il dirige vers l'une des cases voisines.
 fn steers(kind: u32) -> bool { kind == ROUTER || kind == SORTER || kind == CROSS }
 /// Ce qui se pose à l'étage choisi, comme un convoyeur.
@@ -370,12 +372,22 @@ pub fn settle_bill(mut w: World, bill: [i32]) {
     for k in 0..ITEMS { if bill[k] != 0 { w.stock[k] = (w.stock[k].to_i32() - bill[k]).to_u32() } }
 }
 
+/// L'étape `s` poserait-elle ou accélérerait-elle quelque chose sur sa case ?
+pub fn step_changes(w: World, s: Step) -> bool {
+    let id = at_level(w, s.x, s.y, s.z)
+    if id == 0 { return true }
+    let was = w.blds[(id - 1).to_u64()]
+    let next = planned(w, s)
+    was.kind != next.kind || was.dir != next.dir || was.opt != next.opt || was.z != next.z || was.z2 != next.z2
+}
+
 /// Une amélioration sur place conserve les objets. Un nouveau croisement remplace le convoyeur.
 fn in_place(was: Bld, next: Bld) -> bool { was.kind != 0 && (next.kind != CROSS || was.kind == CROSS) }
 
 /// Pose l'étape numéro `i` d'un tracé et note son coût. Faux si l'usine est pleine.
-pub fn lay_step(mut w: World, i: u64, mut bill: [i32]) -> bool {
+pub fn lay_step(mut w: World, i: u64, mut noted: bool, mut bill: [i32]) -> bool {
     let s = w.path[i]
+    if !step_changes(w, s) { return true }
     let next = planned(w, s)
     let id = at_level(w, s.x, s.y, s.z)
     let was = if id == 0 { NO_BLD } else { w.blds[(id - 1).to_u64()] }
@@ -395,7 +407,8 @@ pub fn lay_step(mut w: World, i: u64, mut bill: [i32]) -> bool {
     let put = w.blds[slot]
     add(mut bill, price(was), -1)
     add(mut bill, price(put), 1)
-    note(mut w, put, was, i > 0)
+    note(mut w, put, was, noted)
+    noted = true
     // Une longue ligne se matérialise de proche en proche.
     w.age[slot] = -0.05 * i.to_f32()
     true
@@ -411,7 +424,7 @@ pub fn logistics_status(w: World, mut out: [f32]) {
     out[EXTRA + 2] = if b.kind == SORTER && b.item0 != 0 && !routable(b.opt, b.item0) { 1.0 } else { 0.0 }
     out[EXTRA + 3] = if any_quick(b) { 1.0 } else { 0.0 }
     out[EXTRA + 5] = if is_miner(b.kind) { mined(b).to_f32() } else { 0.0 }
-    // L'aperçu remplace-t-il un bâtiment sur place ?
+    // L'aperçu remplace-t-il une foreuse sur place ?
     let s = w.path[0]
-    out[EXTRA + 4] = if w.path_n == 1 && w.laying == 0 && upgrades(w, at_level(w, s.x, s.y, s.z)) { 1.0 } else { 0.0 }
+    out[EXTRA + 4] = if w.tool == MINER2 && w.path_n == 1 && upgrades(w, at_level(w, s.x, s.y, s.z)) { 1.0 } else { 0.0 }
 }

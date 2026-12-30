@@ -283,19 +283,86 @@ test "poser le rapide sur un convoyeur le remplace : orientation et objets reste
     assert push(mut w, 22, 20, 0, IRON)
     take(mut w, FAST_BELT)
     w.dir = 1
-    assert click_at(mut w, 22, 20) == PLACED
+    assert click_at(mut w, 22, 20) == STARTED && click_at(mut w, 22, 20) == PLACED
     let b = bld(w, 22, 20)
     assert b.kind == FAST_BELT && b.dir == 0 && b.item0 == IRON && w.laying == 0
     assert count(w, FAST_BELT) == 1 && count(w, BELT) == 4
     assert have(w, STEEL) == 499 && have(w, PLATE) == start[PLATE.to_u64()] - 5
-    // Un second clic ne le repaie pas : comme pour tout convoyeur, sa sortie est prise.
-    assert click_at(mut w, 22, 20) == BLOCKED && have(w, STEEL) == 499
+    // Un tracé qui ne couvre que des cases déjà rapides est refusé sans repayer.
+    assert click_at(mut w, 21, 20) == STARTED && click_at(mut w, 21, 20) == PLACED && have(w, STEEL) == 498
+    assert click_at(mut w, 21, 20) == STARTED && click_at(mut w, 22, 20) == BLOCKED && have(w, STEEL) == 498
+    take(mut w, FAST_BELT)
     // Un tracé rapide qui repasse sur la ligne la remplace aussi, sans toucher aux objets.
     drag(mut w, FAST_BELT, (18, 20), (26, 20), 0)
     assert count(w, FAST_BELT) == 9 && count(w, BELT) == 0 && count(w, CROSS) == 0
     assert bld(w, 22, 20).item0 == IRON && have(w, STEEL) == 491 && have(w, PLATE) == start[PLATE.to_u64()] - 9
     clear_all(mut w)
     assert same_stock(start, w)
+}
+
+test "un tracé rapide accélère toute une ligne existante d'une machine à l'autre, virages et étages compris" {
+    let w = blank_world()
+    rich(mut w)
+    let start = w.stock
+    // Foreuse → montée à l'étage 2 → virage → descente au sol → croisement → fonderie.
+    let (mx, my) = (NODE[5].x, NODE[5].y)
+    take(mut w, MINER)
+    w.dir = 0
+    assert click_at(mut w, mx, my) == PLACED
+    take(mut w, SMELTER)
+    assert click_at(mut w, mx + 12, my + 6) == PLACED
+    // Une ligne transversale au sol qui sera croisée.
+    drag(mut w, BELT, (mx + 9, my + 4), (mx + 9, my + 8), 1)
+    take(mut w, BELT)
+    assert click_at(mut w, mx, my) == STARTED
+    set_height(mut w, 2)
+    assert click_at(mut w, mx + 5, my) == PLACED && w.laying == 1
+    assert click_at(mut w, mx + 6, my + 5) == PLACED && w.laying == 1
+    set_height(mut w, 0)
+    assert click_at(mut w, mx + 12, my + 6) == PLACED && w.laying == 0
+    assert push(mut w, mx + 2, my, 0, IRON_ORE)
+
+    // Deux clics de la foreuse à la fonderie accélèrent toute la ligne d'un coup, sans toucher à height.
+    take(mut w, FAST_BELT)
+    assert click_at(mut w, mx, my) == STARTED
+    assert click_at(mut w, mx + 12, my + 6) == PLACED && w.laying == 0
+    assert count(w, BELT) == 4 && count(w, FAST_BELT) > 8
+    let up = w.blds[(at_level(w, mx + 2, my, 0) - 1).to_u64()]
+    assert up.kind == LIFT && quick(up, 0) && up.item0 == IRON_ORE
+    let cross = bld(w, mx + 9, my + 6)
+    assert cross.kind == CROSS && quick(cross, 0) && !quick(cross, 1)
+    // Un seul Ctrl+Z remet toute la ligne en convoyeurs normaux, minerai conservé.
+    let steel_after = have(w, STEEL)
+    assert steel_after < 500
+    assert undo(mut w) == REMOVED && have(w, STEEL) == 500 && count(w, FAST_BELT) == 0
+    assert w.blds[(at_level(w, mx + 2, my, 0) - 1).to_u64()].item0 == IRON_ORE
+
+    // On peut aussi partir directement de la première case lente et s'enchaîner par tronçons.
+    take(mut w, FAST_BELT)
+    assert click_at(mut w, mx + 2, my) == STARTED
+    w.hx = mx + 6
+    w.hy = my + 3
+    w.hover = at_level(w, mx + 6, my + 3, 2)
+    aim(mut w)
+    assert click(mut w) == PLACED && w.laying == 1
+    assert click_at(mut w, mx + 12, my + 6) == PLACED && w.laying == 0
+    assert have(w, STEEL) == steel_after
+
+    take(mut w, REMOVE)
+    for x in mx - 2..mx + 15 {
+        for y in my - 2..my + 10 {
+            for z in 0..LEVELS {
+                let id = at_level(w, x, y, z)
+                if id != 0 {
+                    w.hx = x
+                    w.hy = y
+                    w.hover = id
+                    assert click(mut w) == REMOVED
+                }
+            }
+        }
+    }
+    assert have(w, PLATE) == start[PLATE.to_u64()] && have(w, STEEL) == start[STEEL.to_u64()]
 }
 
 test "élévateurs et croisements d'un tracé rapide roulent vite et se remboursent au compte juste" {
@@ -315,9 +382,10 @@ test "élévateurs et croisements d'un tracé rapide roulent vite et se rembours
     // Le convoyeur enjambé reste normal sur son axe.
     assert cross.kind == CROSS && quick(cross, 0) && !quick(cross, 1)
     assert have(w, STEEL) == 500 - 9
-    // Cliquer le croisement avec l'outil rapide accélère l'autre axe.
+    // Tracer ou double-cliquer le croisement avec l'outil rapide accélère l'autre axe.
     take(mut w, FAST_BELT)
-    assert click_at(mut w, 24, 20) == PLACED && quick(bld(w, 24, 20), 1) && have(w, STEEL) == 500 - 10
+    assert click_at(mut w, 24, 20) == STARTED && click_at(mut w, 24, 20) == PLACED
+    assert quick(bld(w, 24, 20), 1) && have(w, STEEL) == 500 - 10
     clear_all(mut w)
     assert same_stock(start, w)
 }
@@ -451,7 +519,7 @@ test "annuler une amélioration conserve les objets et rend la différence de pr
     let start = w.stock
     drag(mut w, BELT, (20, 20), (24, 20), 0)
     take(mut w, FAST_BELT)
-    assert click_at(mut w, 22, 20) == PLACED
+    assert click_at(mut w, 22, 20) == STARTED && click_at(mut w, 22, 20) == PLACED
     assert push(mut w, 22, 20, 0, IRON)
     assert undo(mut w) == REMOVED && bld(w, 22, 20).kind == BELT && bld(w, 22, 20).item0 == IRON
     assert undo(mut w) == REMOVED && same_stock(start, w)
@@ -523,7 +591,7 @@ test "tourner un plan permute les axes rapides et garde les étages et les filtr
         face(mut w, 20, y)
         assert sample(mut w) && w.tool == FAST_BELT
     }
-    assert click_at(mut w, 20, 20) == PLACED && bld(w, 20, 20).opt == 3
+    assert click_at(mut w, 20, 20) == STARTED && click_at(mut w, 20, 20) == PLACED && bld(w, 20, 20).opt == 3
     assert undo(mut w) == REMOVED && bld(w, 20, 20).opt == 2
     select(mut w, 20, 20, 20, 23)
     assert zone_remove(mut w) == REMOVED && same_stock(start, w)
