@@ -17,7 +17,7 @@ pub const MAX_PATH: u64 = 120
 pub const TREES: u64 = 12000
 /// Côté de la fenêtre où l'on cherche un détour.
 pub const WINDOW: i32 = 192
-pub const VERSION: u32 = 5
+pub const VERSION: u32 = 6
 /// Cases parcourues par seconde sur un convoyeur, à deux objets par case au plus.
 pub const BELT_SPEED: f32 = 1.5
 

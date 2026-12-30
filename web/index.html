@@ -147,6 +147,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
 #ups li { grid-template-columns: 1fr; } 
+#fleetChoices:not([hidden]) { display: flex; gap: 6px; margin: 8px 0; }
+#fleetChoices button { flex: 1; padding: 0; min-height: 42px; }
+#fleetChoices [aria-pressed="true"] { background: var(--gold); color: var(--dark); border-color: var(--gold); text-shadow: none; }
+#flights > div { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 #port { width: min(520px, 94vw); } #portStock { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 12px 0; } #portStock li.soft { display: block; } #portNote:empty, #freight:empty { display: none; }
 #tele { width: min(460px, 94vw); } #teleNote:empty { display: none; } #teleNote { margin-bottom: 8px; }
 .dests { display: grid; gap: 6px; } .dests button { display: grid; grid-template-columns: 2em 1fr auto; gap: 10px; align-items: center; min-height: 46px; padding: 0 12px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); }
@@ -333,6 +337,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="in"><p class="soft" id="teleNote"></p><div id="teleList" class="dests"></div></div></dialog>
 <dialog id="port" aria-labelledby="portT"><header><h2 id="portT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><p id="portS"></p><p class="soft" id="portF" role="status"></p>
+    <section id="fleet" hidden><h3 id="fleetT">Drones sur la liaison</h3>
+      <div id="fleetChoices" role="group" aria-labelledby="fleetT"></div>
+      <div class="soft" id="fleetPower"></div><div id="flights"></div>
+    </section>
     <div id="portStock"><section><h3 id="portRT"></h3><ul class="costs" id="portR"></ul></section><section><h3 id="portCT"></h3><ul class="costs" id="portC"></ul></section></div>
     <section id="portDest"><h3>Arrivée</h3><p class="soft" id="portNote"></p><div id="portList" class="dests"></div>
       <div class="row"><button class="go alt" id="portPick">Choisir sur la carte</button><button class="go alt" id="portCut">Couper la liaison</button></div></section></div></dialog>

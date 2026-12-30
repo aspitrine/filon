@@ -98,6 +98,19 @@ pub fn g_from_v3(old: WorldV3, mut w: World) -> u32 { if from_v3(old, mut w) { 1
 pub fn g_size_v4() -> u32 { std.mem.size_of<WorldV4>().to_u32() }
 @export("g_from_v4")
 pub fn g_from_v4(old: WorldV4, mut w: World) -> u32 { if from_v4(old, mut w) { 1 } else { 0 } }
+/// La version 5 garde exactement le même préfixe jusqu'aux ports. La page le copie
+/// directement et nous passe les anciennes fiches à convertir séparément.
+@export("g_ports_offset")
+pub fn g_ports_offset() -> u32 { kept() - (std.mem.size_of<Port>() * MAX_PORTS).to_u32() }
+@export("g_size_v5")
+pub fn g_size_v5() -> u32 { g_ports_offset() + std.mem.size_of<PortsV5>().to_u32() }
+@export("g_from_v5")
+pub fn g_from_v5(old: PortsV5, mut w: World) -> u32 {
+    if w.version != 5 { return 0 }
+    for r in 0..MAX_PORTS { w.ports[r] = upgraded_port(old.ports[r]) }
+    w.version = VERSION
+    1
+}
 @export("g_valid")
 pub fn g_valid(w: World) -> u32 { if valid_world(w) { 1 } else { 0 } }
 /// Calcule le relief et la végétation ; à appeler après `g_reset` ou une sauvegarde rechargée.
@@ -130,6 +143,8 @@ pub fn g_teleport(mut w: World, id: u32) -> u32 { teleport(mut w, id) }
 pub fn g_ports(w: World, from: u32, mut out: [f32]) -> u32 { port_list(w, from, mut out).to_u32() }
 @export("g_port")
 pub fn g_port(w: World, id: u32, mut out: [f32]) -> u32 { port_cargo(w, id, mut out).to_u32() }
+@export("g_fleet")
+pub fn g_fleet(mut w: World, id: u32, count: u32) -> u32 { if set_fleet(mut w, id, count) { 1 } else { 0 } }
 @export("g_link")
 pub fn g_link(mut w: World, from: u32, to: u32) -> u32 { link_ports(mut w, from, to) }
 /// Octets à sauvegarder, au début de la partie.
@@ -299,7 +314,7 @@ fn lots(mut out: [f32], o: u64, t: Three) {
 
 /// Racine de la compilation : garde les exports ci-dessus dans le module. Jamais appelée.
 @export("g_root")
-pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, latest: WorldV4, mut w: World, mut out: [f32], mut pixels: [u8], mut words: [u32]) -> u32 {
+pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, latest: WorldV4, former: PortsV5, mut w: World, mut out: [f32], mut pixels: [u8], mut words: [u32]) -> u32 {
     g_reset(mut w, 1)
     g_walk(mut w, 0.0, 0.0, 0, 0.0)
     g_simulate(mut w, 0.0)
@@ -331,6 +346,10 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, latest: WorldV4, mut w:
     n += g_from_v3(last, mut w)
     n += g_size_v4()
     n += g_from_v4(latest, mut w)
+    n += g_size_v5()
+    n += g_ports_offset()
+    n += g_from_v5(former, mut w)
+    n += g_fleet(mut w, 0, 0)
     n += g_valid(w)
     n += g_layout(mut out)
     n += g_size()

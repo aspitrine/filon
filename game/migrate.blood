@@ -1,9 +1,9 @@
 /// Lecture des anciennes sauvegardes : version 1, d'avant les convoyeurs en hauteur, version 2,
-/// d'avant le corps du joueur, version 3, d'avant les recettes à quatre ingrédients, et version 4,
-/// d'avant la grande île.
+/// d'avant le corps du joueur, version 3, d'avant les recettes à quatre ingrédients, version 4,
+/// d'avant la grande île, et version 5, avec un drone par port.
 /// Ces structures décrivent des parties existantes : ne pas les modifier. Toutes les tailles y sont
 /// en chiffres. Jusqu'à la version 3 aucun type du jeu n'y entre ; la version 4 reprend `Body`,
-/// `Car`, `Mark`, `Bld` et `Port` : si l'un d'eux change, en figer d'abord une copie ici.
+/// `Car`, `Mark`, `Bld` et `PortV5` : si l'un d'eux change, en figer d'abord une copie ici.
 namespace filon
 
 @repr(C) @derive(Copy)
@@ -64,6 +64,36 @@ pub struct WorldV2 {
     dist: [u32; 9216], queue: [u32; 9216],
 }
 
+/// Fiche d'un port. Sauvegardée avec la partie : un vol en cours reprend où il en était.
+@repr(C) @derive(Copy)
+pub struct PortV5 {
+    /// Numéro du bâtiment plus un ; 0 : fiche libre.
+    owner: u32,
+    /// Réserve : file circulaire, de la plus ancienne place `head`.
+    head: u32, n: u32,
+    /// Objets à bord du drone.
+    load: u32,
+    phase: u32,
+    /// Temps passé posé, et avancement du trajet : 0 au départ, 1 à l'arrivée.
+    wait: f32, along: f32,
+    /// Case visée par le vol en cours.
+    to_x: i32, to_y: i32,
+    /// Altitude de croisière du vol, et surélévation du drone qui attend au-dessus d'un autre.
+    ceiling: f32, perch: f32,
+    queue: [u8; 96], cargo: [u8; 32],
+}
+pub const NO_PORT_V5: PortV5 = PortV5 { owner: 0, head: 0, n: 0, load: 0, phase: 0, wait: 0.0, along: 0.0, to_x: 0, to_y: 0, ceiling: 0.0, perch: 0.0, queue: [0; 96], cargo: [0; 32] }
+
+@repr(C)
+pub struct PortsV5 { ports: [PortV5; 64] }
+
+fn upgraded_port(p: PortV5) -> Port {
+    let port = Port { owner: p.owner, head: p.head, n: p.n, queue: p.queue, ..NO_PORT }
+    port.drones[0] = Drone { load: p.load, phase: p.phase, wait: p.wait, along: p.along,
+        to_x: p.to_x, to_y: p.to_y, ceiling: p.ceiling, perch: p.perch, cargo: p.cargo }
+    port
+}
+
 /// La version 4 sauvegardait le début de la partie, jusqu'aux ports : une grille de 512 cases de
 /// côté à partir de -208.
 @repr(C)
@@ -76,7 +106,7 @@ pub struct WorldV4 {
     bumps: u32, rescues: u32, riding: u32, cars: [Car; 8], cycles: u32, bonus: [u32; 8],
     charge: f32, clock: f32, marks: [Mark; 16], cave: u32, cave_found: u32, cave_gems: u32, launches: u32,
     seen: [u32; 4096], blds: [Bld; 4000], age: [f32; 4000], grid: [u16; 786432], floor: [u32; 8192],
-    ports: [Port; 64],
+    ports: [PortV5; 64],
 }
 
 /// Grille des versions 3 et 4, et ses zones de 8 m.
@@ -143,11 +173,14 @@ pub fn valid_world(w: World) -> bool {
         if p.owner > w.top { return false }
         let owner = w.blds[(p.owner - 1).to_u64()]
         if owner.kind != DRONE_PORT || owner.a != r.to_u32() + 1 { return false }
-        if p.head >= 96 || p.n > HOLD || p.load > CARGO || p.phase > INBOUND { return false }
-        if !inside(p.to_x, p.to_y) { return false }
-        if !finite(p.wait) || !finite(p.along) || !finite(p.ceiling) || !finite(p.perch) { return false }
+        if p.head >= 96 || p.n > HOLD || p.wanted == 0 || p.wanted.to_u64() > FLEET { return false }
         for k in 0..p.n { if p.queue[((p.head + k) % 96).to_u64()].to_u64() >= ITEMS { return false } }
-        for k in 0..p.load.to_u64() { if p.cargo[k].to_u64() >= ITEMS { return false } }
+        for j in 0..FLEET {
+            let d = p.drones[j]
+            if d.load > CARGO || d.phase > INBOUND || !inside(d.to_x, d.to_y) { return false }
+            if !finite(d.wait) || !finite(d.along) || !finite(d.ceiling) || !finite(d.perch) { return false }
+            for k in 0..d.load.to_u64() { if d.cargo[k].to_u64() >= ITEMS { return false } }
+        }
     }
     for i in 0..MAX_BLDS {
         let b = w.blds[i]
@@ -360,7 +393,7 @@ pub fn from_v4(o: WorldV4, mut w: World) -> bool {
     w.cave_found = o.cave_found
     w.cave_gems = o.cave_gems
     w.launches = o.launches
-    w.ports = o.ports
+    for r in 0..MAX_PORTS { w.ports[r] = upgraded_port(o.ports[r]) }
     for i in 0..4096u64 { see_again(mut w, i, o.seen[i]) }
     for i in 0..MAX_BLDS {
         w.age[i] = o.age[i]

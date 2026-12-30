@@ -278,9 +278,9 @@ test "une sauvegarde abîmée ou trafiquée est refusée sans planter" {
     w.ports[r].queue[0] = 250
     assert !valid_world(w)
     w.ports[r].queue[0] = IRON.to_u8()
-    w.ports[r].to_x = -9999
+    w.ports[r].drones[0].to_x = -9999
     assert !valid_world(w)
-    w.ports[r].to_x = 0
+    w.ports[r].drones[0].to_x = 0
     assert valid_world(w)
     // Élévateur à plat ou passerelle au sol : refusés avant l'affichage.
     assert put_at(mut w, LIFT, 22, 20, 0, 0, 1)
@@ -410,12 +410,12 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
     assert link_ports(mut w, p1, p2) == LINK_DONE
     for _ in 0..35u32 { assert feed_port(mut w, w.blds[(p1 - 1).to_u64()], IRON) }
     run(mut w, 5)
-    assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].phase == OUTBOUND && valid_world(w)
+    assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].drones[0].phase == OUTBOUND && valid_world(w)
     // Démontage de la cible en plein vol.
     take(mut w, REMOVE)
     assert click_at(mut w, 60, 20) == REMOVED && valid_world(w)
     for _ in 0..5u64 { simulate(mut w, DT) }
-    assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].phase == INBOUND && valid_world(w)
+    assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].drones[0].phase == INBOUND && valid_world(w)
     // Démontage du port de départ pendant le retour.
     assert click_at(mut w, 20, 40) == REMOVED && valid_world(w)
 
@@ -511,13 +511,13 @@ test "une partie de la version 4 garde tout sur la grande île" {
         height: 1, path_n: 0, path_state: 0, top: 4, stock: [0; 48], body: RESTED, ax: 98.0, az: 79.0,
         found: 5, gems: 137, places: 31, bumps: 2, rescues: 1, riding: 0, cars: [NO_CAR; 8], cycles: 3, bonus: [0; 8],
         charge: 0.0, clock: 0.25, marks: [NO_MARK; 16], cave: 0, cave_found: 0, cave_gems: 0, launches: 0,
-        seen: [0; 4096], blds: [NO_BLD; 4000], age: [1.0; 4000], grid: [0; 786432], floor: [0; 8192], ports: [NO_PORT; 64],
+        seen: [0; 4096], blds: [NO_BLD; 4000], age: [1.0; 4000], grid: [0; 786432], floor: [0; 8192], ports: [NO_PORT_V5; 64],
     }
     o.blds[0] = Bld { kind: HUB, x: 48, y: 48, ..NO_BLD }
     o.blds[1] = Bld { kind: DRONE_PORT, x: 60, y: 60, a: 1, opt: 1, turn: 137505, ..NO_BLD }
     o.blds[3] = Bld { kind: DRONE_PORT, x: 80, y: 60, a: 2, opt: 2, ..NO_BLD }
-    o.ports[0] = Port { owner: 2, ..NO_PORT }
-    o.ports[1] = Port { owner: 4, ..NO_PORT }
+    o.ports[0] = PortV5 { owner: 2, ..NO_PORT_V5 }
+    o.ports[1] = PortV5 { owner: 4, ..NO_PORT_V5 }
     o.floor[0] = 1
     o.floor[8191] = 1 << 31
     o.seen[0] = 1

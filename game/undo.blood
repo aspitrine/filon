@@ -75,7 +75,7 @@ fn refund_contents(mut w: World, b: Bld) {
     if o.kind == DRONE_PORT && o.a != 0 {
         let p = w.ports[(o.a - 1).to_u64()]
         for k in 0..p.n { w.stock[p.queue[((p.head + k) % 96).to_u64()].to_u64()] += 1 }
-        for k in 0..p.load.to_u64() { w.stock[p.cargo[k].to_u64()] += 1 }
+        refund_flights(mut w, p)
     }
 }
 

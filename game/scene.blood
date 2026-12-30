@@ -56,7 +56,7 @@ pub const CAP: [u32; 126] = [
     4000, 1600, 2000, 3000, 900, 900, 400, 400, 400, 1800, 3600, 500,
     // Transport : téléporteur et son anneau, port, drone, rotors, caisse, signal de liaison.
     500, 200,
-    200, 64, 256, 64, 64,
+    200, 256, 1024, 256, 64,
     // Seuil, salle et rochers.
     4, 1, 280, 1, 1,
     // Galerie, fond du bassin, sel, racines et glace.

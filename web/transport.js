@@ -330,15 +330,43 @@ function openPort(id) {
 /** Ce que dit la fiche de la liaison et du drone. */
 function portText(me, dest, list) {
   if (me.targeted) return [`Arrivée de ${list.filter((p) => p.dest === me.id).map((p) => placeName(p.code)).join(", ")}`, me.why === 3 ? "Réserve pleine : branchez un convoyeur sur la sortie." : me.why === 4 ? "Courant insuffisant." : "Les objets ressortent par la sortie, sur un convoyeur."];
-  const back = me.phase === PHASE.BACK || me.load ? "Le drone rapporte sa cargaison et la garde." : "";
-  if (me.link === 0) return ["Sans liaison", back || "Choisissez une arrivée : ce port deviendra un départ."];
-  if (me.link < 0) return ["Arrivée disparue", `${back} Reposez un port à la même place ou choisissez-en un autre.`];
-  const slow = me.why === 4 ? " Courant insuffisant." : "";
-  const flight = me.phase === PHASE.OUT ? `Drone en vol, arrivée dans ${seconds((1 - me.along) * dest.leg)}.`
-    : me.phase === PHASE.BACK ? `Drone sur le retour, au port dans ${seconds(me.along * dest.leg)}.`
-      : me.phase === PHASE.THERE ? (me.why === 3 ? "Arrivée pleine : le drone attend." : "Drone au-dessus de l'arrivée.")
-        : me.n + me.load ? "Drone au quai, en chargement." : "Drone au quai. Amenez des objets par convoyeur.";
-  return [`Départ vers ${placeName(dest.code)} · ${number.format(Math.round(dest.d))} m, ${seconds(dest.leg)} de vol`, flight + slow];
+  const back = me.drones.some((d) => d.phase !== PHASE.DOCKED || d.cargo) ? "Les drones rentrent avec leur cargaison." : "";
+  if (me.link === 0) return ["Sans liaison", back || "Choisissez une arrivée pour expédier des objets."];
+  if (!dest) return ["Arrivée disparue", "Reposez un port à la même place ou choisissez une autre arrivée."];
+  const note = me.why === 4 ? "Courant insuffisant." : me.why === 3 ? "Arrivée pleine. Vérifiez le convoyeur de sortie."
+    : me.why === 2 ? "Amenez des objets par convoyeur." : "Les drones chargent à tour de rôle, jusqu’à 30 objets chacun.";
+  return [`Départ vers ${placeName(dest.code)} · ${number.format(Math.round(dest.d))} m · ${seconds(dest.leg)} par trajet`, note];
+}
+function refreshFleet(me, dest) {
+  $("fleet").hidden = !me.link && !me.drones.some((d) => d.phase !== PHASE.DOCKED || d.cargo);
+  $("fleetChoices").hidden = !me.link;
+  const choices = $("fleetChoices");
+  if (choices.childElementCount !== me.max) {
+    choices.replaceChildren(...Array.from({ length: me.max }, (_, i) => {
+      const count = i + 1, button = el("button", "go alt", String(count));
+      button.setAttribute("aria-label", count === 1 ? "1 drone" : count + " drones");
+      button.onclick = () => {
+        if (!game.fleet(shownPort, count)) return;
+        sound.act(R.PLACED);
+        save();
+        portAt = -Infinity;
+        refreshPort(performance.now());
+      };
+      return button;
+    }));
+  }
+  for (const [j, button] of Array.from(choices.children).entries()) button.setAttribute("aria-pressed", String(j + 1 === me.wanted));
+  const watts = game.kinds[DRONE_PORT].watts;
+  const retiring = me.drones.length > me.wanted;
+  set("portPower", `${me.drones.length * watts} MW au départ · ${retiring ? me.wanted * watts + " MW après retour" : "+" + watts + " MW par drone ajouté"}`, (v) => { $("fleetPower").textContent = v; });
+  const lines = me.drones.map((d) => {
+    const state = d.phase === PHASE.OUT && dest ? "Arrivée dans " + seconds((1 - d.along) * dest.leg)
+      : d.phase === PHASE.THERE ? (me.why === 3 ? "En attente" : "Déchargement")
+      : d.phase !== PHASE.DOCKED ? "Retour" : d.cargo ? "Chargé" : "Au quai";
+    return [d.j + 1, state + (d.j >= me.wanted ? " · retrait prévu" : ""), d.cargo + " / 30"];
+  });
+  set("portFlights", lines.join(), () => $("flights").replaceChildren(...lines.map(([id, state, load]) =>
+    el("div", "", el("b", "", "Drone " + id), el("span", "soft", state), el("span", "", load)))));
 }
 function refreshPort(now) {
   if (now - portAt < 250) return;
@@ -349,6 +377,7 @@ function refreshPort(now) {
   set("portT", me.code, () => { $("portT").textContent = `Port de fret ${placeName(me.code)}`; });
   set("portS", title, (v) => { $("portS").textContent = v; });
   set("portF", note, (v) => { $("portF").textContent = v; });
+  refreshFleet(me, dest);
   const held = game.port(shownPort);
   set("portI", held.join(), () => {
     const fill = (box, from) => {
@@ -359,7 +388,7 @@ function refreshPort(now) {
     fill("portR", 0);
     fill("portC", held.length / 2);
   });
-  set("portN", `${me.n}|${me.load}`, () => { $("portRT").textContent = `Réserve ${me.n} / 90`; $("portCT").textContent = `Soute ${me.load} / 30`; });
+  set("portN", `${me.n}|${me.load}|${me.drones.length}`, () => { $("portRT").textContent = `Réserve ${me.n} / 90`; $("portCT").textContent = `Soute${me.drones.length > 1 ? "s" : ""} ${me.load} / ${30 * me.drones.length}`; });
   $("portDest").hidden = me.targeted;
   $("portCut").hidden = !me.link;
   const others = list.filter((p) => p.id !== me.id).sort((a, b) => a.d - b.d);
@@ -423,7 +452,7 @@ function drawPorts(c, X, Y) {
     c.strokeText(placeName(p.code), 0, -17); c.fillText(placeName(p.code), 0, -17);
     c.restore();
   }
-  for (const p of list) {
+  for (const port of list) for (const p of port.drones) {
     if (p.phase === PHASE.DOCKED) continue;
     c.beginPath(); c.arc(X(p.dx), Y(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
   }

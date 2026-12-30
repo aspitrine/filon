@@ -134,7 +134,7 @@ pub struct Pose { p: math.Vec3, c: f32, s: f32, pitch: f32, flying: bool }
 
 /// `p.y` : hauteur des patins. Le vol décolle à la verticale, file, puis se pose : la position ne
 /// dépend que de l'avancement, donc un demi-tour ou un rechargement ne la fait pas sauter.
-pub fn drone_pose(w: World, b: Bld, p: Port) -> Pose {
+pub fn drone_pose(w: World, b: Bld, p: Drone) -> Pose {
     let home = math.Vec3.new(b.x.to_f32() + 0.5, DECK_TOP, b.y.to_f32() + 0.5)
     // Posé, il regarde vers où il va partir.
     let (hx, hz): (i32, i32) = if p.phase == DOCKED && dest_of(w, b) != 0 {
@@ -169,27 +169,39 @@ pub fn drone_pose(w: World, b: Bld, p: Port) -> Pose {
 /// Les drones de tous les ports. Ils se voient de loin, même quand leur port ne se voit plus.
 pub fn draw_drones(w: World, eye: math.Vec3, mut out: [f32], base: Base) {
     for r in 0..MAX_PORTS {
-        let p = w.ports[r]
-        if p.owner == 0 || w.age[(p.owner - 1).to_u64()] < 1.0 { continue }
-        let b = w.blds[(p.owner - 1).to_u64()]
-        // L'aire d'une arrivée reste libre pour ceux qu'elle reçoit.
-        if p.phase == DOCKED && b.turn == 0 && targeted(w, b) { continue }
-        let d = drone_pose(w, b, p)
-        if far_from(d.p.x, d.p.z, eye.x, eye.z) > 420.0 { continue }
-        let lift = d.p.y - DECK_TOP
-        let at_drone = math.Vec3.new(d.p.x, lift, d.p.z)
-        // `extra` à 5 : `glow` porte le tangage.
-        let body = Inst { p: at_drone, c: d.c, s: d.s, color: paint(DRONE_PORT), glow: d.pitch, alpha: 0.0, extra: 5.0 }
-        emit(mut out, base, M_DRONE, body)
-        if p.load > 0 { emit(mut out, base, M_CARGO, Inst { color: item_color(p.cargo[0].to_u32()), ..body }) }
-        let spinning = d.flying || p.phase == DOCKED && p.wait > BERTH - 1.2 && w.ratio > 0.05
-        for k in 0..4u64 {
-            let x = ARM * corner_x(k)
-            let z = ARM * corner_z(k)
-            let angle = if spinning { w.t * 31.0 * sign(k) + k.to_f32() } else { 0.6 + 0.3 * k.to_f32() }
-            let (sn, cs) = angle.sin_cos()
-            let hub = local(math.Vec3.new(d.p.x, d.p.y + ROTOR_Y + x * d.pitch, d.p.z), d.c, d.s, x, 0.0, z)
-            emit(mut out, base, M_ROTOR, Inst { p: hub, c: cs, s: sn })
+        let port = w.ports[r]
+        if port.owner == 0 || w.age[(port.owner - 1).to_u64()] < 1.0 { continue }
+        let b = w.blds[(port.owner - 1).to_u64()]
+        // Les drones au garage attendent leur tour : un seul appareil visible sur le quai.
+        let occupied = b.turn == 0 && targeted(w, b)
+        for j in 0..FLEET {
+            if !active_drone(port, j) { continue }
+            let p = port.drones[j]
+            if p.phase == DOCKED {
+                if occupied { continue }
+                occupied = true
+            }
+            draw_drone(w, b, p, eye, mut out, base)
         }
+    }
+}
+
+fn draw_drone(w: World, b: Bld, p: Drone, eye: math.Vec3, mut out: [f32], base: Base) {
+    let d = drone_pose(w, b, p)
+    if far_from(d.p.x, d.p.z, eye.x, eye.z) > 420.0 { return }
+    let lift = d.p.y - DECK_TOP
+    let at_drone = math.Vec3.new(d.p.x, lift, d.p.z)
+    // `extra` à 5 : `glow` porte le tangage.
+    let body = Inst { p: at_drone, c: d.c, s: d.s, color: paint(DRONE_PORT), glow: d.pitch, alpha: 0.0, extra: 5.0 }
+    emit(mut out, base, M_DRONE, body)
+    if p.load > 0 { emit(mut out, base, M_CARGO, Inst { color: item_color(p.cargo[0].to_u32()), ..body }) }
+    let spinning = d.flying || p.phase == DOCKED && p.wait > BERTH - 1.2 && w.ratio > 0.05
+    for k in 0..4u64 {
+        let x = ARM * corner_x(k)
+        let z = ARM * corner_z(k)
+        let angle = if spinning { w.t * 31.0 * sign(k) + k.to_f32() } else { 0.6 + 0.3 * k.to_f32() }
+        let (sn, cs) = angle.sin_cos()
+        let hub = local(math.Vec3.new(d.p.x, d.p.y + ROTOR_Y + x * d.pitch, d.p.z), d.c, d.s, x, 0.0, z)
+        emit(mut out, base, M_ROTOR, Inst { p: hub, c: cs, s: sn })
     }
 }

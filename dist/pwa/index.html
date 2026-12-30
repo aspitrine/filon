@@ -153,6 +153,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #big { width: 100%; aspect-ratio: 1; max-height: 74vh; object-fit: contain; display: block; background: #14171a; }
 .legend { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 18px; } .legend li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .legend i { width: 12px; height: 12px; }
 #ups li { grid-template-columns: 1fr; } 
+#fleetChoices:not([hidden]) { display: flex; gap: 6px; margin: 8px 0; }
+#fleetChoices button { flex: 1; padding: 0; min-height: 42px; }
+#fleetChoices [aria-pressed="true"] { background: var(--gold); color: var(--dark); border-color: var(--gold); text-shadow: none; }
+#flights > div { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 #port { width: min(520px, 94vw); } #portStock { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 12px 0; } #portStock li.soft { display: block; } #portNote:empty, #freight:empty { display: none; }
 #tele { width: min(460px, 94vw); } #teleNote:empty { display: none; } #teleNote { margin-bottom: 8px; }
 .dests { display: grid; gap: 6px; } .dests button { display: grid; grid-template-columns: 2em 1fr auto; gap: 10px; align-items: center; min-height: 46px; padding: 0 12px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); }
@@ -339,6 +343,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="in"><p class="soft" id="teleNote"></p><div id="teleList" class="dests"></div></div></dialog>
 <dialog id="port" aria-labelledby="portT"><header><h2 id="portT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><p id="portS"></p><p class="soft" id="portF" role="status"></p>
+    <section id="fleet" hidden><h3 id="fleetT">Drones sur la liaison</h3>
+      <div id="fleetChoices" role="group" aria-labelledby="fleetT"></div>
+      <div class="soft" id="fleetPower"></div><div id="flights"></div>
+    </section>
     <div id="portStock"><section><h3 id="portRT"></h3><ul class="costs" id="portR"></ul></section><section><h3 id="portCT"></h3><ul class="costs" id="portC"></ul></section></div>
     <section id="portDest"><h3>Arrivée</h3><p class="soft" id="portNote"></p><div id="portList" class="dests"></div>
       <div class="row"><button class="go alt" id="portPick">Choisir sur la carte</button><button class="go alt" id="portCut">Couper la liaison</button></div></section></div></dialog>
@@ -1438,7 +1446,7 @@ Object.assign(ABOUT, { 24: "Dalle de béton au sol : les bâtiments se posent de
 GROUPS.push(["Décoration", [FLOOR, WALKWAY, STAIRS, WALL, SIGN]]);
 const DRONE_PORT = 29, TELEPORTER = 30;
 Object.assign(KIND, { 29: "Port de fret", 30: "Téléporteur" });
-Object.assign(ABOUT, { 29: "Reliez-en deux : des convoyeurs remplissent le départ, un drone porte les objets à l'arrivée, qui les ressort.",
+Object.assign(ABOUT, { 29: "Reliez-en deux : des convoyeurs remplissent le départ, un à quatre drones portent les objets à l'arrivée, qui les ressort.",
   30: "Montez sur la plate-forme et utilisez-la pour rejoindre un autre téléporteur." });
 GROUPS.push(["Transport", [29, 30]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
@@ -1581,8 +1589,22 @@ async function loadGame() {
     /** Ports de fret, leurs distances et durées comptées depuis `from` ; contenu de l'un ; liaison. */
     ports(from = 0) {
       const n = w.g_ports(world, from, scratch, scratchFloats) >>> 0, v = view(scratch, n), row = v[3];
-      return { rate: v[1], flying: v[2], list: Array.from({ length: v[0] }, (_, i) => { const [id, code, x, z, dest, link, targeted, held, load, phase, leg, dx, dz, why, d, along] = v.subarray(4 + row * i, 4 + row * (i + 1)); return { id, code, x, z, dest, link, targeted: targeted === 1, n: held, load, phase, leg, dx, dz, why, d, along }; }) };
+      const max = (row - 12) / 5;
+      return { rate: v[1], flying: v[2], list: Array.from({ length: v[0] }, (_, i) => {
+        const data = v.subarray(4 + row * i, 4 + row * (i + 1));
+        const [id, code, x, z, dest, link, targeted, held, wanted, why, leg, d] = data;
+        const drones = [];
+        let load = 0;
+        for (let j = 0; j < max; j++) {
+          const [phase, cargo, dx, dz, along] = data.subarray(12 + 5 * j);
+          if (phase < 0) continue;
+          drones.push({ j, phase, cargo, dx, dz, along });
+          load += cargo;
+        }
+        return { id, code, x, z, dest, link, targeted: targeted === 1, n: held, wanted, max, load, drones, leg, why, d };
+      }) };
     },
+    fleet: (id, count) => w.g_fleet(world, id, count) === 1,
     port: (id) => view(scratch, w.g_port(world, id, scratch, scratchFloats) >>> 0),
     link: (from, to) => w.g_link(world, from, to) >>> 0,
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
@@ -1600,11 +1622,14 @@ async function loadGame() {
         this.bytes().set(b);
         ok = w.g_valid(world) === 1;
       } else {
-        const old = alloc(b.length);
+        // Seules les fiches de fret changent entre les versions 5 et 6.
+        const prefix = version === 5 ? w.g_ports_offset() : 0;
+        const old = alloc(b.length - prefix);
         try {
-          new Uint8Array(w.memory.buffer, old, b.length).set(b);
+          if (prefix) this.bytes().set(b.subarray(0, prefix));
+          new Uint8Array(w.memory.buffer, old, b.length - prefix).set(b.subarray(prefix));
           ok = w[`g_from_v${version}`](old, world) === 1 && w.g_valid(world) === 1;
-        } finally { w.blood_free(old, b.length); }
+        } finally { w.blood_free(old, b.length - prefix); }
       }
       if (!ok) { this.bytes().set(prev); return false; }
       w.g_shape(world);
@@ -1612,7 +1637,7 @@ async function loadGame() {
       return true;
     },
     /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
-    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), 4: w.g_size_v4(), [w.g_version()]: kept }[v] ? v : 0; },
+    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), 4: w.g_size_v4(), 5: w.g_size_v5(), [w.g_version()]: kept }[v] ? v : 0; },
   };
 }
 
@@ -4073,15 +4098,43 @@ function openPort(id) {
 /** Ce que dit la fiche de la liaison et du drone. */
 function portText(me, dest, list) {
   if (me.targeted) return [`Arrivée de ${list.filter((p) => p.dest === me.id).map((p) => placeName(p.code)).join(", ")}`, me.why === 3 ? "Réserve pleine : branchez un convoyeur sur la sortie." : me.why === 4 ? "Courant insuffisant." : "Les objets ressortent par la sortie, sur un convoyeur."];
-  const back = me.phase === PHASE.BACK || me.load ? "Le drone rapporte sa cargaison et la garde." : "";
-  if (me.link === 0) return ["Sans liaison", back || "Choisissez une arrivée : ce port deviendra un départ."];
-  if (me.link < 0) return ["Arrivée disparue", `${back} Reposez un port à la même place ou choisissez-en un autre.`];
-  const slow = me.why === 4 ? " Courant insuffisant." : "";
-  const flight = me.phase === PHASE.OUT ? `Drone en vol, arrivée dans ${seconds((1 - me.along) * dest.leg)}.`
-    : me.phase === PHASE.BACK ? `Drone sur le retour, au port dans ${seconds(me.along * dest.leg)}.`
-      : me.phase === PHASE.THERE ? (me.why === 3 ? "Arrivée pleine : le drone attend." : "Drone au-dessus de l'arrivée.")
-        : me.n + me.load ? "Drone au quai, en chargement." : "Drone au quai. Amenez des objets par convoyeur.";
-  return [`Départ vers ${placeName(dest.code)} · ${number.format(Math.round(dest.d))} m, ${seconds(dest.leg)} de vol`, flight + slow];
+  const back = me.drones.some((d) => d.phase !== PHASE.DOCKED || d.cargo) ? "Les drones rentrent avec leur cargaison." : "";
+  if (me.link === 0) return ["Sans liaison", back || "Choisissez une arrivée pour expédier des objets."];
+  if (!dest) return ["Arrivée disparue", "Reposez un port à la même place ou choisissez une autre arrivée."];
+  const note = me.why === 4 ? "Courant insuffisant." : me.why === 3 ? "Arrivée pleine. Vérifiez le convoyeur de sortie."
+    : me.why === 2 ? "Amenez des objets par convoyeur." : "Les drones chargent à tour de rôle, jusqu’à 30 objets chacun.";
+  return [`Départ vers ${placeName(dest.code)} · ${number.format(Math.round(dest.d))} m · ${seconds(dest.leg)} par trajet`, note];
+}
+function refreshFleet(me, dest) {
+  $("fleet").hidden = !me.link && !me.drones.some((d) => d.phase !== PHASE.DOCKED || d.cargo);
+  $("fleetChoices").hidden = !me.link;
+  const choices = $("fleetChoices");
+  if (choices.childElementCount !== me.max) {
+    choices.replaceChildren(...Array.from({ length: me.max }, (_, i) => {
+      const count = i + 1, button = el("button", "go alt", String(count));
+      button.setAttribute("aria-label", count === 1 ? "1 drone" : count + " drones");
+      button.onclick = () => {
+        if (!game.fleet(shownPort, count)) return;
+        sound.act(R.PLACED);
+        save();
+        portAt = -Infinity;
+        refreshPort(performance.now());
+      };
+      return button;
+    }));
+  }
+  for (const [j, button] of Array.from(choices.children).entries()) button.setAttribute("aria-pressed", String(j + 1 === me.wanted));
+  const watts = game.kinds[DRONE_PORT].watts;
+  const retiring = me.drones.length > me.wanted;
+  set("portPower", `${me.drones.length * watts} MW au départ · ${retiring ? me.wanted * watts + " MW après retour" : "+" + watts + " MW par drone ajouté"}`, (v) => { $("fleetPower").textContent = v; });
+  const lines = me.drones.map((d) => {
+    const state = d.phase === PHASE.OUT && dest ? "Arrivée dans " + seconds((1 - d.along) * dest.leg)
+      : d.phase === PHASE.THERE ? (me.why === 3 ? "En attente" : "Déchargement")
+      : d.phase !== PHASE.DOCKED ? "Retour" : d.cargo ? "Chargé" : "Au quai";
+    return [d.j + 1, state + (d.j >= me.wanted ? " · retrait prévu" : ""), d.cargo + " / 30"];
+  });
+  set("portFlights", lines.join(), () => $("flights").replaceChildren(...lines.map(([id, state, load]) =>
+    el("div", "", el("b", "", "Drone " + id), el("span", "soft", state), el("span", "", load)))));
 }
 function refreshPort(now) {
   if (now - portAt < 250) return;
@@ -4092,6 +4145,7 @@ function refreshPort(now) {
   set("portT", me.code, () => { $("portT").textContent = `Port de fret ${placeName(me.code)}`; });
   set("portS", title, (v) => { $("portS").textContent = v; });
   set("portF", note, (v) => { $("portF").textContent = v; });
+  refreshFleet(me, dest);
   const held = game.port(shownPort);
   set("portI", held.join(), () => {
     const fill = (box, from) => {
@@ -4102,7 +4156,7 @@ function refreshPort(now) {
     fill("portR", 0);
     fill("portC", held.length / 2);
   });
-  set("portN", `${me.n}|${me.load}`, () => { $("portRT").textContent = `Réserve ${me.n} / 90`; $("portCT").textContent = `Soute ${me.load} / 30`; });
+  set("portN", `${me.n}|${me.load}|${me.drones.length}`, () => { $("portRT").textContent = `Réserve ${me.n} / 90`; $("portCT").textContent = `Soute${me.drones.length > 1 ? "s" : ""} ${me.load} / ${30 * me.drones.length}`; });
   $("portDest").hidden = me.targeted;
   $("portCut").hidden = !me.link;
   const others = list.filter((p) => p.id !== me.id).sort((a, b) => a.d - b.d);
@@ -4166,7 +4220,7 @@ function drawPorts(c, X, Y) {
     c.strokeText(placeName(p.code), 0, -17); c.fillText(placeName(p.code), 0, -17);
     c.restore();
   }
-  for (const p of list) {
+  for (const port of list) for (const p of port.drones) {
     if (p.phase === PHASE.DOCKED) continue;
     c.beginPath(); c.arc(X(p.dx), Y(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
   }

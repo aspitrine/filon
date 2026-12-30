@@ -35,7 +35,7 @@ Object.assign(ABOUT, { 24: "Dalle de béton au sol : les bâtiments se posent de
 GROUPS.push(["Décoration", [FLOOR, WALKWAY, STAIRS, WALL, SIGN]]);
 const DRONE_PORT = 29, TELEPORTER = 30;
 Object.assign(KIND, { 29: "Port de fret", 30: "Téléporteur" });
-Object.assign(ABOUT, { 29: "Reliez-en deux : des convoyeurs remplissent le départ, un drone porte les objets à l'arrivée, qui les ressort.",
+Object.assign(ABOUT, { 29: "Reliez-en deux : des convoyeurs remplissent le départ, un à quatre drones portent les objets à l'arrivée, qui les ressort.",
   30: "Montez sur la plate-forme et utilisez-la pour rejoindre un autre téléporteur." });
 GROUPS.push(["Transport", [29, 30]]);
 const PLACE = [["Plaine d'atterrissage", "#6e7d3c"], ["Dunes d'ambre", "#dcaf64"], ["Forêt géante", "#285f2d"], ["Monts gelés", "#e1e8f0"], ["Marais", "#5f694b"], ["Océan", "#2a8fa8"]];
@@ -178,8 +178,22 @@ async function loadGame() {
     /** Ports de fret, leurs distances et durées comptées depuis `from` ; contenu de l'un ; liaison. */
     ports(from = 0) {
       const n = w.g_ports(world, from, scratch, scratchFloats) >>> 0, v = view(scratch, n), row = v[3];
-      return { rate: v[1], flying: v[2], list: Array.from({ length: v[0] }, (_, i) => { const [id, code, x, z, dest, link, targeted, held, load, phase, leg, dx, dz, why, d, along] = v.subarray(4 + row * i, 4 + row * (i + 1)); return { id, code, x, z, dest, link, targeted: targeted === 1, n: held, load, phase, leg, dx, dz, why, d, along }; }) };
+      const max = (row - 12) / 5;
+      return { rate: v[1], flying: v[2], list: Array.from({ length: v[0] }, (_, i) => {
+        const data = v.subarray(4 + row * i, 4 + row * (i + 1));
+        const [id, code, x, z, dest, link, targeted, held, wanted, why, leg, d] = data;
+        const drones = [];
+        let load = 0;
+        for (let j = 0; j < max; j++) {
+          const [phase, cargo, dx, dz, along] = data.subarray(12 + 5 * j);
+          if (phase < 0) continue;
+          drones.push({ j, phase, cargo, dx, dz, along });
+          load += cargo;
+        }
+        return { id, code, x, z, dest, link, targeted: targeted === 1, n: held, wanted, max, load, drones, leg, why, d };
+      }) };
     },
+    fleet: (id, count) => w.g_fleet(world, id, count) === 1,
     port: (id) => view(scratch, w.g_port(world, id, scratch, scratchFloats) >>> 0),
     link: (from, to) => w.g_link(world, from, to) >>> 0,
     terrain() { return view(scratch, (w.g_terrain(world, scratch, scratchFloats) >>> 0) * 8); },
@@ -197,11 +211,14 @@ async function loadGame() {
         this.bytes().set(b);
         ok = w.g_valid(world) === 1;
       } else {
-        const old = alloc(b.length);
+        // Seules les fiches de fret changent entre les versions 5 et 6.
+        const prefix = version === 5 ? w.g_ports_offset() : 0;
+        const old = alloc(b.length - prefix);
         try {
-          new Uint8Array(w.memory.buffer, old, b.length).set(b);
+          if (prefix) this.bytes().set(b.subarray(0, prefix));
+          new Uint8Array(w.memory.buffer, old, b.length - prefix).set(b.subarray(prefix));
           ok = w[`g_from_v${version}`](old, world) === 1 && w.g_valid(world) === 1;
-        } finally { w.blood_free(old, b.length); }
+        } finally { w.blood_free(old, b.length - prefix); }
       }
       if (!ok) { this.bytes().set(prev); return false; }
       w.g_shape(world);
@@ -209,7 +226,7 @@ async function loadGame() {
       return true;
     },
     /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
-    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), 4: w.g_size_v4(), [w.g_version()]: kept }[v] ? v : 0; },
+    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), 4: w.g_size_v4(), 5: w.g_size_v5(), [w.g_version()]: kept }[v] ? v : 0; },
   };
 }
 
