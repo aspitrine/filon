@@ -570,3 +570,41 @@ test "le convoyeur rapide ignore le décor à la visée comme le convoyeur norma
     pick(mut w, 0.0, 0.0, 1.6)
     assert w.hover == 0
 }
+
+test "prendre sur un convoyeur, élévateur, répartiteur ou croisement rend les objets à l'inventaire" {
+    let w = blank_world()
+    let _ = put_bld(mut w, BELT, 20, 20, 0)
+    let id = at(w, 20, 20)
+    // Deux objets sur le même convoyeur : le premier part, le second avance en première place.
+    assert push(mut w, 20, 20, 0, IRON)
+    w.blds[(id - 1).to_u64()].pos0 = 0.7
+    assert push(mut w, 20, 20, 0, COPPER)
+    assert take_belt(mut w, id) == IRON && have(w, IRON) == 1
+    assert bld(w, 20, 20).item0 == COPPER && bld(w, 20, 20).item1 == 0
+    assert take_belt(mut w, id) == COPPER && have(w, COPPER) == 1
+    assert bld(w, 20, 20).item0 == 0 && take_belt(mut w, id) == 0
+
+    // Convoyeur rapide, élévateur, répartiteur et répartiteur à filtre.
+    let _ = put_bld(mut w, FAST_BELT, 22, 20, 0)
+    let _ = put_at(mut w, LIFT, 23, 20, 0, 0, 1)
+    let _ = put_bld(mut w, ROUTER, 24, 20, 0)
+    let _ = put_bld(mut w, SORTER, 25, 20, 0)
+    assert push(mut w, 22, 20, 0, COAL) && take_belt(mut w, at(w, 22, 20)) == COAL && have(w, COAL) == 1
+    assert push(mut w, 23, 20, 0, LIMESTONE) && take_belt(mut w, at(w, 23, 20)) == LIMESTONE && have(w, LIMESTONE) == 1
+    assert push(mut w, 24, 20, 0, STEEL) && take_belt(mut w, at(w, 24, 20)) == STEEL && have(w, STEEL) == 1
+    assert push(mut w, 25, 20, 0, WIRE) && take_belt(mut w, at(w, 25, 20)) == WIRE && have(w, WIRE) == 1
+
+    // Croisement : les deux axes sont indépendants, prendre l'axe X laisse l'axe Y sur son axe.
+    let _ = put_bld(mut w, CROSS, 26, 20, 0)
+    let cid = at(w, 26, 20)
+    assert push(mut w, 26, 20, 0, PLATE) && push(mut w, 26, 20, 1, ROD)
+    let plates = have(w, PLATE)
+    let rods = have(w, ROD)
+    assert take_belt(mut w, cid) == PLATE && have(w, PLATE) == plates + 1
+    assert bld(w, 26, 20).item0 == 0 && bld(w, 26, 20).item1 == ROD
+    assert take_belt(mut w, cid) == ROD && have(w, ROD) == rods + 1
+    assert bld(w, 26, 20).item1 == 0 && take_belt(mut w, cid) == 0
+
+    // Hors cible ou bâtiment non convoyeur : rien ne se passe.
+    assert take_belt(mut w, 0) == 0 && take_belt(mut w, 9999) == 0 && take_belt(mut w, at(w, 48, 48)) == 0
+}

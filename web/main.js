@@ -48,6 +48,7 @@ const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câb
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
 const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255;
 const isBelt = (k) => k === BELT || k === FAST_BELT;
+const isCarrier = (k) => isBelt(k) || k === ROUTER || k === CROSS || k === LIFT;
 const isMiner = (k) => k === MINER || k === MINER2;
 const SIDES = ["Gauche", "Devant", "Droite"];
 // Logistique : ce qui s'ajoute aux noms, aux textes et au menu de construction.
@@ -147,6 +148,7 @@ async function loadGame() {
     rotate: (turn = 1) => w.g_rotate(world, turn),
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     empty: (id) => w.g_empty(world, id) >>> 0,
+    takeBelt: (id) => w.g_take_belt(world, id) >>> 0,
     filter: (id, side, value) => w.g_filter(world, id, side, value) === 1,
     setSign: (id, item) => w.g_sign(world, id, item) === 1,
     ship: () => w.g_ship(world) === 1,

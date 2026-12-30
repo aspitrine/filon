@@ -286,7 +286,7 @@ function pollGamepad(elapsed, now) {
 
     // Bouton X : utiliser / extraire / fouiller (maintenir) / monter-descendre.
     if (edge(2)) interact();
-    if (rel(2)) digging = false;
+    if (rel(2)) digging = grabbing = false;
 
     // Bouton Y : ouvrir Construire (ou Expédier si L1 maintenu et commande prête).
     if (edge(3)) {
@@ -307,7 +307,7 @@ function pollGamepad(elapsed, now) {
         }
         if (rel(7)) {
           if (mouse.down) released();
-          digging = false;
+          digging = grabbing = false;
         }
       }
       // L2 : annuler si occupé, sinon pipette.

@@ -35,7 +35,7 @@ function labelKeys() {
         [kk("run"), "courir"],
         [kk("jump"), "sauter, propulseur"],
         [kk("crouch"), "glisser, plonger"],
-        [kk("use"), "utiliser, extraire, entrer ou sortir des grottes"],
+        [kk("use"), "utiliser, prendre sur un convoyeur, extraire, grottes"],
         [kk("build"), "construire"],
         [`Molette, ${kk("rotate")}`, "tourner"],
         [kk("height"), "hauteur des convoyeurs et passerelles"],
@@ -415,7 +415,7 @@ function describe() {
   if (kind === SIGN) return `${name} · ${f[EXTRA + SHOWN] ? ITEM[f[EXTRA + SHOWN]].toLowerCase() : "vierge"} · ${use("choisir")}`;
   if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
   if (kind === SORTER) return `${name} · ${f[EXTRA + 2] ? bad(sortText()) : sortText()} · ${use("régler")}`;
-  if (isBelt(kind) || kind === ROUTER || kind === CROSS || kind === LIFT) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()}` : `${name} · vide`;
+  if (isCarrier(kind)) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()} · ${use("prendre")}` : `${name} · vide`;
   const [text, good] = status();
   return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
 }
@@ -637,7 +637,7 @@ function fillMapSide() {
 
 // ── Panneaux ────────────────────────────────────────────────────────────────
 const panel = () => document.querySelector("dialog[open]");
-function open(id) { digging = mouse.down = false; keys.clear(); $(id).showModal(); if (locked()) document.exitPointerLock(); sound.act(R.STARTED); }
+function open(id) { digging = grabbing = mouse.down = false; keys.clear(); $(id).showModal(); if (locked()) document.exitPointerLock(); sound.act(R.STARTED); }
 
 let shown = 0;
 function openBuild() {
@@ -730,6 +730,7 @@ function openMachine() {
   if (kind === SIGN) { openSign(); return; }
   if (kind === CHEST) { openChest(); return; }
   if (kind === SORTER) { openSorter(); return; }
+  if (isCarrier(kind)) { pickupBelt(); return; }
   if (!isMiner(kind) && !game.kinds[kind].burns && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
@@ -817,6 +818,8 @@ function refreshSorter() {
   set("sortNow", `${f[56]}|${f[EXTRA + 2]}`, () => {
     $("sortS").className = f[EXTRA + 2] ? "bad" : "soft";
     $("sortS").textContent = f[EXTRA + 2] ? `${sortText()[0].toUpperCase()}${sortText().slice(1)}. Donnez-lui un côté.` : "L'entrée est à l'arrière. Un objet sans sortie attend et bloque la ligne.";
+    $("sortTake").hidden = !f[56];
+    if (f[56]) $("sortTake").textContent = `Prendre : ${ITEM[f[56]].toLowerCase()}`;
   });
 }
 
@@ -890,6 +893,7 @@ function bindPanels() {
   for (const type of ["pointerup", "pointercancel", "pointerleave", "blur", "keyup"]) c.addEventListener(type, stop);
   $("hubS").onclick = () => { $("hubD").close(); ship(); };
   $("take").onclick = takeAll;
+  $("sortTake").onclick = () => { const item = game.takeBelt(machine); if (item) { gain(item, 1); sound.act(R.STARTED); } };
 }
 
 /** Petite fiche « +1 » en bas à gauche. */
@@ -902,7 +906,7 @@ function gain(item, n) {
 }
 
 // ── Partie ──────────────────────────────────────────────────────────────────
-let game, renderer, state = "menu", drone = coarse, f, saved = null, won = false, digging = false;
+let game, renderer, state = "menu", drone = coarse, f, saved = null, won = false, digging = false, grabbing = false, grabWait = 0;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const locked = () => document.pointerLockElement === canvas;
 /** Touches maintenues : position → action. */
@@ -918,7 +922,7 @@ function show(next) {
   $("hud").hidden = next !== "play";
   keys.clear();
   note("");
-  mouse.down = mouse.turning = digging = false;
+  mouse.down = mouse.turning = digging = grabbing = false;
   if (next !== "play") { sound.hum(0); sound.ambience(0, false, 0, 400); sound.hush(); if (next === "pause") sound.rest(); if (locked()) document.exitPointerLock(); }
   const b = { menu: $("cont").hidden ? "fresh" : "cont", pause: "resume", win: "onward" }[next];
   if (b) $(b).focus({ preventScroll: true });
@@ -992,12 +996,19 @@ function act() {
   if (r === R.OPENED && (drone || isTouch())) openMachine();
   return r;
 }
+function pickupBelt() {
+  const item = game.takeBelt(f[55]);
+  if (!item) return false;
+  gain(item, 1);
+  sound.act(R.STARTED);
+  return true;
+}
 /** Touche E : véhicule, épave, machine ou gisement, selon ce qui se trouve à portée. */
 function interact() {
   if (f[PLAYER + 18]) { game.board(); sound.act(R.REMOVED); return; }
   if (busy()) game.tool(0);
   if (f[EXTRA + 48] && game.cross()) {
-    mouse.down = digging = false;
+    mouse.down = digging = grabbing = false;
     f = game.draw(canvas.width / canvas.height);
     sound.discover();
     toast(below() ? CAVE[below()] + " · lampe frontale allumée" : "Retour à la surface");
@@ -1006,7 +1017,10 @@ function interact() {
   if (standing()) { openTele(); return; }
   if (f[PLAYER + 22] < game.wrecks.length) { digging = true; return; }
   if (f[PLAYER + 19]) { if (game.board()) sound.act(R.STARTED); return; }
-  if (f[55]) openMachine(); else digging = true;
+  if (f[55]) {
+    if (isCarrier(f[38])) { grabWait = pickupBelt() ? 0.18 : 0; grabbing = true; }
+    else openMachine();
+  } else digging = true;
 }
 /** Pipette : reprend en main le bâtiment visé, avec son orientation et sa recette. */
 function sample() {
@@ -1127,7 +1141,7 @@ function bindKeys() {
     else return;
     e.preventDefault();
   });
-  addEventListener("keyup", (e) => { keys.delete(e.code); if (actionFor(e) === "use") digging = false; });
+  addEventListener("keyup", (e) => { keys.delete(e.code); if (actionFor(e) === "use") digging = grabbing = false; });
 }
 function openMap() { if (surfaceOnly()) return; open("mapD"); fillMapSide(); openMapSide(); refreshMap(); }
 function bindMouse() {
@@ -1246,7 +1260,7 @@ function bindTouch() {
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(type, () => { b.classList.remove("held"); off(); });
   };
   holdButton("tAct", () => { if (f[36] === REMOVE) pad.dismantle = true; else act(); }, () => { pad.dismantle = false; });
-  holdButton("tUse", interact, () => { digging = false; });
+  holdButton("tUse", interact, () => { digging = grabbing = false; });
   holdButton("tJump", () => { pad.jump = true; }, () => { pad.jump = false; });
   holdButton("tDive", () => { pad.dive = true; }, () => { pad.dive = false; });
 }
@@ -1374,6 +1388,10 @@ function movePlayer(elapsed) {
 }
 /** Geste maintenu, et ce qu'il rapporte. */
 function holdGesture(elapsed) {
+  if (grabbing) {
+    if (grabWait > 0) grabWait -= elapsed;
+    else if (f[55] && isCarrier(f[38]) && pickupBelt()) grabWait = 0.05;
+  }
   const wreck = f[PLAYER + 22], item = f[45];
   const dismantling = (mouse.down || pad.dismantle || gp.dismantle) && f[36] === REMOVE && !panel();
   const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] || wreck < game.wrecks.length ? SEARCH : DIG) : dismantling ? DISMANTLE : 0;
@@ -1393,7 +1411,7 @@ function react() {
     if (now.swim && !was.swim) sound.step(true);
     if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
     if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
-    if (now.rescues !== was.rescues) { panel()?.close(); digging = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
+    if (now.rescues !== was.rescues) { panel()?.close(); digging = grabbing = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
     const met = now.places & ~was.places;
     if (met) { sound.discover(); PLACE.forEach(([name], i) => { if ((met >> i) & 1) banner(`Région découverte (${ones(now.places)} / ${PLACE.length})`, name); }); }
   }

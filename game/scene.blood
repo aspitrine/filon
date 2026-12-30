@@ -671,7 +671,7 @@ fn status(w: World, mut out: [f32]) {
     out[53] = w.laying.to_f32()
     out[54] = w.path_state.to_f32()
     out[55] = w.hover.to_f32()
-    out[56] = b.item0.to_f32()
+    out[56] = (if b.item0 != 0 { b.item0 } else { b.item1 }).to_f32()
     out[57] = w.hx.to_f32()
     out[58] = w.hy.to_f32()
     out[59] = w.zoom

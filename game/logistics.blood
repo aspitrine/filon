@@ -213,6 +213,42 @@ pub fn empty_chest(mut w: World, id: u32) -> u32 {
     b.a
 }
 
+/// Prend un objet sur le convoyeur, l'élévateur ou l'aiguillage `id` (numéro plus un) dans l'inventaire.
+/// Renvoie le numéro de l'objet pris, ou 0 s'il n'y a rien à prendre.
+pub fn take_belt(mut w: World, id: u32) -> u32 {
+    if id == 0 || id > w.top { return 0 }
+    let i = (id - 1).to_u64()
+    let b = w.blds[i]
+    let item: u32 = 0
+    if carries(b.kind) {
+        if b.item0 == 0 { return 0 }
+        item = b.item0
+        b.item0 = b.item1
+        b.pos0 = b.pos1
+        b.from0 = b.from1
+        b.item1 = 0
+    } else if b.kind == ROUTER || b.kind == SORTER {
+        if b.item0 == 0 { return 0 }
+        item = b.item0
+        b.item0 = 0
+    } else if b.kind == CROSS {
+        if b.item0 != 0 {
+            item = b.item0
+            b.item0 = 0
+        } else if b.item1 != 0 {
+            item = b.item1
+            b.item1 = 0
+        } else {
+            return 0
+        }
+    } else {
+        return 0
+    }
+    w.blds[i] = b
+    w.stock[item.to_u64()] += 1
+    item
+}
+
 /// Rend au stock ce que vaut le bâtiment numéro `i`, contenu compris : rien ne se perd.
 pub fn salvage(mut w: World, i: u64) {
     refund(mut w, price(w.blds[i]))

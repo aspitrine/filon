@@ -156,6 +156,9 @@ pub fn g_recipe(mut w: World, id: u32, r: u32) -> u32 { if set_recipe(mut w, id,
 /// Verse le contenu d'un coffre dans l'inventaire ; renvoie le nombre d'objets pris.
 @export("g_empty")
 pub fn g_empty(mut w: World, id: u32) -> u32 { empty_chest(mut w, id) }
+/// Prend un objet sur un convoyeur, élévateur ou aiguillage ; renvoie son numéro, ou 0.
+@export("g_take_belt")
+pub fn g_take_belt(mut w: World, id: u32) -> u32 { take_belt(mut w, id) }
 /// Réglage d'un côté (0 gauche, 1 devant, 2 droite) d'un répartiteur à filtre.
 @export("g_filter")
 pub fn g_filter(mut w: World, id: u32, side: u32, value: u32) -> u32 { if set_filter(mut w, id, side, value) { 1 } else { 0 } }
@@ -329,6 +332,7 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_click(mut w)
     n += g_recipe(mut w, 0, 0)
     n += g_empty(mut w, 0)
+    n += g_take_belt(mut w, 0)
     n += g_filter(mut w, 0, 0, 0)
     n += g_ship(mut w)
     n += g_improve(mut w, 0)
