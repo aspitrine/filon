@@ -11,9 +11,10 @@ const ASSETS = [
   "./icons/icon-512-maskable.png",
 ];
 
+// « reload » ignore le cache du navigateur : sinon une nouvelle page pourrait être gardée avec l'ancien moteur.
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()),
+    caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()),
   );
 });
 
