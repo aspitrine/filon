@@ -75,7 +75,7 @@ Sur iPad, ouvrez l'adresse dans Safari, puis Partager, « Sur l'écran d'accueil
 | L | Plans : enregistrer la zone ou la copie sous un nom, la reposer, la renommer, la supprimer |
 | H pendant une zone | Reposer la dernière copie ; molette ou R la tourne, clic pour poser |
 | Ctrl+Z ou ⌘Z | Annuler les 20 dernières poses et démontages ; un tracé, une zone ou un démontage maintenu compte pour un |
-| Tab, M, V | Inventaire, carte, drone |
+| Tab, K, M, V | Inventaire, recettes et ingrédients, carte, drone |
 | Carte ouverte | Cliquer ou toucher pose un repère ; le reprendre permet de le colorer, de le suivre ou de le supprimer. Au clavier : flèches (Maj pour aller vite), Entrée, Suppr |
 | P | Production : objets par minute, produits et consommés ; machines arrêtées, et repère vers la plus proche |
 

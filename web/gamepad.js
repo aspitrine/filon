@@ -69,13 +69,14 @@ function cycleBar(dir) {
   sound.act(R.STARTED);
 }
 
-const MAIN_PANELS = ["build", "inv", "mapD", "scanD", "stats", "plans"];
+const MAIN_PANELS = ["build", "guideD", "inv", "mapD", "scanD", "stats", "plans"];
 function cyclePanel(curId, dir) {
   const i = MAIN_PANELS.indexOf(curId);
   if (i < 0) return false;
   $(curId).close();
   const next = MAIN_PANELS[(i + dir + MAIN_PANELS.length) % MAIN_PANELS.length];
   if (next === "build") openBuild();
+  else if (next === "guideD") openGuide();
   else if (next === "inv") open("inv");
   else if (next === "mapD") openMap();
   else if (next === "scanD") openScanner();

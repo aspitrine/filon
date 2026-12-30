@@ -45,6 +45,7 @@ function labelKeys() {
         ["Clic molette", "pipette"],
         [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
         [kk("inv"), "inventaire"],
+        [kk("guide"), "recettes, ingrédients"],
         [kk("scan"), "scanner un minerai"],
         [kk("map"), "carte, repères"],
         [kk("stats"), "production"],
@@ -750,17 +751,199 @@ function openBuild() {
 }
 function detail(k) {
   shown = k;
-  const { tier, watts, gives, store } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
+  const { tier, watts, gives, store, cost } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
   if (lockedKind(k)) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
   if (watts) bits.push(el("p", "", `Consomme ${watts} MW.`));
   if (gives && SOURCES.includes(k)) bits.push(el("p", "", `Fournit ${gives} MW ${k === WIND ? "en plaine, par vent moyen" : "en plaine, en plein jour"}.`));
   if (store) bits.push(el("p", "", `Garde ${number.format(store)} MJ, soit 30 MW pendant ${lasts(store / 30)}.`));
-  bits.push(el("ul", "costs", ...costList(game.kinds[k].cost)));
+  const rows = costList(cost);
+  cost.forEach(([item], idx) => {
+    if (!recipeFor(item)) return;
+    rows[idx].classList.add("jump");
+    rows[idx].title = `Voir la recette : ${ITEM[item]}`;
+    rows[idx].onclick = () => { $("build").close(); openGuide({ type: "item", id: item }); };
+  });
+  bits.push(el("ul", "costs", ...rows));
+  if (cost.some(([item]) => recipeFor(item))) {
+    const all = el("button", "go alt", "Voir tous les ingrédients");
+    all.onclick = () => { $("build").close(); openGuide({ type: "kind", id: k }); };
+    bits.push(all);
+  }
   if (!isTouch() && !isPad()) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
   $("detail").replaceChildren(...bits);
 }
 
+// ── Recettes et chaîne complète d'ingrédients ───────────────────────────────
+const ORIGIN_OF = {
+  1: "Plaine et biomes", 2: "Plaine et biomes", 3: "Plaine et biomes", 4: "Plaine et biomes",
+  20: "Dunes d'ambre (est)", 21: "Marais (sud)", 22: "Monts gelés (nord)", 23: "Forêt géante (ouest)",
+  37: "Grottes uniquement",
+};
+const CRAFTERS = [SMELTER, 4, 6, MIXER];
+let guideTab = "items", guidePick = null, guideBack = [];
+const fmtQty = (n) => number.format(Math.round(n * 100) / 100);
 const recipeFor = (item) => game.recipes.find((r) => r.id && r.out === item);
+function itemDepth(item) {
+  const r = recipeFor(item);
+  return r ? 1 + Math.max(0, ...r.in.map(([i]) => itemDepth(i))) : 0;
+}
+function guideChain(direct) {
+  const totals = new Map();
+  for (const [id, n] of direct) totals.set(id, (totals.get(id) ?? 0) + n);
+  let top = 0;
+  for (const [id] of totals) top = Math.max(top, itemDepth(id));
+  const steps = [];
+  for (let d = top; d >= 1; d--) {
+    for (const [id, qty] of [...totals.entries()]) {
+      if (itemDepth(id) !== d) continue;
+      const r = recipeFor(id), runs = qty / r.n;
+      const inputs = r.in.map(([i, n]) => [i, n * runs]);
+      steps.push({ item: id, qty, recipe: r, inputs });
+      for (const [i, need] of inputs) totals.set(i, (totals.get(i) ?? 0) + need);
+    }
+  }
+  const raw = [...totals.entries()].filter(([id]) => itemDepth(id) === 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  return { steps, raw };
+}
+function defaultGuidePick() {
+  const lots = wanted();
+  const todo = lots.find(([item, n]) => f[STOCK + item] < n && recipeFor(item)) ?? lots.find(([item]) => recipeFor(item));
+  return { type: "item", id: todo ? todo[0] : 5 };
+}
+function selectGuide(next, pushBack = false) {
+  if (pushBack && guidePick && (guidePick.type !== next.type || guidePick.id !== next.id)) {
+    guideBack.push(guidePick);
+    if (guideBack.length > 8) guideBack.shift();
+  }
+  guidePick = next;
+  const wantTab = next.type === "kind" ? "kinds" : "items";
+  const tabChanged = guideTab !== wantTab;
+  guideTab = wantTab;
+  forget("guide");
+  if (tabChanged) renderGuideCatalog();
+  refreshGuide();
+}
+function openGuide(target = null) {
+  guideBack = [];
+  if (target) {
+    guidePick = target;
+    guideTab = target.type === "kind" ? "kinds" : "items";
+  } else if (!guidePick) {
+    guidePick = defaultGuidePick();
+    guideTab = "items";
+  }
+  forget("guide");
+  renderGuideCatalog();
+  open("guideD");
+  refreshGuide();
+}
+function renderGuideCatalog() {
+  $("gItems").setAttribute("aria-pressed", String(guideTab === "items"));
+  $("gKinds").setAttribute("aria-pressed", String(guideTab === "kinds"));
+  const sections = [];
+  if (guideTab === "items") {
+    const orderItems = wanted().map(([i]) => i).filter((i) => recipeFor(i));
+    const itemSlot = (item, r = recipeFor(item)) => {
+      const off = r.tier > f[48], b = el("button", off ? "slot off" : "slot", itemIcon(item), ITEM[item]);
+      b.dataset.gitem = item;
+      b.onclick = () => { guideBack = []; selectGuide({ type: "item", id: item }); if (innerWidth <= 860) $("guideDetail").scrollIntoView({ behavior: "smooth" }); };
+      return b;
+    };
+    if (orderItems.length) sections.push(el("section", "", el("h3", "", `Commande : ${orderName()}`), el("div", "slots", ...orderItems.map((i) => itemSlot(i)))));
+    for (const m of CRAFTERS) {
+      const list = game.recipes.filter((r) => r.id && r.machine === m);
+      if (list.length) sections.push(el("section", "", el("h3", "", KIND[m]), el("div", "slots", ...list.map((r) => itemSlot(r.out, r)))));
+    }
+  } else {
+    for (const [title, kinds] of GROUPS) {
+      sections.push(el("section", "", el("h3", "", title), el("div", "slots", ...kinds.map((k) => {
+        const off = lockedKind(k), b = el("button", off ? "slot off" : "slot", img(icons.kind[k]), KIND[k]);
+        b.dataset.gkind = k;
+        b.onclick = () => { guideBack = []; selectGuide({ type: "kind", id: k }); if (innerWidth <= 860) $("guideDetail").scrollIntoView({ behavior: "smooth" }); };
+        return b;
+      }))));
+    }
+  }
+  $("guideGroups").replaceChildren(...sections);
+}
+function refreshGuide() {
+  if (!guidePick) guidePick = defaultGuidePick();
+  const key = `${guideTab}|${guidePick.type}|${guidePick.id}|${guideBack.length}|${f[48]}|${f[EXTRA + 41]}|${below()}|${ITEM.map((_, i) => f[STOCK + i]).join(",")}`;
+  set("guide", key, () => {
+    for (const b of $("guideGroups").querySelectorAll("[data-gitem]")) b.setAttribute("aria-current", String(guidePick.type === "item" && Number(b.dataset.gitem) === guidePick.id));
+    for (const b of $("guideGroups").querySelectorAll("[data-gkind]")) b.setAttribute("aria-current", String(guidePick.type === "kind" && Number(b.dataset.gkind) === guidePick.id));
+    const bits = [];
+    if (guideBack.length) {
+      const prev = guideBack[guideBack.length - 1], prevName = prev.type === "kind" ? KIND[prev.id] : ITEM[prev.id];
+      const backB = el("button", "go alt", `← ${prevName}`);
+      backB.onclick = () => { const p = guideBack.pop(); selectGuide(p, false); };
+      bits.push(el("div", "row", backB));
+    }
+    const isItem = guidePick.type === "item";
+    const r = isItem ? recipeFor(guidePick.id) : null;
+    const kInfo = !isItem ? game.kinds[guidePick.id] : null;
+    const direct = isItem ? r.in : kInfo.cost;
+    const tier = isItem ? r.tier : kInfo.tier;
+    const haste = f[EXTRA + 41] || 1;
+    if (isItem) {
+      const title = `${ITEM[r.out]}${r.n > 1 ? ` × ${r.n}` : ""}`;
+      const rate = `${KIND[r.machine]} · ${fmtQty(r.time / haste)} s (${perMinute(r.n, r.time / haste)})`;
+      const stock = `En stock : ${number.format(f[STOCK + r.out])}`;
+      bits.push(el("div", "head", itemIcon(r.out), el("h3", "", title), el("div", "soft", rate), el("div", "soft", stock)));
+    } else {
+      const k = guidePick.id;
+      const sub = kInfo.watts ? `Consomme ${kInfo.watts} MW` : kInfo.gives ? `Fournit ${kInfo.gives} MW` : kInfo.store ? `Réserve ${number.format(kInfo.store)} MJ` : "Bâtiment";
+      const built = `Posés : ${number.format(f[TALLY + k] ?? 0)}`;
+      bits.push(el("div", "head", img(icons.kind[k]), el("h3", "", KIND[k]), el("div", "soft", sub), el("div", "soft", built)));
+      bits.push(el("p", "soft", ABOUT[k]));
+      if (!lockedKind(k) && !below() && !f[PLAYER + 18]) {
+        const takeB = el("button", "go", "Construire ce bâtiment");
+        takeB.onclick = () => { $("guideD").close(); choose(k); };
+        bits.push(el("div", "row", takeB));
+      }
+    }
+    if (tier > f[48]) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
+
+    const { steps, raw } = guideChain(direct);
+    const hasSubSteps = isItem ? itemDepth(r.out) > 1 : steps.length > 0;
+
+    bits.push(el("h4", "", isItem ? (r.n > 1 ? `Ingrédients directs (pour ${r.n})` : "Ingrédients directs") : "Coût de construction"));
+    bits.push(el("ul", "steps", ...direct.map(([item, n]) => {
+      const crafted = Boolean(recipeFor(item)), have = f[STOCK + item], short = have < n;
+      const note = crafted ? `${KIND[recipeFor(item).machine]} · cliquer pour détailler` : (ORIGIN_OF[item] ?? "Ressource brute");
+      const stockEl = el("span", short ? "lack" : "", `${number.format(have)} / ${fmtQty(n)}`);
+      if (crafted) {
+        const b = el("button", "step", itemIcon(item), el("strong", "", `${fmtQty(n)} × ${ITEM[item]}`), el("small", "", note), el("span", "qty", stockEl));
+        b.onclick = () => selectGuide({ type: "item", id: item }, true);
+        return el("li", "", b);
+      }
+      const scanB = !below() && ORIGIN_OF[item] ? el("button", "mini", "Scanner") : "";
+      if (scanB) scanB.onclick = () => { $("guideD").close(); scanOre(item); };
+      return el("li", "step", itemIcon(item), el("strong", "", `${fmtQty(n)} × ${ITEM[item]}`), el("small", "", note), el("span", "qty", stockEl, scanB));
+    })));
+
+    if (hasSubSteps) {
+      bits.push(el("h4", "", "Toutes les étapes de fabrication"));
+      bits.push(el("ul", "steps", ...steps.map((s) => {
+        const from = s.inputs.map(([i, n]) => `${fmtQty(n)} ${ITEM[i].toLowerCase()}`).join(" + ");
+        const have = f[STOCK + s.item];
+        const b = el("button", "step", itemIcon(s.item), el("strong", "", `${fmtQty(s.qty)} × ${ITEM[s.item]}`), el("small", "", `${KIND[s.recipe.machine]} ← ${from}`), el("span", "qty", el("span", have < s.qty ? "lack" : "soft", `stock ${number.format(have)}`)));
+        b.onclick = () => selectGuide({ type: "item", id: s.item }, true);
+        return el("li", "", b);
+      })));
+
+      bits.push(el("h4", "", "Matières premières totales"));
+      bits.push(el("ul", "steps", ...raw.map(([item, n]) => {
+        const have = f[STOCK + item];
+        const scanB = !below() && ORIGIN_OF[item] ? el("button", "mini", "Scanner") : "";
+        if (scanB) scanB.onclick = () => { $("guideD").close(); scanOre(item); };
+        return el("li", "step", itemIcon(item), el("strong", "", `${fmtQty(n)} × ${ITEM[item]}`), el("small", "", ORIGIN_OF[item] ?? "Ressource brute"), el("span", "qty", el("span", "soft", `stock ${number.format(have)}`), scanB));
+      })));
+    }
+    $("guideDetail").replaceChildren(...bits);
+  });
+}
+
 function refreshInventory() {
   const seen = ITEM.map((_, i) => i).filter((i) => i && f[STOCK + i] > 0);
   set("inv", seen.map((i) => f[STOCK + i]).join() + seen.join("-"), () => {
@@ -1312,11 +1495,12 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", splitD: "use", signD: "use", tele: "use", port: "use" }[d.id];
+  const toggle = { build: "build", guideD: "guide", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", splitD: "use", signD: "use", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
   const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
+  if (d.id === "build" && !e.repeat && actionFor(e) === "guide" && shown) { d.close(); openGuide({ type: "kind", id: shown }); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
   if (d.id === "mach" && !e.repeat && !$("setup").hidden && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "mCopy" : "mPaste").click();
   if (d.id === "signD" && !e.repeat && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "sCopy" : "sPaste").click();
@@ -1338,6 +1522,7 @@ function bindKeys() {
     else if (digit >= 0) { if (slots[digit]) choose(slots[digit]); }
     else if (a === "build") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
     else if (a === "inv") open("inv");
+    else if (a === "guide") openGuide();
     else if (a === "remove" && zoneMode() === Z.SET) zoneRemove();
     else if (a === "copy" && zoneMode() === Z.SET) zoneCopy();
     else if (a === "paste" && zoneMode()) zonePaste();
@@ -1551,6 +1736,9 @@ function bindButtons() {
   $("ship").onclick = () => { ship(); $("ship").blur(); };
   $("drone").onclick = () => { setDrone(!drone); $("drone").blur(); };
   $("bBuild").onclick = openBuild;
+  $("bGuide").onclick = () => openGuide();
+  $("gItems").onclick = () => { if (guideTab !== "items") { guideTab = "items"; renderGuideCatalog(); forget("guide"); refreshGuide(); } };
+  $("gKinds").onclick = () => { if (guideTab !== "kinds") { guideTab = "kinds"; renderGuideCatalog(); forget("guide"); refreshGuide(); } };
   $("bInv").onclick = () => open("inv");
   $("bScan").onclick = openScanner;
   $("clearScan").onclick = () => { clearScan(); $("scanD").close(); };
@@ -1690,6 +1878,7 @@ function frame(now) {
     if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();
     if (d?.id === "inv") refreshInventory();
+    if (d?.id === "guideD") refreshGuide();
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "chestD") refreshChest();
     if (d?.id === "splitD") refreshSplitter();

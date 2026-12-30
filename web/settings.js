@@ -8,7 +8,7 @@ const ACTIONS = [
   ["use", "Utiliser, extraire", "KeyE"], ["build", "Construire", "KeyQ"], ["rotate", "Tourner", "KeyR"], ["height", "Hauteur des convoyeurs et passerelles", "KeyT"],
   ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyJ"], ["scan", "Scanner un minerai", "KeyX"], ["ship", "Expédier la commande", "Enter"],
   ["zone", "Zone : démonter, copier", "KeyN"], ["plans", "Plans enregistrés", "KeyL"],
-  ["inv", "Inventaire", "Tab"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
+  ["inv", "Inventaire", "Tab"], ["guide", "Recettes", "KeyK"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
   ["stats", "Production", "KeyP"],
 ];
 /** Secondes touches, valables tant qu'aucune action ne les a prises. */

@@ -132,6 +132,31 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .slot .ic { width: 62px; height: 62px; } button.slot:hover, button.slot:focus-visible, .slot[aria-current="true"] { border-color: var(--gold); outline: 0; }
 .slot.off .ic { opacity: .28; filter: grayscale(1); } .slot.off { color: var(--soft); }
 #detail { background: #191c1f; padding: 14px; } #detail .ic.big { width: 120px; height: 120px; margin: 0 auto 6px; } #detail p { margin: 5px 0 10px; color: #cfcfca; font-size: .95rem; }
+#detail .go { width: 100%; min-height: 38px; margin-top: 10px; padding: 0 12px; font-size: .92rem; }
+.costs li.jump { cursor: pointer; border-radius: 3px; padding: 2px 5px; margin: 0 -5px; } .costs li.jump:hover { background: var(--cell); }
+
+#guideD { width: min(1040px, 96vw); } #guideD header { flex-wrap: wrap; gap: 8px; }
+#guideD .in { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .95fr); gap: 20px; align-items: start; min-height: 380px; }
+#guideTabs { display: flex; gap: 6px; } #guideTabs .go { min-height: 36px; padding: 0 14px; font-size: .94rem; }
+#guideTabs [aria-pressed="true"] { background: var(--gold); color: var(--dark); }
+#guideGroups { display: grid; gap: 16px; align-content: start; }
+#guideDetail { position: sticky; top: 60px; background: #191c1f; padding: 14px; max-height: calc(100dvh - 96px); overflow-y: auto; display: grid; gap: 9px; align-content: start; }
+#guideDetail .head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 12px; align-items: center; }
+#guideDetail .head .ic { width: 64px; height: 64px; grid-row: span 3; }
+#guideDetail h3 { margin: 0; font-size: 1.12rem; }
+#guideDetail h4 { font-size: .86rem; font-weight: 650; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; padding-top: 9px; border-top: 1px solid var(--line); }
+#guideDetail .row { margin-top: 2px; gap: 6px; } #guideDetail .go { min-height: 36px; padding: 0 13px; font-size: .92rem; }
+.steps { list-style: none; padding: 0; display: grid; gap: 5px; }
+.step { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 1px 9px; align-items: center; width: 100%; padding: 6px 9px; text-align: left; border: 1px solid transparent; border-radius: 3px; background: var(--cell); }
+button.step:hover, button.step:focus-visible { border-color: var(--gold); outline: 0; }
+.step .ic { width: 30px; height: 30px; grid-row: span 2; }
+.step strong { font-size: .92rem; font-weight: 650; }
+.step small { grid-column: 2; color: var(--soft); font-size: .82rem; line-height: 1.25; }
+.step .qty { grid-row: span 2; display: flex; align-items: center; gap: 7px; font-size: .86rem; color: #d6d5d0; white-space: nowrap; }
+.step .lack { color: var(--bad); }
+.step .mini { min-height: 28px; padding: 0 9px; border: 0; border-radius: 3px; background: #ffffff1a; font-size: .81rem; font-weight: 600; }
+.step .mini:hover { background: var(--gold); color: var(--dark); }
+
 #inv, #signD { width: min(760px, 96vw); } #inv .slot b { font-size: 1.02rem; font-weight: 650; } #inv .slot { min-height: 110px; }
 #scanD { width: min(610px, 96vw); }
 #scanChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 7px; }
@@ -229,7 +254,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   #planList li { grid-template-columns: 56px minmax(0, 1fr); } #planList canvas { width: 56px; height: 56px; } #planList li > .row { grid-column: 1 / -1; justify-content: start; }
   .screen dl { grid-template-columns: auto 1fr; } h1 { font-size: 5rem; }
   #stats .in { padding: 12px; } #flows th, #flows td { padding: 3px 2px; font-size: .82rem; } #flows th { white-space: normal; vertical-align: bottom; } #flows svg { width: 52px; } #flows .ic { width: 20px; height: 20px; margin-right: 3px; }
-  #build .in, #mapD .in, #hubD .in, #prefs .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; }
+  #build .in, #guideD .in, #mapD .in, #hubD .in, #prefs .in { grid-template-columns: 1fr; } #flow { grid-template-columns: 1fr; } .in { padding: 12px; } #detail .ic.big { width: 74px; height: 74px; } #guideDetail { position: static; max-height: none; }
 }
 /* Écran étroit : la commande passe sous les boutons, qui prenaient la même place. */
 @media (max-width: 560px) { #order { top: calc(var(--t) + 52px); } }
@@ -254,6 +279,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <svg id="cross" viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="18" stroke-dashoffset="113.1"/><circle class="dot" cx="24" cy="24" r="2.6"/></svg>
   <div id="tools">
     <button id="bBuild" aria-label="Construire" title="Construire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l4 4M4 20l9-9M12 4l8 8 2-2-8-8Z"/></svg></button>
+    <button id="bGuide" aria-label="Recettes" title="Recettes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3ZM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7Z"/></svg></button>
     <button id="bInv" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
     <button id="bScan" aria-label="Scanner" title="Scanner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 21 3"/></svg></button>
     <button id="bMap" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
@@ -319,6 +345,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 
 <dialog id="build" aria-labelledby="buildT"><header><h2 id="buildT">Construire</h2><button class="x">Fermer <kbd data-act="build"></kbd></button></header>
   <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
+<dialog id="guideD" aria-labelledby="guideT"><header><h2 id="guideT">Recettes</h2>
+  <div id="guideTabs"><button class="go alt" id="gItems" aria-pressed="true">Pièces</button><button class="go alt" id="gKinds" aria-pressed="false">Bâtiments</button></div>
+  <button class="x">Fermer <kbd data-act="guide"></kbd></button></header>
+  <div class="in"><div id="guideGroups"></div><div id="guideDetail"></div></div></dialog>
 <dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
 <dialog id="scanD" aria-labelledby="scanT"><header><h2 id="scanT">Scanner de gisements</h2><button class="x">Fermer <kbd data-act="scan"></kbd></button></header>
@@ -2065,7 +2095,7 @@ const ACTIONS = [
   ["use", "Utiliser, extraire", "KeyE"], ["build", "Construire", "KeyQ"], ["rotate", "Tourner", "KeyR"], ["height", "Hauteur des convoyeurs et passerelles", "KeyT"],
   ["remove", "Démonter", "KeyF"], ["copy", "Copier les réglages", "KeyG"], ["paste", "Coller les réglages", "KeyH"], ["cancel", "Annuler le tracé, ranger l'outil", "KeyJ"], ["scan", "Scanner un minerai", "KeyX"], ["ship", "Expédier la commande", "Enter"],
   ["zone", "Zone : démonter, copier", "KeyN"], ["plans", "Plans enregistrés", "KeyL"],
-  ["inv", "Inventaire", "Tab"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
+  ["inv", "Inventaire", "Tab"], ["guide", "Recettes", "KeyK"], ["map", "Carte", "@m"], ["drone", "Vue drone", "KeyV"],
   ["stats", "Production", "KeyP"],
 ];
 /** Secondes touches, valables tant qu'aucune action ne les a prises. */
@@ -2246,6 +2276,7 @@ function labelKeys() {
         ["Clic molette", "pipette"],
         [`${kk("copy")} ${kk("paste")}`, "copier, coller les réglages"],
         [kk("inv"), "inventaire"],
+        [kk("guide"), "recettes, ingrédients"],
         [kk("scan"), "scanner un minerai"],
         [kk("map"), "carte, repères"],
         [kk("stats"), "production"],
@@ -2951,17 +2982,199 @@ function openBuild() {
 }
 function detail(k) {
   shown = k;
-  const { tier, watts, gives, store } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
+  const { tier, watts, gives, store, cost } = game.kinds[k], bits = [img(icons.kind[k], "ic big"), el("h3", "", KIND[k]), el("p", "", ABOUT[k])];
   if (lockedKind(k)) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
   if (watts) bits.push(el("p", "", `Consomme ${watts} MW.`));
   if (gives && SOURCES.includes(k)) bits.push(el("p", "", `Fournit ${gives} MW ${k === WIND ? "en plaine, par vent moyen" : "en plaine, en plein jour"}.`));
   if (store) bits.push(el("p", "", `Garde ${number.format(store)} MJ, soit 30 MW pendant ${lasts(store / 30)}.`));
-  bits.push(el("ul", "costs", ...costList(game.kinds[k].cost)));
+  const rows = costList(cost);
+  cost.forEach(([item], idx) => {
+    if (!recipeFor(item)) return;
+    rows[idx].classList.add("jump");
+    rows[idx].title = `Voir la recette : ${ITEM[item]}`;
+    rows[idx].onclick = () => { $("build").close(); openGuide({ type: "item", id: item }); };
+  });
+  bits.push(el("ul", "costs", ...rows));
+  if (cost.some(([item]) => recipeFor(item))) {
+    const all = el("button", "go alt", "Voir tous les ingrédients");
+    all.onclick = () => { $("build").close(); openGuide({ type: "kind", id: k }); };
+    bits.push(all);
+  }
   if (!isTouch() && !isPad()) bits.push(el("p", "soft", "Appuyez sur un chiffre pour le mettre dans la barre."));
   $("detail").replaceChildren(...bits);
 }
 
+// ── Recettes et chaîne complète d'ingrédients ───────────────────────────────
+const ORIGIN_OF = {
+  1: "Plaine et biomes", 2: "Plaine et biomes", 3: "Plaine et biomes", 4: "Plaine et biomes",
+  20: "Dunes d'ambre (est)", 21: "Marais (sud)", 22: "Monts gelés (nord)", 23: "Forêt géante (ouest)",
+  37: "Grottes uniquement",
+};
+const CRAFTERS = [SMELTER, 4, 6, MIXER];
+let guideTab = "items", guidePick = null, guideBack = [];
+const fmtQty = (n) => number.format(Math.round(n * 100) / 100);
 const recipeFor = (item) => game.recipes.find((r) => r.id && r.out === item);
+function itemDepth(item) {
+  const r = recipeFor(item);
+  return r ? 1 + Math.max(0, ...r.in.map(([i]) => itemDepth(i))) : 0;
+}
+function guideChain(direct) {
+  const totals = new Map();
+  for (const [id, n] of direct) totals.set(id, (totals.get(id) ?? 0) + n);
+  let top = 0;
+  for (const [id] of totals) top = Math.max(top, itemDepth(id));
+  const steps = [];
+  for (let d = top; d >= 1; d--) {
+    for (const [id, qty] of [...totals.entries()]) {
+      if (itemDepth(id) !== d) continue;
+      const r = recipeFor(id), runs = qty / r.n;
+      const inputs = r.in.map(([i, n]) => [i, n * runs]);
+      steps.push({ item: id, qty, recipe: r, inputs });
+      for (const [i, need] of inputs) totals.set(i, (totals.get(i) ?? 0) + need);
+    }
+  }
+  const raw = [...totals.entries()].filter(([id]) => itemDepth(id) === 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  return { steps, raw };
+}
+function defaultGuidePick() {
+  const lots = wanted();
+  const todo = lots.find(([item, n]) => f[STOCK + item] < n && recipeFor(item)) ?? lots.find(([item]) => recipeFor(item));
+  return { type: "item", id: todo ? todo[0] : 5 };
+}
+function selectGuide(next, pushBack = false) {
+  if (pushBack && guidePick && (guidePick.type !== next.type || guidePick.id !== next.id)) {
+    guideBack.push(guidePick);
+    if (guideBack.length > 8) guideBack.shift();
+  }
+  guidePick = next;
+  const wantTab = next.type === "kind" ? "kinds" : "items";
+  const tabChanged = guideTab !== wantTab;
+  guideTab = wantTab;
+  forget("guide");
+  if (tabChanged) renderGuideCatalog();
+  refreshGuide();
+}
+function openGuide(target = null) {
+  guideBack = [];
+  if (target) {
+    guidePick = target;
+    guideTab = target.type === "kind" ? "kinds" : "items";
+  } else if (!guidePick) {
+    guidePick = defaultGuidePick();
+    guideTab = "items";
+  }
+  forget("guide");
+  renderGuideCatalog();
+  open("guideD");
+  refreshGuide();
+}
+function renderGuideCatalog() {
+  $("gItems").setAttribute("aria-pressed", String(guideTab === "items"));
+  $("gKinds").setAttribute("aria-pressed", String(guideTab === "kinds"));
+  const sections = [];
+  if (guideTab === "items") {
+    const orderItems = wanted().map(([i]) => i).filter((i) => recipeFor(i));
+    const itemSlot = (item, r = recipeFor(item)) => {
+      const off = r.tier > f[48], b = el("button", off ? "slot off" : "slot", itemIcon(item), ITEM[item]);
+      b.dataset.gitem = item;
+      b.onclick = () => { guideBack = []; selectGuide({ type: "item", id: item }); if (innerWidth <= 860) $("guideDetail").scrollIntoView({ behavior: "smooth" }); };
+      return b;
+    };
+    if (orderItems.length) sections.push(el("section", "", el("h3", "", `Commande : ${orderName()}`), el("div", "slots", ...orderItems.map((i) => itemSlot(i)))));
+    for (const m of CRAFTERS) {
+      const list = game.recipes.filter((r) => r.id && r.machine === m);
+      if (list.length) sections.push(el("section", "", el("h3", "", KIND[m]), el("div", "slots", ...list.map((r) => itemSlot(r.out, r)))));
+    }
+  } else {
+    for (const [title, kinds] of GROUPS) {
+      sections.push(el("section", "", el("h3", "", title), el("div", "slots", ...kinds.map((k) => {
+        const off = lockedKind(k), b = el("button", off ? "slot off" : "slot", img(icons.kind[k]), KIND[k]);
+        b.dataset.gkind = k;
+        b.onclick = () => { guideBack = []; selectGuide({ type: "kind", id: k }); if (innerWidth <= 860) $("guideDetail").scrollIntoView({ behavior: "smooth" }); };
+        return b;
+      }))));
+    }
+  }
+  $("guideGroups").replaceChildren(...sections);
+}
+function refreshGuide() {
+  if (!guidePick) guidePick = defaultGuidePick();
+  const key = `${guideTab}|${guidePick.type}|${guidePick.id}|${guideBack.length}|${f[48]}|${f[EXTRA + 41]}|${below()}|${ITEM.map((_, i) => f[STOCK + i]).join(",")}`;
+  set("guide", key, () => {
+    for (const b of $("guideGroups").querySelectorAll("[data-gitem]")) b.setAttribute("aria-current", String(guidePick.type === "item" && Number(b.dataset.gitem) === guidePick.id));
+    for (const b of $("guideGroups").querySelectorAll("[data-gkind]")) b.setAttribute("aria-current", String(guidePick.type === "kind" && Number(b.dataset.gkind) === guidePick.id));
+    const bits = [];
+    if (guideBack.length) {
+      const prev = guideBack[guideBack.length - 1], prevName = prev.type === "kind" ? KIND[prev.id] : ITEM[prev.id];
+      const backB = el("button", "go alt", `← ${prevName}`);
+      backB.onclick = () => { const p = guideBack.pop(); selectGuide(p, false); };
+      bits.push(el("div", "row", backB));
+    }
+    const isItem = guidePick.type === "item";
+    const r = isItem ? recipeFor(guidePick.id) : null;
+    const kInfo = !isItem ? game.kinds[guidePick.id] : null;
+    const direct = isItem ? r.in : kInfo.cost;
+    const tier = isItem ? r.tier : kInfo.tier;
+    const haste = f[EXTRA + 41] || 1;
+    if (isItem) {
+      const title = `${ITEM[r.out]}${r.n > 1 ? ` × ${r.n}` : ""}`;
+      const rate = `${KIND[r.machine]} · ${fmtQty(r.time / haste)} s (${perMinute(r.n, r.time / haste)})`;
+      const stock = `En stock : ${number.format(f[STOCK + r.out])}`;
+      bits.push(el("div", "head", itemIcon(r.out), el("h3", "", title), el("div", "soft", rate), el("div", "soft", stock)));
+    } else {
+      const k = guidePick.id;
+      const sub = kInfo.watts ? `Consomme ${kInfo.watts} MW` : kInfo.gives ? `Fournit ${kInfo.gives} MW` : kInfo.store ? `Réserve ${number.format(kInfo.store)} MJ` : "Bâtiment";
+      const built = `Posés : ${number.format(f[TALLY + k] ?? 0)}`;
+      bits.push(el("div", "head", img(icons.kind[k]), el("h3", "", KIND[k]), el("div", "soft", sub), el("div", "soft", built)));
+      bits.push(el("p", "soft", ABOUT[k]));
+      if (!lockedKind(k) && !below() && !f[PLAYER + 18]) {
+        const takeB = el("button", "go", "Construire ce bâtiment");
+        takeB.onclick = () => { $("guideD").close(); choose(k); };
+        bits.push(el("div", "row", takeB));
+      }
+    }
+    if (tier > f[48]) bits.push(el("p", "bad", `Débloqué après le palier ${tier}.`));
+
+    const { steps, raw } = guideChain(direct);
+    const hasSubSteps = isItem ? itemDepth(r.out) > 1 : steps.length > 0;
+
+    bits.push(el("h4", "", isItem ? (r.n > 1 ? `Ingrédients directs (pour ${r.n})` : "Ingrédients directs") : "Coût de construction"));
+    bits.push(el("ul", "steps", ...direct.map(([item, n]) => {
+      const crafted = Boolean(recipeFor(item)), have = f[STOCK + item], short = have < n;
+      const note = crafted ? `${KIND[recipeFor(item).machine]} · cliquer pour détailler` : (ORIGIN_OF[item] ?? "Ressource brute");
+      const stockEl = el("span", short ? "lack" : "", `${number.format(have)} / ${fmtQty(n)}`);
+      if (crafted) {
+        const b = el("button", "step", itemIcon(item), el("strong", "", `${fmtQty(n)} × ${ITEM[item]}`), el("small", "", note), el("span", "qty", stockEl));
+        b.onclick = () => selectGuide({ type: "item", id: item }, true);
+        return el("li", "", b);
+      }
+      const scanB = !below() && ORIGIN_OF[item] ? el("button", "mini", "Scanner") : "";
+      if (scanB) scanB.onclick = () => { $("guideD").close(); scanOre(item); };
+      return el("li", "step", itemIcon(item), el("strong", "", `${fmtQty(n)} × ${ITEM[item]}`), el("small", "", note), el("span", "qty", stockEl, scanB));
+    })));
+
+    if (hasSubSteps) {
+      bits.push(el("h4", "", "Toutes les étapes de fabrication"));
+      bits.push(el("ul", "steps", ...steps.map((s) => {
+        const from = s.inputs.map(([i, n]) => `${fmtQty(n)} ${ITEM[i].toLowerCase()}`).join(" + ");
+        const have = f[STOCK + s.item];
+        const b = el("button", "step", itemIcon(s.item), el("strong", "", `${fmtQty(s.qty)} × ${ITEM[s.item]}`), el("small", "", `${KIND[s.recipe.machine]} ← ${from}`), el("span", "qty", el("span", have < s.qty ? "lack" : "soft", `stock ${number.format(have)}`)));
+        b.onclick = () => selectGuide({ type: "item", id: s.item }, true);
+        return el("li", "", b);
+      })));
+
+      bits.push(el("h4", "", "Matières premières totales"));
+      bits.push(el("ul", "steps", ...raw.map(([item, n]) => {
+        const have = f[STOCK + item];
+        const scanB = !below() && ORIGIN_OF[item] ? el("button", "mini", "Scanner") : "";
+        if (scanB) scanB.onclick = () => { $("guideD").close(); scanOre(item); };
+        return el("li", "step", itemIcon(item), el("strong", "", `${fmtQty(n)} × ${ITEM[item]}`), el("small", "", ORIGIN_OF[item] ?? "Ressource brute"), el("span", "qty", el("span", "soft", `stock ${number.format(have)}`), scanB));
+      })));
+    }
+    $("guideDetail").replaceChildren(...bits);
+  });
+}
+
 function refreshInventory() {
   const seen = ITEM.map((_, i) => i).filter((i) => i && f[STOCK + i] > 0);
   set("inv", seen.map((i) => f[STOCK + i]).join() + seen.join("-"), () => {
@@ -3513,11 +3726,12 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", splitD: "use", signD: "use", tele: "use", port: "use" }[d.id];
+  const toggle = { build: "build", guideD: "guide", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", splitD: "use", signD: "use", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
   const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
   if (same && !e.repeat) { d.close(); e.preventDefault(); }
+  if (d.id === "build" && !e.repeat && actionFor(e) === "guide" && shown) { d.close(); openGuide({ type: "kind", id: shown }); e.preventDefault(); }
   if (d.id === "build" && digitOf(e.code) >= 0 && shown) assign(digitOf(e.code), shown);
   if (d.id === "mach" && !e.repeat && !$("setup").hidden && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "mCopy" : "mPaste").click();
   if (d.id === "signD" && !e.repeat && ["copy", "paste"].includes(actionFor(e))) $(actionFor(e) === "copy" ? "sCopy" : "sPaste").click();
@@ -3539,6 +3753,7 @@ function bindKeys() {
     else if (digit >= 0) { if (slots[digit]) choose(slots[digit]); }
     else if (a === "build") { if (f[PLAYER + 18]) toast("Descendez du véhicule pour construire"); else openBuild(); }
     else if (a === "inv") open("inv");
+    else if (a === "guide") openGuide();
     else if (a === "remove" && zoneMode() === Z.SET) zoneRemove();
     else if (a === "copy" && zoneMode() === Z.SET) zoneCopy();
     else if (a === "paste" && zoneMode()) zonePaste();
@@ -3752,6 +3967,9 @@ function bindButtons() {
   $("ship").onclick = () => { ship(); $("ship").blur(); };
   $("drone").onclick = () => { setDrone(!drone); $("drone").blur(); };
   $("bBuild").onclick = openBuild;
+  $("bGuide").onclick = () => openGuide();
+  $("gItems").onclick = () => { if (guideTab !== "items") { guideTab = "items"; renderGuideCatalog(); forget("guide"); refreshGuide(); } };
+  $("gKinds").onclick = () => { if (guideTab !== "kinds") { guideTab = "kinds"; renderGuideCatalog(); forget("guide"); refreshGuide(); } };
   $("bInv").onclick = () => open("inv");
   $("bScan").onclick = openScanner;
   $("clearScan").onclick = () => { clearScan(); $("scanD").close(); };
@@ -3891,6 +4109,7 @@ function frame(now) {
     if (sought && now - checked > 500) { checked = now; followSought(); }
     drawCompass();
     if (d?.id === "inv") refreshInventory();
+    if (d?.id === "guideD") refreshGuide();
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "chestD") refreshChest();
     if (d?.id === "splitD") refreshSplitter();
@@ -4459,13 +4678,14 @@ function cycleBar(dir) {
   sound.act(R.STARTED);
 }
 
-const MAIN_PANELS = ["build", "inv", "mapD", "scanD", "stats", "plans"];
+const MAIN_PANELS = ["build", "guideD", "inv", "mapD", "scanD", "stats", "plans"];
 function cyclePanel(curId, dir) {
   const i = MAIN_PANELS.indexOf(curId);
   if (i < 0) return false;
   $(curId).close();
   const next = MAIN_PANELS[(i + dir + MAIN_PANELS.length) % MAIN_PANELS.length];
   if (next === "build") openBuild();
+  else if (next === "guideD") openGuide();
   else if (next === "inv") open("inv");
   else if (next === "mapD") openMap();
   else if (next === "scanD") openScanner();
