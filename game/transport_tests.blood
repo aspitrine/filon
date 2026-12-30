@@ -50,7 +50,7 @@ test "le téléporteur se débloque au palier 4 et ses voisins sont numérotés 
     assert w.tool == TELEPORTER
     let a = built(mut w, TELEPORTER, 20, 20)
     let b = built(mut w, TELEPORTER, 30, 20)
-    let far = built(mut w, TELEPORTER, 188, 48)
+    let far = built(mut w, TELEPORTER, 300, 48)
     assert a.opt == 1 && b.opt == 2 && far.opt == 1
     assert region_of(w, a) == PRAIRIE && region_of(w, far) == DESERT
     // Le numéro libéré ressert.
@@ -61,8 +61,8 @@ test "le téléporteur se débloque au palier 4 et ses voisins sont numérotés 
 test "on passe d'un téléporteur à l'autre, à pied, sur la plate-forme et avec du courant" {
     let w = blank_world()
     let _ = built(mut w, TELEPORTER, 20, 20)
-    let _ = built(mut w, TELEPORTER, 188, 48)
-    let there = at(w, 188, 48)
+    let _ = built(mut w, TELEPORTER, 300, 48)
+    let there = at(w, 300, 48)
     run(mut w, 1)
     assert w.demand == 20.0
     step_on(mut w, 10, 10)
@@ -76,7 +76,7 @@ test "on passe d'un téléporteur à l'autre, à pied, sur la plate-forme et ave
     assert teleport(mut w, there) == TP_NO_POWER && w.px == 20.5
     w.ratio = 1.0
     assert teleport(mut w, there) == TP_DONE
-    assert w.px == 188.5 && w.pz == 48.5 && w.py == PAD_TOP && on_pad(w) == there
+    assert w.px == 300.5 && w.pz == 48.5 && w.py == PAD_TOP && on_pad(w) == there
     assert blocked(w, w.px, w.pz, w.py) == 0 && biome(w, w.px, w.pz) == DESERT && (w.places >> DESERT) & 1 == 1
 }
 
@@ -345,8 +345,8 @@ fn carried(mut w: World, far: i32) -> u32 {
 test "débit : utile à 300 cases, et sous un convoyeur même à deux pas" {
     let w = blank_world()
     let long = carried(mut w, 300)
-    let far = blank_world()
-    let short = carried(mut far, 8)
+    reset(mut w, 5)
+    let short = carried(mut w, 8)
     // Un convoyeur porte trois objets par seconde.
     assert long >= 30 && long <= 90
     assert short > long && short < 180

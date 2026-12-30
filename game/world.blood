@@ -8,16 +8,16 @@
 namespace filon
 
 /// Côté de la grille, et sa plus petite coordonnée. La plaine de départ va de 0 à 96.
-pub const SIZE: i32 = 512
-pub const LOW: i32 = -208
-pub const CELLS: u64 = 262144
+pub const SIZE: i32 = 1024
+pub const LOW: i32 = -464
+pub const CELLS: u64 = 1048576
 pub const LEVELS: u32 = 3
 pub const MAX_BLDS: u64 = 4000
 pub const MAX_PATH: u64 = 120
-pub const TREES: u64 = 5400
+pub const TREES: u64 = 12000
 /// Côté de la fenêtre où l'on cherche un détour.
 pub const WINDOW: i32 = 192
-pub const VERSION: u32 = 4
+pub const VERSION: u32 = 5
 /// Cases parcourues par seconde sur un convoyeur, à deux objets par case au plus.
 pub const BELT_SPEED: f32 = 1.5
 
@@ -111,13 +111,13 @@ pub struct World {
     cave: u32, cave_found: u32, cave_gems: u32,
     /// Fusées lancées.
     launches: u32,
-    seen: [u32; 4096],
+    seen: [u32; 16384],
     blds: [Bld; 4000],
     /// Matérialisation de chaque bâtiment, de 0 (posé à l'instant) à 1. Négatif : pas commencée.
     age: [f32; 4000],
-    grid: [u16; 786432],
+    grid: [u16; 3145728],
     /// Fondations : un bit par case (voir `decor.blood`).
-    floor: [u32; 8192],
+    floor: [u32; 32768],
     /// Fiches des ports de fret : réserves et drones en vol (voir `transport.blood`).
     ports: [Port; 64],
     // À partir d'ici, tout se recalcule : la sauvegarde s'arrête avant (voir `kept`).
@@ -125,8 +125,8 @@ pub struct World {
     memo: Memo,
     dist: [u32; 36864],
     queue: [u32; 36864],
-    land: [f32; 103041],
-    trees: [Tree; 5400],
+    land: [f32; 410881],
+    trees: [Tree; 12000],
     /// Champ de vision choisi par le joueur : un réglage du navigateur, pas de la partie.
     wide: f32,
     /// Réglage du navigateur aussi : à 1, l'image reste en plein midi, sans rien changer aux règles.
@@ -246,7 +246,7 @@ pub fn reset(mut w: World, seed: u32) {
     w.cave_found = 0
     w.cave_gems = 0
     w.launches = 0
-    for i in 0..4096u64 { w.seen[i] = 0 }
+    for i in 0..16384u64 { w.seen[i] = 0 }
     for i in 0..ITEMS { w.stock[i] = 0 }
     for i in 0..MAX_BLDS { w.blds[i] = NO_BLD }
     for i in 0..FLOOR_WORDS { w.floor[i] = 0 }

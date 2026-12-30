@@ -1,9 +1,11 @@
 /// Capacités, ingrédients, places dans l'image et conversion des anciennes parties.
 namespace filon
 
+fn stock_len(w: World) -> u64 { w.stock.len() }
+
 test "les tables tiennent dans les capacités" {
     let w = blank_world()
-    assert w.stock.len() == ITEMS && CAP.len() == MODELS && RECIPES < MAX_RECIPES && NODES == NODE.len()
+    assert stock_len(w) == ITEMS && CAP.len() == MODELS && RECIPES < MAX_RECIPES && NODES == NODE.len()
     for id in 0..MAX_RECIPES {
         let r = recipe(id)
         for l in [r.a, r.b, r.c, r.d, r.out] { assert l.item.to_u64() < ITEMS }
@@ -88,7 +90,7 @@ test "la page trouve chaque bloc de l'image à sa place" {
 }
 
 test "les tables donnent leurs tailles" {
-    let out = Vec.filled<f32>(4096, 9.0)
+    let out = Vec.filled<f32>(8192, 9.0)
     let n = g_tables(mut out).to_u64()
     let row = out[0].to_u64()
     assert row == ROW && out[1] == GEMS.to_f32() + (CAVES * CRYSTALS).to_f32()
@@ -161,7 +163,7 @@ test "une partie de la version 3 garde tout" {
     assert w.px == 100.0 && w.pz == 80.0 && w.py == 1.5 && w.drone == 1 && w.dir == 2 && w.height == 1 && w.path_n == 0
     assert w.stock[23] == 42 && w.stock[24] == 0 && w.body.fuel == 0.25 && w.body.steps == 12 && w.ax == 98.0
     assert w.found == 5 && w.gems == 137 && w.places == 31 && w.bumps == 2 && w.rescues == 1 && w.riding == 1
-    assert w.cars[0].kind == BUGGY && w.cars[0].yaw == 0.5 && w.seen[4095] == 1 && w.cycles == 0 && w.clock == 0.5
+    assert w.cars[0].kind == BUGGY && w.cars[0].yaw == 0.5 && w.seen[95 * 128 + 95] == 1 && w.cycles == 0 && w.clock == 0.5
     assert w.top == 9 && w.blds[0].kind == 0 && at(w, 48, 48) == 3 && at(w, 62, 52) == 6 && at_level(w, 40, 40, 2) == 8
     let m = w.blds[5]
     assert m.recipe == 11 && m.t == 0.5 && m.a == 7 && m.b == 11 && m.c == 0 && m.d == 0 && m.out == 1 && m.opt == 0
@@ -207,22 +209,25 @@ test "une partie V3 avec un bâtiment sur une entrée de grotte le démonte et r
         phase: 0.0, gait: 0.0, dip: 0.0, low: 0.0, rush: 0.0, lag_x: 0.0, lag_y: 0.0, raise: 0.0,
         steps: 0, lands: 0, breath: 1.0, swim: 0, what: 0, target: 0, chain: 0, hold: 0.0,
     }
+    let (mx, mz) = cave_mouth(SALT_CAVE)
+    let gx = mx.to_i32()
+    let gy = mz.to_i32()
     let o = WorldV3 {
         version: 3, seed: 77, t: 100.0, level: 4, launch: 0.0, supply: 50.0, demand: 0.0, ratio: 1.0,
-        px: 36.0, pz: -62.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 24.0, drone: 0,
+        px: mx, pz: mz, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 24.0, drone: 0,
         tool: 0, dir: 0, hover: 2, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
         height: 0, path_n: 0, path_state: 0, top: 4, stock: [0; 24], body, ax: 44.0, az: 54.0,
         found: 0, gems: 0, places: 1, bumps: 0, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
         blds: [OLD_BLD; 4000], age: [1.0; 4000], grid: [0; 786432],
     }
     o.blds[0] = BldV3 { kind: HUB, x: 48, y: 48, ..OLD_BLD }
-    o.blds[1] = BldV3 { kind: SMELTER, x: 36, y: -62, ..OLD_BLD }
-    o.blds[2] = BldV3 { kind: BELT, x: 38, y: -62, ..OLD_BLD }
+    o.blds[1] = BldV3 { kind: SMELTER, x: gx, y: gy, ..OLD_BLD }
+    o.blds[2] = BldV3 { kind: BELT, x: gx + 2, y: gy, ..OLD_BLD }
     o.blds[3] = BldV3 { kind: SMELTER, x: 60, y: 60, ..OLD_BLD }
     let w = blank_world()
     assert from_v3(o, mut w)
     assert at(w, 48, 48) == 1 && at(w, 60, 60) == 4
-    assert at(w, 36, -62) == 0 && at(w, 38, -62) == 0
+    assert at(w, gx, gy) == 0 && at(w, gx + 2, gy) == 0
     assert w.stock[PLATE.to_u64()] == 9 && w.stock[ROD.to_u64()] == 4
     assert !at_mouth(w.px, w.pz) && w.hover == 0 && valid_world(w)
 }
@@ -283,6 +288,10 @@ test "une sauvegarde abîmée ou trafiquée est refusée sans planter" {
     assert !valid_world(w)
     w.blds[li].z2 = 1
     assert valid_world(w)
+    check_corrupt_v3()
+}
+
+fn check_corrupt_v3() {
     // Ancienne sauvegarde V3 trafiquée : refusée proprement.
     let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
     let body = BodyV3 {
@@ -405,7 +414,7 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
     // Démontage de la cible en plein vol.
     take(mut w, REMOVE)
     assert click_at(mut w, 60, 20) == REMOVED && valid_world(w)
-    run(mut w, 2)
+    for _ in 0..5u64 { simulate(mut w, DT) }
     assert w.ports[(w.blds[(p1 - 1).to_u64()].a - 1).to_u64()].phase == INBOUND && valid_world(w)
     // Démontage du port de départ pendant le retour.
     assert click_at(mut w, 20, 40) == REMOVED && valid_world(w)
@@ -457,7 +466,10 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
     // Plusieurs minutes de simulation sur l'ensemble.
     run(mut w, 240)
     assert valid_world(w)
+    check_v3_migration_valid()
+}
 
+fn check_v3_migration_valid() {
     // Conversion d'une V3 réaliste puis simulation.
     let car = CarV3 { kind: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, speed: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0 }
     let body = BodyV3 {
@@ -473,6 +485,7 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
         found: 3, gems: 15, places: 7, bumps: 1, rescues: 0, riding: 0, cars: [car; 8], seen: [0; 4096],
         blds: [OLD_BLD; 4000], age: [1.0; 4000], grid: [0; 786432],
     }
+    let (mx, mz) = cave_mouth(SALT_CAVE)
     v3.stock[PLATE.to_u64()] = 300
     v3.cars[0] = CarV3 { kind: BUGGY, x: 55.0, z: 55.0, ..car }
     v3.blds[0] = BldV3 { kind: HUB, x: 48, y: 48, ..OLD_BLD }
@@ -482,10 +495,40 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
     v3.blds[4] = BldV3 { kind: LIFT, x: 22, y: 20, z: 1, z2: 0, ..OLD_BLD }
     v3.blds[5] = BldV3 { kind: BELT, x: 21, y: 20, z: 1, z2: 1, item0: COPPER, pos0: 0.3, ..OLD_BLD }
     v3.blds[6] = BldV3 { kind: GENERATOR, x: 30, y: 30, a: 4, ..OLD_BLD }
-    v3.blds[7] = BldV3 { kind: SMELTER, x: 36, y: -62, ..OLD_BLD }
+    v3.blds[7] = BldV3 { kind: SMELTER, x: mx.to_i32(), y: mz.to_i32(), ..OLD_BLD }
     let migrated = blank_world()
     assert from_v3(v3, mut migrated) && valid_world(migrated)
     shape(mut migrated)
     run(mut migrated, 60)
     assert valid_world(migrated)
+}
+
+test "une partie de la version 4 garde tout sur la grande île" {
+    let o = WorldV4 {
+        version: 4, seed: 77, t: 900.0, level: 5, launch: 0.0, supply: 80.0, demand: 40.0, ratio: 1.0,
+        px: 60.0, pz: 60.0, py: 0.0, vy: 0.0, yaw: 1.0, pitch: 0.1, zoom: 30.0, drone: 0,
+        tool: 0, dir: 2, hover: 0, hx: 3, hy: 4, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0,
+        height: 1, path_n: 0, path_state: 0, top: 4, stock: [0; 48], body: RESTED, ax: 98.0, az: 79.0,
+        found: 5, gems: 137, places: 31, bumps: 2, rescues: 1, riding: 0, cars: [NO_CAR; 8], cycles: 3, bonus: [0; 8],
+        charge: 0.0, clock: 0.25, marks: [NO_MARK; 16], cave: 0, cave_found: 0, cave_gems: 0, launches: 0,
+        seen: [0; 4096], blds: [NO_BLD; 4000], age: [1.0; 4000], grid: [0; 786432], floor: [0; 8192], ports: [NO_PORT; 64],
+    }
+    o.blds[0] = Bld { kind: HUB, x: 48, y: 48, ..NO_BLD }
+    o.blds[1] = Bld { kind: DRONE_PORT, x: 60, y: 60, a: 1, opt: 1, turn: 137505, ..NO_BLD }
+    o.blds[3] = Bld { kind: DRONE_PORT, x: 80, y: 60, a: 2, opt: 2, ..NO_BLD }
+    o.ports[0] = Port { owner: 2, ..NO_PORT }
+    o.ports[1] = Port { owner: 4, ..NO_PORT }
+    o.floor[0] = 1
+    o.floor[8191] = 1 << 31
+    o.seen[0] = 1
+    o.seen[4095] = 1
+    let w = blank_world()
+    assert from_v4(o, mut w)
+    assert valid_world(w)
+    assert w.version == VERSION && w.cycles == 3 && w.clock == 0.25 && at(w, 48, 48) == 1 && at(w, 80, 60) == 4
+    assert dest_of(w, w.blds[1]) == 4
+    assert floored(w, -208, -208) && floored(w, 303, 303) && !floored(w, -464, -464)
+    assert w.seen[32 * 128 + 32] == 1 && w.seen[95 * 128 + 95] == 1 && w.seen[0] == 0
+    o.version = 3
+    assert !from_v4(o, mut w)
 }

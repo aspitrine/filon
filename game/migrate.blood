@@ -1,7 +1,9 @@
 /// Lecture des anciennes sauvegardes : version 1, d'avant les convoyeurs en hauteur, version 2,
-/// d'avant le corps du joueur, et version 3, d'avant les recettes à quatre ingrédients.
+/// d'avant le corps du joueur, version 3, d'avant les recettes à quatre ingrédients, et version 4,
+/// d'avant la grande île.
 /// Ces structures décrivent des parties existantes : ne pas les modifier. Toutes les tailles y sont
-/// en chiffres, et aucun type du jeu n'y entre.
+/// en chiffres. Jusqu'à la version 3 aucun type du jeu n'y entre ; la version 4 reprend `Body`,
+/// `Car`, `Mark`, `Bld` et `Port` : si l'un d'eux change, en figer d'abord une copie ici.
 namespace filon
 
 @repr(C) @derive(Copy)
@@ -62,6 +64,26 @@ pub struct WorldV2 {
     dist: [u32; 9216], queue: [u32; 9216],
 }
 
+/// La version 4 sauvegardait le début de la partie, jusqu'aux ports : une grille de 512 cases de
+/// côté à partir de -208.
+@repr(C)
+pub struct WorldV4 {
+    version: u32, seed: u32, t: f32, level: u32, launch: f32, supply: f32, demand: f32, ratio: f32,
+    px: f32, pz: f32, py: f32, vy: f32, yaw: f32, pitch: f32, zoom: f32, drone: u32,
+    tool: u32, dir: u32, hover: u32, hx: i32, hy: i32, laying: u32, sx: i32, sy: i32, sdir: u32, sz: u32,
+    height: u32, path_n: u32, path_state: u32, top: u32,
+    stock: [u32; 48], body: Body, ax: f32, az: f32, found: u32, gems: u32, places: u32,
+    bumps: u32, rescues: u32, riding: u32, cars: [Car; 8], cycles: u32, bonus: [u32; 8],
+    charge: f32, clock: f32, marks: [Mark; 16], cave: u32, cave_found: u32, cave_gems: u32, launches: u32,
+    seen: [u32; 4096], blds: [Bld; 4000], age: [f32; 4000], grid: [u16; 786432], floor: [u32; 8192],
+    ports: [Port; 64],
+}
+
+/// Grille des versions 3 et 4, et ses zones de 8 m.
+const OLD_LOW: i32 = -208
+const OLD_SIZE: i32 = 512
+const OLD_PATCHES: u64 = 64
+
 fn finite(x: f32) -> bool { x == x && x.abs() < 1e30 }
 
 /// Bâtiment admissible sur la grille d'une ancienne sauvegarde (V1 à V3).
@@ -94,7 +116,7 @@ fn on_mouth(b: Bld) -> bool {
     false
 }
 
-/// Vérifie qu'une partie V4 rechargée ou importée n'a aucun indice hors bornes ni incohérence.
+/// Vérifie qu'une partie V5 rechargée ou importée n'a aucun indice hors bornes ni incohérence.
 pub fn valid_world(w: World) -> bool {
     if w.version != VERSION { return false }
     if w.top.to_u64() > MAX_BLDS || w.riding.to_u64() > CARS || w.hover > w.top || w.cave > CAVES { return false }
@@ -258,7 +280,7 @@ pub fn from_v3(o: WorldV3, mut w: World) -> bool {
         let c = o.cars[i]
         w.cars[i] = Car { kind: c.kind, x: c.x, y: c.y, z: c.z, yaw: c.yaw, speed: c.speed, vy: c.vy, pitch: c.pitch, roll: c.roll }
     }
-    for i in 0..4096u64 { w.seen[i] = o.seen[i] }
+    for i in 0..4096u64 { see_again(mut w, i, o.seen[i]) }
     for i in 0..4000u64 {
         if !finite(o.age[i]) { return false }
         w.age[i] = o.age[i]
@@ -278,6 +300,99 @@ pub fn from_v3(o: WorldV3, mut w: World) -> bool {
     }
     true
 }
+
+/// Reporte la zone `i` de l'ancienne carte : la nouvelle déborde de 32 zones de chaque côté.
+fn see_again(mut w: World, i: u64, seen: u32) {
+    w.seen[(i / OLD_PATCHES + 32) * PATCHES.to_u64() + i % OLD_PATCHES + 32] = seen
+}
+
+/// L'ancienne île est au milieu de la nouvelle, aux mêmes coordonnées : tout est gardé. Seuls les
+/// numéros de case changent, dans la grille, les fondations et les liaisons de fret.
+pub fn from_v4(o: WorldV4, mut w: World) -> bool {
+    if o.version != 4 || o.top.to_u64() > MAX_BLDS || o.path_n.to_u64() > MAX_PATH { return false }
+    if !finite(o.t) || o.t < 0.0 || !finite(o.launch) || o.launch < 0.0 { return false }
+    revive(mut w, o.seed, o.t, o.level, o.launch)
+    w.seed = o.seed
+    w.supply = o.supply
+    w.demand = o.demand
+    w.ratio = o.ratio
+    w.px = o.px
+    w.pz = o.pz
+    w.py = o.py
+    w.vy = o.vy
+    w.yaw = o.yaw
+    w.pitch = o.pitch
+    w.zoom = o.zoom
+    w.drone = o.drone
+    w.tool = o.tool
+    w.dir = o.dir
+    w.hover = o.hover
+    w.hx = o.hx
+    w.hy = o.hy
+    w.laying = o.laying
+    w.sx = o.sx
+    w.sy = o.sy
+    w.sdir = o.sdir
+    w.sz = o.sz
+    w.height = o.height
+    w.top = o.top
+    w.stock = o.stock
+    w.body = o.body
+    // Le geste visait peut-être un numéro de case de l'ancienne grille.
+    w.body.what = 0
+    w.body.target = 0
+    w.body.hold = 0.0
+    w.ax = o.ax
+    w.az = o.az
+    w.found = o.found
+    w.gems = o.gems
+    w.places = o.places
+    w.bumps = o.bumps
+    w.rescues = o.rescues
+    w.riding = o.riding
+    w.cars = o.cars
+    w.cycles = o.cycles
+    w.bonus = o.bonus
+    w.charge = o.charge
+    w.clock = o.clock
+    w.marks = o.marks
+    w.cave = o.cave
+    w.cave_found = o.cave_found
+    w.cave_gems = o.cave_gems
+    w.launches = o.launches
+    w.ports = o.ports
+    for i in 0..4096u64 { see_again(mut w, i, o.seen[i]) }
+    for i in 0..MAX_BLDS {
+        w.age[i] = o.age[i]
+        let b = o.blds[i]
+        if b.kind == 0 { continue }
+        // La grille se remplit avant la validation : écarter ici ce qui en sortirait.
+        if i.to_u32() >= o.top || b.kind.to_u64() >= KINDS || b.z >= LEVELS || b.z2 >= LEVELS { return false }
+        let h = half(b.kind)
+        if !within_v4(b.x - h, b.y - h) || !within_v4(b.x + h, b.y + h) { return false }
+        let (lo, hi) = span(b.kind, b.z, b.z2)
+        for z in lo..hi + 1 {
+            for q in 0..2 * h + 1 {
+                for p in 0..2 * h + 1 { if at_level(w, b.x - h + p, b.y - h + q, z) != 0 { return false } }
+            }
+        }
+        w.blds[i] = b
+        if b.kind == DRONE_PORT && b.turn != 0 {
+            if b.turn > 262144 { return false }
+            let c = (b.turn - 1).to_i32()
+            w.blds[i].turn = cell(c % OLD_SIZE + OLD_LOW, c / OLD_SIZE + OLD_LOW).to_u32() + 1
+        }
+        occupy(mut w, b, i.to_u32() + 1)
+    }
+    for c in 0..262144u64 {
+        if (o.floor[c / 32] >> (c % 32).to_u32()) & 1 == 0 { continue }
+        let n = cell(c.to_i32() % OLD_SIZE + OLD_LOW, c.to_i32() / OLD_SIZE + OLD_LOW)
+        w.floor[n / 32] = w.floor[n / 32] | (1 << (n % 32).to_u32())
+    }
+    true
+}
+
+fn within_v4(x: i32, y: i32) -> bool { x >= OLD_LOW && y >= OLD_LOW && x < OLD_LOW + OLD_SIZE && y < OLD_LOW + OLD_SIZE }
 
 fn bld_v3(b: BldV3) -> Bld {
     Bld {

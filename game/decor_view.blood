@@ -18,7 +18,7 @@ const M_SIGNBOARD: u64 = 108
 /// Milieu de la planche d'un panneau.
 const BOARD_Y: f32 = 1.46
 /// Au-delà, en mètres, les dalles se confondent avec la brume.
-const FLOOR_SIGHT: f32 = 270.0
+const FLOOR_SIGHT: f32 = 330.0
 
 pub fn decor_model(id: u64, mut out: [f32]) -> u64 {
     match id {
@@ -225,16 +225,16 @@ fn tile(mut out: [f32], n0: u64, x: f32, z: f32) -> u64 {
     n
 }
 
-/// Les dalles se lisent par blocs de quatre rangées : 2 048 tests par image quand il n'y en a pas.
+/// Les dalles se lisent par blocs de quatre rangées : 8 192 tests par image quand il n'y en a pas.
 fn draw_floor(w: World, c: Cam, mut out: [f32], base: Base) {
     let color = paint(FLOOR)
-    for r in 0..128u64 {
-        for col in 0..16u64 {
-            let k = r * 64 + col
+    for r in 0..256u64 {
+        for col in 0..32u64 {
+            let k = r * 128 + col
             let a = w.floor[k]
-            let b = w.floor[k + 16]
-            let d = w.floor[k + 32]
-            let e = w.floor[k + 48]
+            let b = w.floor[k + 32]
+            let d = w.floor[k + 64]
+            let e = w.floor[k + 96]
             let any = a | b | d | e
             if any == 0 { continue }
             let x0 = LOW + col.to_i32() * 32

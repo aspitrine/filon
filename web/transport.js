@@ -61,9 +61,9 @@ function showMarks() {
   [...$("tints").children].forEach((b, c) => b.setAttribute("aria-pressed", String(c === m.color)));
 }
 /** Les repères sur la carte : une épingle numérotée, cerclée si elle est suivie ou choisie. */
-function drawMarks(c, X) {
+function drawMarks(c, X, Y) {
   for (const m of marks) {
-    const x = X(m.x), y = X(m.z), on = m.id === picked;
+    const x = X(m.x), y = Y(m.z), on = m.id === picked;
     c.save();
     c.translate(x, y);
     if (on || m.followed) {
@@ -77,7 +77,7 @@ function drawMarks(c, X) {
     c.restore();
   }
   if (cursor.on) {
-    const x = X(cursor.x), y = X(cursor.z);
+    const x = X(cursor.x), y = Y(cursor.z);
     for (const [w, color] of [[6, "#14171a"], [2.5, "#fff"]]) {
       c.beginPath(); c.moveTo(x - 24, y); c.lineTo(x - 7, y); c.moveTo(x + 7, y); c.lineTo(x + 24, y); c.moveTo(x, y - 24); c.lineTo(x, y - 7); c.moveTo(x, y + 7); c.lineTo(x, y + 24);
       c.lineWidth = w; c.strokeStyle = color; c.stroke();
@@ -108,7 +108,24 @@ function compassMarks(c, at, wrap, W, half, facing) {
   c.globalAlpha = 1;
   if (lead) pin(lead, edge, true);
 }
+const MAP_LOW = -464, MAP_SIZE = 1024, MAP_HIGH = MAP_LOW + MAP_SIZE;
+const mapView = { x: MAP_LOW, z: MAP_LOW, span: MAP_SIZE };
+function panMap(x, z) {
+  const keep = (v) => Math.max(MAP_LOW, Math.min(MAP_HIGH - mapView.span, v));
+  mapView.x = keep(x);
+  mapView.z = keep(z);
+}
+function zoomMap(factor, anchor) {
+  const { x, z, span } = mapView;
+  const target = anchor || { x: x + span / 2, z: z + span / 2 };
+  mapView.span = Math.max(MAP_SIZE / 4, Math.min(MAP_SIZE, span / factor));
+  const shift = 1 - mapView.span / span;
+  panMap(x + (target.x - x) * shift, z + (target.z - z) * shift);
+  refreshMap();
+}
 function openMapSide() {
+  mapView.span = MAP_SIZE;
+  panMap(MAP_LOW, MAP_LOW);
   // Pour choisir une arrivée, le curseur part du port de départ.
   const src = picking && game.ports().list.find((p) => p.id === picking);
   cursor.on = !!src;
@@ -122,7 +139,7 @@ function openMapSide() {
 function mapAt(e) {
   const r = $("big").getBoundingClientRect(), side = Math.min(r.width, r.height);
   const x = (e.clientX - r.left - (r.width - side) / 2) / side, z = (e.clientY - r.top - (r.height - side) / 2) / side;
-  return x < 0 || x > 1 || z < 0 || z > 1 ? null : { x: x * 512 - 208, z: z * 512 - 208, px: 512 / side };
+  return x < 0 || x > 1 || z < 0 || z > 1 ? null : { x: mapView.x + x * mapView.span, z: mapView.z + z * mapView.span, px: mapView.span / side };
 }
 function bindMarks() {
   $("tints").replaceChildren(...TINTS.map(([name, color], c) => {
@@ -135,25 +152,63 @@ function bindMarks() {
   $("markFollow").onclick = () => changeMark(MARK.FOLLOW, picked);
   $("markDrop").onclick = () => { changeMark(MARK.DROP, picked); $("big").focus(); };
   $("markHere").onclick = () => addMark(f[PLAYER + 24], f[PLAYER + 25]);
-  $("big").addEventListener("click", (e) => {
+  const canvas = $("big");
+  $("mapIn").onclick = () => zoomMap(1.5);
+  $("mapOut").onclick = () => zoomMap(1 / 1.5);
+  $("mapCenter").onclick = () => {
+    panMap(f[PLAYER + 24] - mapView.span / 2, f[PLAYER + 25] - mapView.span / 2);
+    refreshMap();
+  };
+  let drag = null;
+  canvas.addEventListener("wheel", (e) => {
     const p = mapAt(e);
-    // Un doigt est moins précis qu'une souris.
-    if (p) { cursor.on = false; mapPoint(p.x, p.z, (isTouch() ? 24 : 16) * p.px); }
-  });
+    if (!p || e.ctrlKey) return;
+    e.preventDefault();
+    if (!drag) zoomMap(Math.exp(-e.deltaY * (e.deltaMode ? 0.1 : 0.002)), p);
+  }, { passive: false });
+  canvas.onpointerdown = (e) => {
+    const p = mapAt(e);
+    if (!p || drag || e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: mapView.x, top: mapView.z, px: p.px };
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    canvas.style.cursor = "grabbing";
+    panMap(drag.left - dx * drag.px, drag.top - dy * drag.px);
+    refreshMap();
+  };
+  canvas.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) { drag = null; canvas.style.cursor = ""; }
+  };
+  canvas.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId || drag.moved) return;
+    const p = mapAt(e);
+    if (!p) return;
+    Object.assign(cursor, { on: false, x: p.x, z: p.z });
+    mapPoint(p.x, p.z, (isTouch() ? 24 : 16) * p.px);
+  };
   $("mapD").addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
     const done = () => { e.preventDefault(); e.stopPropagation(); };
     if (step) {
-      const by = e.shiftKey ? 32 : 6, keep = (v) => Math.min(304, Math.max(-208, v));
+      const by = (e.shiftKey ? 32 : 6) * mapView.span / MAP_SIZE;
+      const keep = (v) => Math.min(MAP_HIGH, Math.max(MAP_LOW, v));
       cursor.x = keep(cursor.x + step[0] * by);
       cursor.z = keep(cursor.z + step[1] * by);
       cursor.on = true;
+      const margin = mapView.span * 0.05;
+      const follow = (start, v) => Math.min(v - margin, Math.max(start, v + margin - mapView.span));
+      panMap(follow(mapView.x, cursor.x), follow(mapView.z, cursor.z));
       refreshMap();
       done();
     } else if ((e.code === "Enter" || e.code === "Space") && e.target === $("big")) {
       cursor.on = true;
-      if (!e.repeat) mapPoint(cursor.x, cursor.z, 9);
+      if (!e.repeat) mapPoint(cursor.x, cursor.z, 18 * mapView.span / MAP_SIZE);
       done();
     } else if ((e.code === "Delete" || e.code === "Backspace") && picked && !picking) {
       changeMark(MARK.DROP, picked);
@@ -225,11 +280,11 @@ function openTransport(kind) {
 }
 const transportLegend = (line) => [[TELEPORTER, "#8a6bff", "Téléporteurs"], [DRONE_PORT, FREIGHT, "Ports de fret"]].filter(([k]) => f[TALLY + k]).map(([k, color, name]) => line(color, name, f[TALLY + k]));
 /** Les téléporteurs sur la carte, avec leur nom. */
-function drawTransport(c, X) {
-  drawPorts(c, X);
+function drawTransport(c, X, Y) {
+  drawPorts(c, X, Y);
   for (const t of game.teleports().list) {
     c.save();
-    c.translate(X(t.x), X(t.z));
+    c.translate(X(t.x), Y(t.z));
     c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fillStyle = "#8a6bff"; c.fill(); c.lineWidth = 2.5; c.strokeStyle = "#f1efea"; c.stroke();
     c.beginPath(); c.arc(0, 0, 3.5, 0, 7); c.fillStyle = "#f1efea"; c.fill();
     c.font = '600 17px "Avenir Next", system-ui, sans-serif'; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "#14171a"; c.fillStyle = "#e6e0ff";
@@ -341,13 +396,13 @@ function pickPort(x, z, reach) {
   openPort(from);
 }
 /** Les liaisons sur la carte, avec leur sens, les ports et les drones en vol. */
-function drawPorts(c, X) {
+function drawPorts(c, X, Y) {
   const { list } = game.ports();
   const stroke = (color, width) => { c.strokeStyle = color; c.lineWidth = width; c.stroke(); };
   for (const p of list) {
     const q = list.find((q) => q.id === p.dest);
     if (!q) continue;
-    const [ax, ay, bx, by] = [X(p.x), X(p.z), X(q.x), X(q.z)], a = Math.atan2(by - ay, bx - ax);
+    const [ax, ay, bx, by] = [X(p.x), Y(p.z), X(q.x), Y(q.z)], a = Math.atan2(by - ay, bx - ax);
     c.save();
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
     stroke("#14171a", 6); c.setLineDash([12, 8]); stroke(FREIGHT, 3); c.setLineDash([]);
@@ -359,7 +414,7 @@ function drawPorts(c, X) {
   }
   for (const p of list) {
     c.save();
-    c.translate(X(p.x), X(p.z));
+    c.translate(X(p.x), Y(p.z));
     if (p.id === picking) { c.beginPath(); c.arc(0, 0, 19, 0, 7); stroke("#fff", 3); }
     c.beginPath(); c.rect(-10, -10, 20, 20); c.fillStyle = FREIGHT; c.fill(); stroke("#f1efea", 2.5);
     c.beginPath(); c.moveTo(-5, -5); c.lineTo(5, 5); c.moveTo(5, -5); c.lineTo(-5, 5); stroke("#14171a", 2.5);
@@ -370,7 +425,7 @@ function drawPorts(c, X) {
   }
   for (const p of list) {
     if (p.phase === PHASE.DOCKED) continue;
-    c.beginPath(); c.arc(X(p.dx), X(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
+    c.beginPath(); c.arc(X(p.dx), Y(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
   }
 }
 /** Le fret dans le tableau de production. */

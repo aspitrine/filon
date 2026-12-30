@@ -3,12 +3,13 @@ namespace filon
 test "le seuil se franchit à pied, la salle reste séparée de la surface" {
     let w = blank_world()
     shape(mut w)
-    w.px = 38.5
-    w.pz = -62.0
+    let (mx, mz) = cave_mouth(ICE_CAVE)
+    w.px = mx + 2.5
+    w.pz = mz
     w.py = ground(w, w.px, w.pz)
     assert biome(w, w.px, w.pz) == SNOW && w.py == 0.0
     explore(mut w)
-    assert w.cave_found == 2 && !buildable(w, 38, -62, 1)
+    assert w.cave_found == 2 && !buildable(w, (mx + 2.0).to_i32(), mz.to_i32(), 1)
     w.drone = 1
     assert !cross_threshold(mut w)
     w.drone = 0
@@ -26,7 +27,7 @@ test "le seuil se franchit à pied, la salle reste séparée de la surface" {
     draw(w, 1.6, mut out)
     assert out[COUNTS + M_ROOM] == 1.0 && out[COUNTS + M_HUB] == 0.0
     assert out[LIGHTS + BEAM + 7] == 1.0 && out[ATMO + 11] == 0.0 && out[EXTRA + X_STORM] == 0.0
-    assert cross_threshold(mut w) && w.cave == 0 && w.px == 38.5
+    assert cross_threshold(mut w) && w.cave == 0 && w.px == mx + 2.5
 }
 
 test "les cristaux souterrains alimentent l'usine une seule fois" {
@@ -123,8 +124,9 @@ test "la foreuse continue de livrer pendant l'exploration, même en pleine temp�
     assert click_at(mut w, 33, 46) == PLACED
     take(mut w, BELT)
     assert click_at(mut w, 33, 46) == STARTED && click_at(mut w, 48, 48) == PLACED
-    w.px = 38.5
-    w.pz = -62.0
+    let (mx, mz) = cave_mouth(ICE_CAVE)
+    w.px = mx + 2.5
+    w.pz = mz
     assert cross_threshold(mut w)
     let before = have(w, IRON_ORE)
     run(mut w, 30)
@@ -138,7 +140,10 @@ test "la foreuse continue de livrer pendant l'exploration, même en pleine temp�
     assert out[COUNTS + M_MINER] == 0.0 && out[COUNTS + M_ROOM] == 1.0
     assert cross_threshold(mut w)
     draw(w, 1.6, mut out)
-    assert out[EXTRA + X_STORM] > 0.0
+    assert out[EXTRA + X_STORM] > 0.0 && out[COUNTS + M_ROOM] == 0.0
+    w.px = 40.0
+    w.pz = 46.0
+    draw(w, 1.6, mut out)
     assert out[COUNTS + M_MINER] == 1.0 && out[COUNTS + M_ROOM] == 0.0
 }
 

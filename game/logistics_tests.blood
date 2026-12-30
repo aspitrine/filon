@@ -188,27 +188,27 @@ fn flow(mut w: World) -> u32 {
 }
 fn about(n: u32, want: u32) -> bool { n + 1 >= want && n <= want + 1 }
 
+fn belt_flow(kind: u32, backwards: bool, up: bool) -> u32 {
+    let w = blank_world()
+    line(mut w, kind, backwards)
+    if up { w.found = 1 << UP_BELT }
+    flow(mut w)
+}
+
 test "le convoyeur rapide double le débit réel, amélioration de l'épave comprise" {
     for backwards in [false, true] {
         for up in [false, true] {
-            let slow = blank_world()
-            line(mut slow, BELT, backwards)
-            let fast = blank_world()
-            line(mut fast, FAST_BELT, backwards)
-            if up {
-                slow.found = 1 << UP_BELT
-                fast.found = 1 << UP_BELT
-            }
             // 3 objets par seconde, 4,5 une fois amélioré ; le double en rapide.
-            assert about(flow(mut slow), if up { 45 } else { 30 })
-            assert about(flow(mut fast), if up { 90 } else { 60 })
+            assert about(belt_flow(BELT, backwards, up), if up { 45 } else { 30 })
+            assert about(belt_flow(FAST_BELT, backwards, up), if up { 90 } else { 60 })
         }
     }
 }
 
 test "aiguillages et croisements ne freinent pas une ligne rapide" {
+    let w = blank_world()
     for kind in [ROUTER, SORTER, CROSS] {
-        let w = blank_world()
+        reset(mut w, 5)
         w.found = 1 << UP_BELT
         line(mut w, FAST_BELT, false)
         let i = (at(w, 25, 20) - 1).to_u64()
@@ -238,21 +238,21 @@ test "même par grands pas de temps, rien ne se perd et aucun objet ne saute de 
     }
     assert bld(w, 31, 20).a == 200
     // Un objet seul, à un pas énorme : il avance d'une case au plus à chaque fois.
-    let one = blank_world()
-    line(mut one, FAST_BELT, true)
-    one.blds[(at(one, 20, 20) - 1).to_u64()].a = 0
-    assert push(mut one, 21, 20, 0, IRON)
+    reset(mut w, 5)
+    line(mut w, FAST_BELT, true)
+    w.blds[(at(w, 20, 20) - 1).to_u64()].a = 0
+    assert push(mut w, 21, 20, 0, IRON)
     let x: i32 = 21
     for _ in 0..40u64 {
-        simulate(mut one, 2.0)
+        simulate(mut w, 2.0)
         if x < 30 {
-            if bld(one, x, 20).item0 == 0 {
+            if bld(w, x, 20).item0 == 0 {
                 x += 1
-                assert bld(one, x, 20).item0 == IRON
+                assert bld(w, x, 20).item0 == IRON
             }
         }
     }
-    assert x == 30 && bld(one, 31, 20).a == 1
+    assert x == 30 && bld(w, 31, 20).a == 1
 }
 
 /// Atelier de palier 5, bien pourvu.
@@ -410,8 +410,9 @@ test "la foreuse avancée se pose sur un gisement, ou à la place d'une foreuse 
 }
 
 test "une boucle fermée de convoyeurs continue de tourner sans rien perdre" {
+    let w = blank_world()
     for kind in [BELT, FAST_BELT] {
-        let w = blank_world()
+        reset(mut w, 5)
         let _ = put_bld(mut w, kind, 20, 20, 0)
         let _ = put_bld(mut w, kind, 21, 20, 1)
         let _ = put_bld(mut w, kind, 21, 21, 2)

@@ -1,5 +1,5 @@
 // Service Worker hors ligne de Filon : tout est mis en cache à l'installation.
-const CACHE = "filon-73f1eeed22";
+const CACHE = "filon-579f4bf184";
 const ASSETS = [
   "./",
   "./index.html",

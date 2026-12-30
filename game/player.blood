@@ -169,8 +169,8 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
     let uz = s * fwd + c * side
     if w.drone == 1 {
         // Le drone reste à portée de son pilote.
-        w.px = clampf(w.px + ux * w.zoom * 0.9 * dt, w.ax - 80.0, w.ax + 80.0)
-        w.pz = clampf(w.pz + uz * w.zoom * 0.9 * dt, w.az - 80.0, w.az + 80.0)
+        w.px = clampf(w.px + ux * w.zoom * 0.9 * dt, w.ax - 140.0, w.ax + 140.0)
+        w.pz = clampf(w.pz + uz * w.zoom * 0.9 * dt, w.az - 140.0, w.az + 140.0)
         return
     }
     if w.cave == 0 { explore(mut w) } else { underground(mut w) }
@@ -217,11 +217,11 @@ pub fn walk(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
     }
     let (bx, bz): (f32, f32) = if w.cave == 0 && grounded { carry(w, w.py) } else { (0.0, 0.0) }
     let stuck = w.cave == 0 && (blocked(w, w.px, w.pz, w.py) != 0 || wooded(w, w.px, w.pz))
-    let mx = clampf(w.px + (b.vx + bx) * dt, -265.0, 361.0)
+    let mx = clampf(w.px + (b.vx + bx) * dt, -580.0, 676.0)
     let nx = fence(w, w.px, w.pz, mx, w.py, 0)
     if nx != mx { b.vx = 0.0 }
     if stuck || blocked(w, nx, w.pz, w.py) == 0 && !wooded(w, nx, w.pz) && !cliff(w, nx, w.pz) { w.px = nx } else { b.vx = 0.0 }
-    let mz = clampf(w.pz + (b.vz + bz) * dt, -265.0, 361.0)
+    let mz = clampf(w.pz + (b.vz + bz) * dt, -580.0, 676.0)
     let nz = fence(w, w.px, w.pz, mz, w.py, 1)
     if nz != mz { b.vz = 0.0 }
     if stuck || blocked(w, w.px, nz, w.py) == 0 && !wooded(w, w.px, nz) && !cliff(w, w.px, nz) { w.pz = nz } else { b.vz = 0.0 }
@@ -296,9 +296,9 @@ fn swim(mut w: World, fwd: f32, side: f32, flags: u32, dt: f32) {
     // En surface, un appui sur Espace hisse sur la rive ou sur un quai.
     if !under && flags & JUMP != 0 && b.jump == 0 { w.vy = 6.4 }
     b.jump = if flags & JUMP != 0 { 1 } else { 0 }
-    let nx = clampf(w.px + b.vx * dt, -265.0, 361.0)
+    let nx = clampf(w.px + b.vx * dt, -580.0, 676.0)
     if blocked(w, nx, w.pz, w.py) == 0 { w.px = nx }
-    let nz = clampf(w.pz + b.vz * dt, -265.0, 361.0)
+    let nz = clampf(w.pz + b.vz * dt, -580.0, 676.0)
     if blocked(w, w.px, nz, w.py) == 0 { w.pz = nz }
     w.py = std.f32.max(w.py + w.vy * dt, floor_at(w, w.px, w.pz, w.py) + 0.1)
     if under && w.py > float && w.vy < 5.0 { w.vy = std.f32.min(w.vy, 1.0) }

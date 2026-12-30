@@ -4,13 +4,13 @@ namespace filon
 test "un panneau solaire rend selon le biome, sans combustible" {
     let w = blank_world()
     let _ = put_bld(mut w, SOLAR, 20, 20, 0)
-    let _ = put_bld(mut w, SOLAR, 188, 48, 0)
-    let _ = put_bld(mut w, SOLAR, -90, 48, 0)
-    let _ = put_bld(mut w, SOLAR, 48, 190, 0)
+    let _ = put_bld(mut w, SOLAR, 300, 48, 0)
+    let _ = put_bld(mut w, SOLAR, -200, 48, 0)
+    let _ = put_bld(mut w, SOLAR, 48, 300, 0)
     let meadow = w.blds[(at(w, 20, 20) - 1).to_u64()]
-    let dunes = w.blds[(at(w, 188, 48) - 1).to_u64()]
-    let woods = w.blds[(at(w, -90, 48) - 1).to_u64()]
-    let marsh = w.blds[(at(w, 48, 190) - 1).to_u64()]
+    let dunes = w.blds[(at(w, 300, 48) - 1).to_u64()]
+    let woods = w.blds[(at(w, -200, 48) - 1).to_u64()]
+    let marsh = w.blds[(at(w, 48, 300) - 1).to_u64()]
     assert meadow.opt == 1000 && dunes.opt == 1500 && woods.opt == 600 && marsh.opt == 700
     run(mut w, 1)
     assert (w.supply - HUB_POWER - SOLAR_POWER * 3.8).abs() < 0.01 && w.demand == 0.0
@@ -36,8 +36,8 @@ test "un panneau solaire se pose au palier 3, sur sol plat" {
 
 /// Plateau à la hauteur `h` pour x entre 0 et 90, z au-delà de 0 ; puis une pente de `rise` par mètre vers +x.
 fn raise(mut w: World, h: f32, rise: f32) {
-    for j in 136..200u64 {
-        for i in 136..181u64 { w.land[j * LAND + i] = h + rise * (2.0 * i.to_f32() - 272.0) }
+    for j in 296..360u64 {
+        for i in 296..341u64 { w.land[j * LAND + i] = h + rise * (2.0 * i.to_f32() - 592.0) }
     }
 }
 

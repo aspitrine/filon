@@ -94,6 +94,10 @@ pub fn g_from_v2(old: WorldV2, mut w: World) -> u32 { if from_v2(old, mut w) { 1
 pub fn g_size_v3() -> u32 { std.mem.size_of<WorldV3>().to_u32() }
 @export("g_from_v3")
 pub fn g_from_v3(old: WorldV3, mut w: World) -> u32 { if from_v3(old, mut w) { 1 } else { 0 } }
+@export("g_size_v4")
+pub fn g_size_v4() -> u32 { std.mem.size_of<WorldV4>().to_u32() }
+@export("g_from_v4")
+pub fn g_from_v4(old: WorldV4, mut w: World) -> u32 { if from_v4(old, mut w) { 1 } else { 0 } }
 @export("g_valid")
 pub fn g_valid(w: World) -> u32 { if valid_world(w) { 1 } else { 0 } }
 /// Calcule le relief et la végétation ; à appeler après `g_reset` ou une sauvegarde rechargée.
@@ -148,7 +152,7 @@ pub fn g_board(mut w: World) -> u32 { if board(mut w) { 1 } else { 0 } }
 pub fn g_pack(mut w: World) -> u32 { if pack_up(mut w) { 1 } else { 0 } }
 /// Zones explorées, une valeur par carré de 8 m.
 @export("g_seen")
-pub fn g_seen(w: World, mut out: [f32]) { for i in 0..4096u64 { out[i] = w.seen[i].to_f32() } }
+pub fn g_seen(w: World, mut out: [f32]) { for i in 0..16384u64 { out[i] = w.seen[i].to_f32() } }
 @export("g_rotate")
 pub fn g_rotate(mut w: World, turn: u32) { rotate(mut w, turn) }
 @export("g_recipe")
@@ -294,7 +298,7 @@ fn lots(mut out: [f32], o: u64, t: Three) {
 
 /// Racine de la compilation : garde les exports ci-dessus dans le module. Jamais appelée.
 @export("g_root")
-pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: [f32], mut pixels: [u8], mut words: [u32]) -> u32 {
+pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, latest: WorldV4, mut w: World, mut out: [f32], mut pixels: [u8], mut words: [u32]) -> u32 {
     g_reset(mut w, 1)
     g_walk(mut w, 0.0, 0.0, 0, 0.0)
     g_simulate(mut w, 0.0)
@@ -324,6 +328,8 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, mut w: World, mut out: 
     n += g_from_v1(old, mut w)
     n += g_size_v3()
     n += g_from_v3(last, mut w)
+    n += g_size_v4()
+    n += g_from_v4(latest, mut w)
     n += g_valid(w)
     n += g_layout(mut out)
     n += g_size()

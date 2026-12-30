@@ -1,5 +1,5 @@
 // Rendu WebGL 2 : ciel, terrain, instances préparées par Blood, ombres portées et halo.
-const LAND = 321, CARD = 12, WATER = -0.7;
+const LAND = 641, CARD = 12, WATER = -0.7;
 // Places dans l'image et numéros de modèles : donnés par Blood (`g_layout`) au chargement.
 let HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON, ATMO;
 // Familles de modèles : feuillage, petits et grands repères de carte, véhicules.
@@ -32,7 +32,10 @@ uniform float wet;
 // Brume plus dense au ras du sol. Sous l'eau, tout se fond vite dans le bleu.
 vec3 haze(vec3 c,vec3 d,float dist){
   if(wet>.5) return mix(c*vec3(.42,.80,.92),mix(vec3(.015,.10,.16),vec3(.10,.42,.50),clamp(d.y*.8+.35,0.,1.))*keyc.w,1.-exp(-dist*.045));
-  float k=1.-exp(-pow(dist*middle.w,1.35)*(1.-.55*clamp(d.y*3.,0.,1.))); return mix(c,air(normalize(vec3(d.x,abs(d.y)*.4+.04,d.z))),k); }
+  float density=middle.w*.72+middle.w*.28*smoothstep(.003,.009,middle.w);
+  float k=1.-exp(-pow(dist*density,1.35)*(1.-.55*clamp(d.y*3.,0.,1.)));
+  k=mix(k,1.,smoothstep(600.,870.,dist));
+  return mix(c,air(normalize(vec3(d.x,abs(d.y)*.4+.04,d.z))),k); }
 `;
 const SHADE = `
 uniform highp sampler2DShadow shadow,shadow2; uniform mat4 sun,sun2; uniform vec3 eye;

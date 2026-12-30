@@ -286,10 +286,10 @@ pub fn order(i: u32) -> Three {
 @derive(Copy)
 pub struct Node { x: i32, y: i32, item: u32 }
 /// À partir de `POOR`, les gisements sont riches : la foreuse y sort deux minerais à la fois.
-pub const NODES: u64 = 44
+pub const NODES: u64 = 52
 pub const POOR: u64 = 16
 /// Gisements de 3 × 3 cases, repérés par leur centre. La base occupe le milieu (48, 48).
-pub const NODE: [Node; 44] = [
+pub const NODE: [Node; 52] = [
     Node { x: 33, y: 46, item: 1 }, Node { x: 34, y: 54, item: 1 }, Node { x: 62, y: 39, item: 1 },
     Node { x: 24, y: 38, item: 1 }, Node { x: 78, y: 62, item: 1 }, Node { x: 50, y: 12, item: 1 },
     Node { x: 45, y: 31, item: 2 }, Node { x: 53, y: 27, item: 2 }, Node { x: 20, y: 70, item: 2 },
@@ -297,21 +297,25 @@ pub const NODE: [Node; 44] = [
     Node { x: 47, y: 67, item: 4 }, Node { x: 55, y: 71, item: 4 }, Node { x: 82, y: 40, item: 4 },
     Node { x: 36, y: 82, item: 4 },
     // Désert, à l'est.
-    Node { x: 168, y: 44, item: 2 }, Node { x: 188, y: 66, item: 3 }, Node { x: 150, y: 14, item: 1 },
+    Node { x: 310, y: 44, item: 2 }, Node { x: 358, y: 86, item: 3 }, Node { x: 278, y: -22, item: 1 },
     // Forêt géante, à l'ouest.
-    Node { x: -76, y: 46, item: 1 }, Node { x: -104, y: 70, item: 4 }, Node { x: -92, y: 18, item: 2 },
+    Node { x: -210, y: 48, item: 1 }, Node { x: -276, y: 92, item: 4 }, Node { x: -242, y: -16, item: 2 },
     // Montagnes, au nord.
-    Node { x: 50, y: -76, item: 4 }, Node { x: 74, y: -98, item: 1 }, Node { x: 22, y: -94, item: 2 },
+    Node { x: 54, y: -206, item: 4 }, Node { x: 108, y: -254, item: 1 }, Node { x: -8, y: -242, item: 2 },
     // Marais, au sud.
-    Node { x: 46, y: 172, item: 3 }, Node { x: 70, y: 186, item: 1 }, Node { x: 24, y: 188, item: 4 },
+    Node { x: 52, y: 294, item: 3 }, Node { x: 104, y: 336, item: 1 }, Node { x: 24, y: 344, item: 4 },
     // Un minerai par biome, ajouté à la fin : les gisements d'avant ne bougent pas.
-    Node { x: 187, y: 44, item: QUARTZ }, Node { x: 181, y: 87, item: QUARTZ },
-    Node { x: 75, y: 157, item: OIL }, Node { x: 34, y: 152, item: OIL },
-    Node { x: 41, y: -95, item: BAUXITE }, Node { x: 62, y: -58, item: BAUXITE },
-    Node { x: -94, y: 54, item: RESIN }, Node { x: -70, y: 19, item: RESIN },
+    Node { x: 346, y: 36, item: QUARTZ }, Node { x: 332, y: 118, item: QUARTZ },
+    Node { x: 92, y: 278, item: OIL }, Node { x: 18, y: 286, item: OIL },
+    Node { x: 26, y: -264, item: BAUXITE }, Node { x: 84, y: -184, item: BAUXITE },
+    Node { x: -254, y: 62, item: RESIN }, Node { x: -196, y: -8, item: RESIN },
     // Gisements intermédiaires le long des quatre vallées entre la plaine et les biomes.
-    Node { x: 112, y: 42, item: IRON_ORE }, Node { x: 132, y: 58, item: COPPER_ORE },
-    Node { x: -48, y: 42, item: IRON_ORE }, Node { x: -58, y: 56, item: COAL },
-    Node { x: 42, y: -14, item: COAL }, Node { x: 56, y: -38, item: IRON_ORE },
-    Node { x: 42, y: 112, item: COPPER_ORE }, Node { x: 58, y: 132, item: LIMESTONE },
+    Node { x: 124, y: 42, item: IRON_ORE }, Node { x: 164, y: 56, item: COPPER_ORE },
+    Node { x: 204, y: 44, item: LIMESTONE }, Node { x: 242, y: 54, item: COAL },
+    Node { x: -24, y: 42, item: IRON_ORE }, Node { x: -96, y: 54, item: COAL },
+    Node { x: -132, y: 44, item: COPPER_ORE }, Node { x: -164, y: 56, item: LIMESTONE },
+    Node { x: 42, y: -26, item: COAL }, Node { x: 56, y: -68, item: IRON_ORE },
+    Node { x: 44, y: -112, item: COPPER_ORE }, Node { x: 56, y: -154, item: LIMESTONE },
+    Node { x: 42, y: 122, item: COPPER_ORE }, Node { x: 56, y: 164, item: LIMESTONE },
+    Node { x: 44, y: 206, item: IRON_ORE }, Node { x: 56, y: 246, item: COAL },
 ]

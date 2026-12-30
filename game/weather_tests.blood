@@ -29,17 +29,17 @@ test "les épisodes viennent et s'en vont sans à-coup, dès le premier cycle ap
 test "chaque biome a son temps, et la plaine reste au beau" {
     let w = blank_world()
     let (a, _) = climate_weather(48.0, 48.0)
-    let (b, sand) = climate_weather(170.0, 48.0)
-    let (c, snow) = climate_weather(48.0, -74.0)
-    let (d, rain) = climate_weather(48.0, 170.0)
+    let (b, sand) = climate_weather(300.0, 48.0)
+    let (c, snow) = climate_weather(48.0, -210.0)
+    let (d, rain) = climate_weather(48.0, 300.0)
     assert a == FAIR && b == SANDSTORM && c == SNOWFALL && d == RAIN && sand > 0.9 && snow > 0.9 && rain > 0.9
     w.t = height_of(SANDSTORM)
-    let (e, k) = weather_at(w, 170.0, 48.0)
+    let (e, k) = weather_at(w, 300.0, 48.0)
     let (f, none) = weather_at(w, 48.0, 48.0)
     assert e == SANDSTORM && k > 0.9 && f == FAIR && none == 0.0
     // On y entre peu à peu.
     let last: f32 = 0.0
-    for x in 80..180 {
+    for x in 80..310 {
         let (_, near) = weather_around(w, x.to_f32(), 48.0)
         assert (near - last).abs() < 0.12
         last = near
@@ -50,14 +50,14 @@ test "chaque biome a son temps, et la plaine reste au beau" {
 test "dans une tempête, un panneau donne moins et une éolienne davantage" {
     let w = blank_world()
     w.t = height_of(SANDSTORM)
-    let _ = put_bld(mut w, SOLAR, 170, 48, 0)
-    let _ = put_bld(mut w, WIND, 170, 56, 0)
+    let _ = put_bld(mut w, SOLAR, 300, 48, 0)
+    let _ = put_bld(mut w, WIND, 300, 56, 0)
     let _ = put_bld(mut w, SOLAR, 20, 20, 0)
-    let panel = w.blds[(at(w, 170, 48) - 1).to_u64()]
-    let mill = w.blds[(at(w, 170, 56) - 1).to_u64()]
+    let panel = w.blds[(at(w, 300, 48) - 1).to_u64()]
+    let mill = w.blds[(at(w, 300, 56) - 1).to_u64()]
     let home = w.blds[(at(w, 20, 20) - 1).to_u64()]
-    let (_, over) = weather_at(w, 170.5, 48.5)
-    let (_, gust) = weather_at(w, 170.5, 56.5)
+    let (_, over) = weather_at(w, 300.5, 48.5)
+    let (_, gust) = weather_at(w, 300.5, 56.5)
     assert over > 0.9 && (output(w, panel) - SOLAR_POWER * yield_of(panel) * (1.0 - 0.5 * over)).abs() < 0.001
     assert (output(w, mill) - WIND_POWER * yield_of(mill) * wind_speed(w) * (1.0 + 0.35 * gust)).abs() < 0.001
     assert output(w, home) == SOLAR_POWER * yield_of(home)
@@ -67,7 +67,7 @@ test "l'image se voile au mauvais temps, et pas au beau ni sous l'eau" {
     let w = blank_world()
     let out: [f32; 4096] = [0.0; 4096]
     let eye = math.Vec3.new(0.0, 2.0, 0.0)
-    w.px = 170.0
+    w.px = 300.0
     w.pz = 48.0
     atmosphere(w, mut out)
     let fog = out[ATMO + A_MIDDLE * 4 + 3]

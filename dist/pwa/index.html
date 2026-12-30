@@ -152,7 +152,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .dests button:disabled { opacity: .45; cursor: default; border-color: transparent; }
 #flash { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff, #b7a2ff 45%, #3a2a8a); transition: opacity .6s; }
 #flash.on { opacity: 1; transition: none; }
-#big { cursor: crosshair; touch-action: manipulation; }
+#big { cursor: crosshair; touch-action: none; }
+#mapD header { flex-wrap: wrap; gap: 6px; }
+#mapZoom { display: flex; gap: 4px; }
+#mapZoom button { min-width: 38px; padding: 0 9px; }
 #markList { list-style: none; padding: 0; display: grid; gap: 4px; max-height: 190px; overflow-y: auto; } #markList:not(:empty) { margin: 6px 0; }
 #markList button { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 38px; padding: 0 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #markList button[aria-pressed="true"] { border-color: var(--gold); }
 #markList i { width: 12px; height: 12px; border-radius: 50%; }
@@ -293,7 +296,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
 <dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
-<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
+<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><div id="mapZoom"><button class="go alt" id="mapOut" aria-label="Zoom arrière">−</button><button class="go alt" id="mapCenter">Centrer</button><button class="go alt" id="mapIn" aria-label="Zoom avant">+</button></div><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
   <div class="in"><canvas id="big" width="1024" height="1024" tabindex="0" autofocus role="application" aria-label="Carte de l'île, nord en haut. Flèches pour déplacer le curseur, Entrée pour poser un repère."></canvas><div>
     <h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
     <div id="markEdit" hidden><div id="tints"></div><div class="row"><button class="go alt" id="markFollow">Suivre</button><button class="go alt" id="markDrop">Supprimer</button></div></div>
@@ -346,7 +349,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="row"><button class="go" id="yes"></button><button class="go alt" id="no">Garder ma partie</button></div></div></dialog>
 <script>const WASM_URL="./filon.wasm";</script>
 <script type="module">// Rendu WebGL 2 : ciel, terrain, instances préparées par Blood, ombres portées et halo.
-const LAND = 321, CARD = 12, WATER = -0.7;
+const LAND = 641, CARD = 12, WATER = -0.7;
 // Places dans l'image et numéros de modèles : donnés par Blood (`g_layout`) au chargement.
 let HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON, ATMO;
 // Familles de modèles : feuillage, petits et grands repères de carte, véhicules.
@@ -379,7 +382,10 @@ uniform float wet;
 // Brume plus dense au ras du sol. Sous l'eau, tout se fond vite dans le bleu.
 vec3 haze(vec3 c,vec3 d,float dist){
   if(wet>.5) return mix(c*vec3(.42,.80,.92),mix(vec3(.015,.10,.16),vec3(.10,.42,.50),clamp(d.y*.8+.35,0.,1.))*keyc.w,1.-exp(-dist*.045));
-  float k=1.-exp(-pow(dist*middle.w,1.35)*(1.-.55*clamp(d.y*3.,0.,1.))); return mix(c,air(normalize(vec3(d.x,abs(d.y)*.4+.04,d.z))),k); }
+  float density=middle.w*.72+middle.w*.28*smoothstep(.003,.009,middle.w);
+  float k=1.-exp(-pow(dist*density,1.35)*(1.-.55*clamp(d.y*3.,0.,1.)));
+  k=mix(k,1.,smoothstep(600.,870.,dist));
+  return mix(c,air(normalize(vec3(d.x,abs(d.y)*.4+.04,d.z))),k); }
 `;
 const SHADE = `
 uniform highp sampler2DShadow shadow,shadow2; uniform mat4 sun,sun2; uniform vec3 eye;
@@ -1367,7 +1373,7 @@ const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", 
   "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat",
   "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
-const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
+const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. Traverse les eaux peu profondes et freine progressivement avant les eaux profondes. Maintenez Espace pour déraper.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
 const SOLAR = 19, WIND = 20, BATTERY = 21, LAMPPOST = 23, SOURCES = [SOLAR, WIND];
 const MIXER = 18, FUEL_GEN = 22;
@@ -1455,7 +1461,7 @@ async function loadGame() {
   return {
     frameFloats, size, gems,
     /** Taille de la plus grande sauvegarde connue, toutes versions confondues. */
-    limit: Math.max(kept, w.g_size_v1(), w.g_size_v2(), w.g_size_v3()),
+    limit: Math.max(kept, w.g_size_v1(), w.g_size_v2(), w.g_size_v3(), w.g_size_v4()),
     color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = items[i]; return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
     recipes: recipes.map((r, id) => ({ id, machine: r[0], tier: r[1], time: r[2], out: r[3], n: r[4], in: lots(r, 5, 4) })),
     kinds: kinds.map((r, k) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], burns: r[10], burn: r[11], cost: lots(r, 3, 3), half: looks[k][6] })),
@@ -1474,7 +1480,7 @@ async function loadGame() {
     warp: (x, z) => w.g_warp(world, x, z),
     board: () => w.g_board(world) === 1,
     pack: () => w.g_pack(world) === 1,
-    seen() { w.g_seen(world, scratch, scratchFloats); return view(scratch, 4096); },
+    seen() { w.g_seen(world, scratch, scratchFloats); return view(scratch, 16384); },
     walk: (f, s, flags, dt) => w.g_walk(world, f, s, flags, dt),
     simulate: (dt) => w.g_simulate(world, dt),
     look: (x, y) => w.g_look(world, x, y),
@@ -1563,7 +1569,7 @@ async function loadGame() {
       return true;
     },
     /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
-    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), [w.g_version()]: kept }[v] ? v : 0; },
+    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), 4: w.g_size_v4(), [w.g_version()]: kept }[v] ? v : 0; },
   };
 }
 
@@ -1932,6 +1938,7 @@ const sound = (() => {
     step(wet) { puff(wet ? 900 : 260 + Math.random() * 120, 0.09, 0.32); },
     land() { puff(150, 0.2, 0.7); tone("sine", 90, 45, 0.14, 0.4); },
     dig() { puff(1500, 0.07, 0.5); tone("square", 190, 120, 0.05, 0.16); },
+    splash(speed) { puff(800 + Math.random() * 450, 0.32, Math.min(0.24, 0.06 + speed * 0.012)); },
     bump() { puff(220, 0.25, 0.9); tone("triangle", 120, 50, 0.18, 0.5); },
     gem() { [880, 1175, 1568].forEach((f, i) => tone("sine", f, f, 0.3, 0.22, i * 0.06)); },
     discover() { [262, 392, 523, 659].forEach((f, i) => tone("triangle", f, f, 0.9, 0.2, i * 0.13)); },
@@ -2680,43 +2687,48 @@ function paintMap() {
   relief.getContext("2d").putImageData(image, 0, 0);
 }
 // Le brouillard de la carte, une case par pixel : seule l'opacité change ensuite.
-const fog = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), cloud = new ImageData(64, 64);
-for (let i = 0; i < 4096; i++) cloud.data.set([24, 28, 32], i * 4);
+const fog = Object.assign(document.createElement("canvas"), { width: 128, height: 128 }), cloud = new ImageData(128, 128);
+for (let i = 0; i < 16384; i++) cloud.data.set([24, 28, 32], i * 4);
 function refreshMap() {
-  const c = $("big").getContext("2d"), W = 1024, k = W / 512, X = (x) => (x + 208) * k;
+  const c = $("big").getContext("2d"), W = c.canvas.width;
+  const { x, z, span } = mapView, k = W / span, X = (v) => (v - x) * k, Y = (v) => (v - z) * k;
+  const left = x - MAP_LOW, top = z - MAP_LOW;
   c.imageSmoothingQuality = "high";
-  c.drawImage(relief, 32, 32, 256, 256, 0, 0, W, W);
-  const seen = game.seen(), known = (x, z) => seen[Math.floor((z + 208) / 8) * 64 + Math.floor((x + 208) / 8)] > 0;
-  for (let i = 0; i < 4096; i++) cloud.data[i * 4 + 3] = seen[i] ? 0 : 244;
+  c.drawImage(relief, 64 + left / 2, 64 + top / 2, span / 2, span / 2, 0, 0, W, W);
+  const seen = game.seen(), known = (x, z) => {
+    const i = Math.floor((x - MAP_LOW) / 8), j = Math.floor((z - MAP_LOW) / 8);
+    return i >= 0 && i < 128 && j >= 0 && j < 128 && seen[j * 128 + i] > 0;
+  };
+  for (let i = 0; i < 16384; i++) cloud.data[i * 4 + 3] = seen[i] ? 0 : 244;
   const stopped = game.halts().list;
-  const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
+  const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), Y(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
   for (const n of game.nodes) if (known(n.x, n.z)) dot(n.x, n.z, n.rich ? 11 : 8, game.color(n.item), "#f1efea");
   c.fillStyle = "#f1efea";
-  for (const m of LINES) spots(m, (x, z) => c.fillRect(X(x) - 1.5, X(z) - 1.5, 3, 3));
+  for (const m of LINES) spots(m, (x, z) => c.fillRect(X(x) - 1.5, Y(z) - 1.5, 3, 3));
   c.fillStyle = "#f59331";
-  for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
+  for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, Y(z) - 3, 6, 6));
   fog.getContext("2d").putImageData(cloud, 0, 0);
-  c.drawImage(fog, 0, 0, W, W);
+  c.drawImage(fog, left / 8, top / 8, span / 8, span / 8, 0, 0, W, W);
   game.caves.forEach(({ x, z }, i) => {
     if (!(f[EXTRA + 49] & (2 << i))) return;
     dot(x, z, 14, "#ffcb70");
     c.fillStyle = "#14171a";
-    c.beginPath(); c.arc(X(x), X(z), 7, Math.PI, 2 * Math.PI); c.fill();
-    c.fillRect(X(x) - 7, X(z), 14, 8);
+    c.beginPath(); c.arc(X(x), Y(z), 7, Math.PI, 2 * Math.PI); c.fill();
+    c.fillRect(X(x) - 7, Y(z), 14, 8);
   });
-  game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), X(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
+  game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), Y(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
   c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
-  c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
-  for (const m of VEHICLES) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, X(z) - 8, 16, 16); c.strokeRect(X(x) - 8, X(z) - 8, 16, 16); });
-  for (const m of stopped) drawHalt(c, m.why, X(m.x), X(m.z), 19);
+  c.fillRect(X(48.5) - 11, Y(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, Y(48.5) - 11, 22, 22);
+  for (const m of VEHICLES) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, Y(z) - 8, 16, 16); c.strokeRect(X(x) - 8, Y(z) - 8, 16, 16); });
+  for (const m of stopped) drawHalt(c, m.why, X(m.x), Y(m.z), 19);
   c.save();
-  c.translate(X(f[PLAYER + 24]), X(f[PLAYER + 25]));
+  c.translate(X(f[PLAYER + 24]), Y(f[PLAYER + 25]));
   c.rotate(Math.atan2(f[62], f[60]));
   c.beginPath(); c.moveTo(19, 0); c.lineTo(-12, 13); c.lineTo(-6, 0); c.lineTo(-12, -13); c.closePath();
   c.fillStyle = "#fff"; c.lineWidth = 4; c.stroke(); c.fill();
   c.restore();
-  drawTransport(c, X);
-  drawMarks(c, X);
+  drawTransport(c, X, Y);
+  drawMarks(c, X, Y);
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
@@ -3503,14 +3515,20 @@ function holdGesture(elapsed) {
   if (r === R.FOUND) { digging = false; sound.discover(); banner(`Épave fouillée : ${UPGRADE[wreck][1]}`, UPGRADE[wreck][0], 6000); gain(8, 40); gain(9, 25); gain(10, 60); save(); }
 }
 /** Sons et annonces déclenchés par les compteurs du joueur. */
+let nextSplash = 0;
 function react() {
   const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
     if (!below() && now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
-    if (now.swim && !was.swim) sound.step(true);
-    if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
+    const wading = P(18) > 0 && now.swim;
+    if (wading && Math.abs(P(21)) > 1 && performance.now() >= nextSplash) {
+      sound.splash(Math.abs(P(21)));
+      nextSplash = performance.now() + 180 + Math.random() * 80;
+    }
+    if (!wading && now.swim && !was.swim) sound.step(true);
+    if (!wading && now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
     if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
     if (now.rescues !== was.rescues) { panel()?.close(); digging = grabbing = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
     const met = now.places & ~was.places;
@@ -3645,9 +3663,9 @@ function showMarks() {
   [...$("tints").children].forEach((b, c) => b.setAttribute("aria-pressed", String(c === m.color)));
 }
 /** Les repères sur la carte : une épingle numérotée, cerclée si elle est suivie ou choisie. */
-function drawMarks(c, X) {
+function drawMarks(c, X, Y) {
   for (const m of marks) {
-    const x = X(m.x), y = X(m.z), on = m.id === picked;
+    const x = X(m.x), y = Y(m.z), on = m.id === picked;
     c.save();
     c.translate(x, y);
     if (on || m.followed) {
@@ -3661,7 +3679,7 @@ function drawMarks(c, X) {
     c.restore();
   }
   if (cursor.on) {
-    const x = X(cursor.x), y = X(cursor.z);
+    const x = X(cursor.x), y = Y(cursor.z);
     for (const [w, color] of [[6, "#14171a"], [2.5, "#fff"]]) {
       c.beginPath(); c.moveTo(x - 24, y); c.lineTo(x - 7, y); c.moveTo(x + 7, y); c.lineTo(x + 24, y); c.moveTo(x, y - 24); c.lineTo(x, y - 7); c.moveTo(x, y + 7); c.lineTo(x, y + 24);
       c.lineWidth = w; c.strokeStyle = color; c.stroke();
@@ -3692,7 +3710,24 @@ function compassMarks(c, at, wrap, W, half, facing) {
   c.globalAlpha = 1;
   if (lead) pin(lead, edge, true);
 }
+const MAP_LOW = -464, MAP_SIZE = 1024, MAP_HIGH = MAP_LOW + MAP_SIZE;
+const mapView = { x: MAP_LOW, z: MAP_LOW, span: MAP_SIZE };
+function panMap(x, z) {
+  const keep = (v) => Math.max(MAP_LOW, Math.min(MAP_HIGH - mapView.span, v));
+  mapView.x = keep(x);
+  mapView.z = keep(z);
+}
+function zoomMap(factor, anchor) {
+  const { x, z, span } = mapView;
+  const target = anchor || { x: x + span / 2, z: z + span / 2 };
+  mapView.span = Math.max(MAP_SIZE / 4, Math.min(MAP_SIZE, span / factor));
+  const shift = 1 - mapView.span / span;
+  panMap(x + (target.x - x) * shift, z + (target.z - z) * shift);
+  refreshMap();
+}
 function openMapSide() {
+  mapView.span = MAP_SIZE;
+  panMap(MAP_LOW, MAP_LOW);
   // Pour choisir une arrivée, le curseur part du port de départ.
   const src = picking && game.ports().list.find((p) => p.id === picking);
   cursor.on = !!src;
@@ -3706,7 +3741,7 @@ function openMapSide() {
 function mapAt(e) {
   const r = $("big").getBoundingClientRect(), side = Math.min(r.width, r.height);
   const x = (e.clientX - r.left - (r.width - side) / 2) / side, z = (e.clientY - r.top - (r.height - side) / 2) / side;
-  return x < 0 || x > 1 || z < 0 || z > 1 ? null : { x: x * 512 - 208, z: z * 512 - 208, px: 512 / side };
+  return x < 0 || x > 1 || z < 0 || z > 1 ? null : { x: mapView.x + x * mapView.span, z: mapView.z + z * mapView.span, px: mapView.span / side };
 }
 function bindMarks() {
   $("tints").replaceChildren(...TINTS.map(([name, color], c) => {
@@ -3719,25 +3754,63 @@ function bindMarks() {
   $("markFollow").onclick = () => changeMark(MARK.FOLLOW, picked);
   $("markDrop").onclick = () => { changeMark(MARK.DROP, picked); $("big").focus(); };
   $("markHere").onclick = () => addMark(f[PLAYER + 24], f[PLAYER + 25]);
-  $("big").addEventListener("click", (e) => {
+  const canvas = $("big");
+  $("mapIn").onclick = () => zoomMap(1.5);
+  $("mapOut").onclick = () => zoomMap(1 / 1.5);
+  $("mapCenter").onclick = () => {
+    panMap(f[PLAYER + 24] - mapView.span / 2, f[PLAYER + 25] - mapView.span / 2);
+    refreshMap();
+  };
+  let drag = null;
+  canvas.addEventListener("wheel", (e) => {
     const p = mapAt(e);
-    // Un doigt est moins précis qu'une souris.
-    if (p) { cursor.on = false; mapPoint(p.x, p.z, (isTouch() ? 24 : 16) * p.px); }
-  });
+    if (!p || e.ctrlKey) return;
+    e.preventDefault();
+    if (!drag) zoomMap(Math.exp(-e.deltaY * (e.deltaMode ? 0.1 : 0.002)), p);
+  }, { passive: false });
+  canvas.onpointerdown = (e) => {
+    const p = mapAt(e);
+    if (!p || drag || e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: mapView.x, top: mapView.z, px: p.px };
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    canvas.style.cursor = "grabbing";
+    panMap(drag.left - dx * drag.px, drag.top - dy * drag.px);
+    refreshMap();
+  };
+  canvas.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) { drag = null; canvas.style.cursor = ""; }
+  };
+  canvas.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId || drag.moved) return;
+    const p = mapAt(e);
+    if (!p) return;
+    Object.assign(cursor, { on: false, x: p.x, z: p.z });
+    mapPoint(p.x, p.z, (isTouch() ? 24 : 16) * p.px);
+  };
   $("mapD").addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
     const done = () => { e.preventDefault(); e.stopPropagation(); };
     if (step) {
-      const by = e.shiftKey ? 32 : 6, keep = (v) => Math.min(304, Math.max(-208, v));
+      const by = (e.shiftKey ? 32 : 6) * mapView.span / MAP_SIZE;
+      const keep = (v) => Math.min(MAP_HIGH, Math.max(MAP_LOW, v));
       cursor.x = keep(cursor.x + step[0] * by);
       cursor.z = keep(cursor.z + step[1] * by);
       cursor.on = true;
+      const margin = mapView.span * 0.05;
+      const follow = (start, v) => Math.min(v - margin, Math.max(start, v + margin - mapView.span));
+      panMap(follow(mapView.x, cursor.x), follow(mapView.z, cursor.z));
       refreshMap();
       done();
     } else if ((e.code === "Enter" || e.code === "Space") && e.target === $("big")) {
       cursor.on = true;
-      if (!e.repeat) mapPoint(cursor.x, cursor.z, 9);
+      if (!e.repeat) mapPoint(cursor.x, cursor.z, 18 * mapView.span / MAP_SIZE);
       done();
     } else if ((e.code === "Delete" || e.code === "Backspace") && picked && !picking) {
       changeMark(MARK.DROP, picked);
@@ -3809,11 +3882,11 @@ function openTransport(kind) {
 }
 const transportLegend = (line) => [[TELEPORTER, "#8a6bff", "Téléporteurs"], [DRONE_PORT, FREIGHT, "Ports de fret"]].filter(([k]) => f[TALLY + k]).map(([k, color, name]) => line(color, name, f[TALLY + k]));
 /** Les téléporteurs sur la carte, avec leur nom. */
-function drawTransport(c, X) {
-  drawPorts(c, X);
+function drawTransport(c, X, Y) {
+  drawPorts(c, X, Y);
   for (const t of game.teleports().list) {
     c.save();
-    c.translate(X(t.x), X(t.z));
+    c.translate(X(t.x), Y(t.z));
     c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fillStyle = "#8a6bff"; c.fill(); c.lineWidth = 2.5; c.strokeStyle = "#f1efea"; c.stroke();
     c.beginPath(); c.arc(0, 0, 3.5, 0, 7); c.fillStyle = "#f1efea"; c.fill();
     c.font = '600 17px "Avenir Next", system-ui, sans-serif'; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "#14171a"; c.fillStyle = "#e6e0ff";
@@ -3925,13 +3998,13 @@ function pickPort(x, z, reach) {
   openPort(from);
 }
 /** Les liaisons sur la carte, avec leur sens, les ports et les drones en vol. */
-function drawPorts(c, X) {
+function drawPorts(c, X, Y) {
   const { list } = game.ports();
   const stroke = (color, width) => { c.strokeStyle = color; c.lineWidth = width; c.stroke(); };
   for (const p of list) {
     const q = list.find((q) => q.id === p.dest);
     if (!q) continue;
-    const [ax, ay, bx, by] = [X(p.x), X(p.z), X(q.x), X(q.z)], a = Math.atan2(by - ay, bx - ax);
+    const [ax, ay, bx, by] = [X(p.x), Y(p.z), X(q.x), Y(q.z)], a = Math.atan2(by - ay, bx - ax);
     c.save();
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
     stroke("#14171a", 6); c.setLineDash([12, 8]); stroke(FREIGHT, 3); c.setLineDash([]);
@@ -3943,7 +4016,7 @@ function drawPorts(c, X) {
   }
   for (const p of list) {
     c.save();
-    c.translate(X(p.x), X(p.z));
+    c.translate(X(p.x), Y(p.z));
     if (p.id === picking) { c.beginPath(); c.arc(0, 0, 19, 0, 7); stroke("#fff", 3); }
     c.beginPath(); c.rect(-10, -10, 20, 20); c.fillStyle = FREIGHT; c.fill(); stroke("#f1efea", 2.5);
     c.beginPath(); c.moveTo(-5, -5); c.lineTo(5, 5); c.moveTo(5, -5); c.lineTo(-5, 5); stroke("#14171a", 2.5);
@@ -3954,7 +4027,7 @@ function drawPorts(c, X) {
   }
   for (const p of list) {
     if (p.phase === PHASE.DOCKED) continue;
-    c.beginPath(); c.arc(X(p.dx), X(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
+    c.beginPath(); c.arc(X(p.dx), Y(p.dz), 7, 0, 7); c.fillStyle = "#fff"; c.fill(); stroke("#14171a", 3);
   }
 }
 /** Le fret dans le tableau de production. */
@@ -4157,7 +4230,7 @@ function pollGamepad(elapsed, now) {
     // Carte ouverte avec focus sur la toile : le stick déplace le curseur.
     if (d?.id === "mapD" && document.activeElement === $("big")) {
       if (lx || ly) {
-        const speed = 220 * elapsed, keep = (v) => Math.min(304, Math.max(-208, v));
+        const speed = 360 * elapsed, keep = (v) => Math.min(560, Math.max(-464, v));
         cursor.x = keep(cursor.x + lx * speed);
         cursor.z = keep(cursor.z + ly * speed);
         cursor.on = true;

@@ -29,10 +29,10 @@ pub const MODELS: u64 = 126
 /// Les modèles de bâtiments, les poteaux et les flèches gardent 400 places pour l'aperçu d'un plan.
 pub const CAP: [u32; 126] = [
     4000, 1300, 1300, 900, 900, 440, 440, 700, 700, 300, 600, 200, 560, 160,
-    1, 1, 48, 2400, 2000, 2400, 8000, 2000, 2000, 1800, 1100, 700, 700, 1600,
+    1, 1, 64, 2400, 2000, 2400, 8000, 2000, 2000, 4500, 2400, 700, 700, 1600,
     2200, 2200, 900, 900, 1,
-    300, 900, 500, 400, 1300, 700, 8, 30, 8, 8, 90, 6, 3800, 60,
-    900, 1800, 900, 900, 700, 700,
+    700, 1800, 1100, 900, 2600, 1400, 8, 30, 8, 8, 90, 6, 3800, 60,
+    2000, 4000, 1800, 2000, 1600, 1600,
     600, 600, 600, 600, 600,
     900, 900, 900, 900,
     1000, 1000, 4000, 1300, 1300, 1300,
@@ -132,7 +132,7 @@ const M_DRONE: u64 = 112
 const M_ROTOR: u64 = 113
 const M_CARGO: u64 = 114
 const M_SIGN_LINK: u64 = 115
-const DETAIL: f32 = 42.0
+const DETAIL: f32 = 48.0
 // Modèles de `story_models.blood`, dans cet ordre.
 const M_SHARD: u64 = 68
 const M_DRUM: u64 = 69
@@ -407,7 +407,7 @@ fn eye_of(w: World, f: math.Vec3, r: math.Vec3) -> math.Vec3 {
         e = math.Vec3.new(w.px, std.f32.max(soil, 0.0), w.pz).sub(f.scale(w.zoom))
     } else if w.riding != 0 {
         // Caméra de poursuite.
-        e = math.Vec3.new(w.px, w.py + 1.9, w.pz).sub(f.scale(6.8 + 1.4 * w.body.rush))
+        e = math.Vec3.new(w.px, w.py + 2.1, w.pz).sub(f.scale(7.2 + 2.0 * w.body.rush))
     } else {
         let h = w.body
         let step = h.gait * 0.05
@@ -617,7 +617,7 @@ pub fn draw(w: World, aspect: f32, mut out: [f32]) -> u64 {
     draw_floor(w, c, mut out, base)
     for i in 0..w.top.to_u64() {
         // Les bâtiments très lointains ne se verraient pas.
-        if w.blds[i].kind != 0 && far_from(w.blds[i].x.to_f32(), w.blds[i].y.to_f32(), c.eye.x, c.eye.z) < 260.0 { draw_bld(w, i, mut out, base) }
+        if w.blds[i].kind != 0 && far_from(w.blds[i].x.to_f32(), w.blds[i].y.to_f32(), c.eye.x, c.eye.z) < 320.0 { draw_bld(w, i, mut out, base) }
     }
     draw_signs(w, c, mut out, base)
     draw_cars(w, mut out, base)
@@ -1030,7 +1030,7 @@ fn visible(c: Cam, x: f32, z: f32, far: f32) -> bool {
 fn draw_nature(w: World, c: Cam, mut out: [f32], base: Base) {
     for i in 0..TREES {
         let t = w.trees[i]
-        if t.scale <= 0.0 || !visible(c, t.x, t.z, if t.kind == GIANT { 420.0 } else if t.kind == REED || t.kind == KELP || t.kind == CORAL { 110.0 } else { 260.0 }) { continue }
+        if t.scale <= 0.0 || !visible(c, t.x, t.z, if t.kind == GIANT { 520.0 } else if t.kind == REED || t.kind == KELP || t.kind == CORAL { 130.0 } else { 320.0 }) { continue }
         let (s, k) = t.yaw.sin_cos()
         let tone = (t.yaw * 5.0).sin().abs()
         let size = if t.kind == KELP { t.scale * 2.0 } else { t.scale }

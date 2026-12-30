@@ -257,7 +257,7 @@ pub const MAX_PORTS: u64 = 64
 pub const HOLD: u32 = 90
 pub const CARGO: u32 = 30
 /// Croisière en cases par seconde, et temps ajouté à chaque trajet pour décoller et se poser.
-pub const DRONE_SPEED: f32 = 24.0
+pub const DRONE_SPEED: f32 = 36.0
 pub const HOP: f32 = 2.5
 /// Secondes posé pour charger ou décharger ; au-delà de `LINGER`, le drone part à moitié vide.
 pub const BERTH: f32 = 3.0

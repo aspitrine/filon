@@ -8,13 +8,13 @@ fn blank_world() -> World {
         version: 0, seed: 1, t: 0.0, level: 0, launch: 0.0, supply: 0.0, demand: 0.0, ratio: 0.0,
         px: 0.0, pz: 0.0, py: 0.0, vy: 0.0, yaw: 0.0, pitch: 0.0, zoom: 0.0, drone: 0,
         tool: 0, dir: 0, hover: 0, hx: 0, hy: 0, laying: 0, sx: 0, sy: 0, sdir: 0, sz: 0, height: 0,
-        path_n: 0, path_state: 0, top: 0, stock: [0; 48], blds: [NO_BLD; 4000], grid: [0; 786432],
-        trees: [Tree { x: 0.0, z: 0.0, scale: 0.0, yaw: 0.0, kind: 0 }; 5400],
+        path_n: 0, path_state: 0, top: 0, stock: [0; 48], blds: [NO_BLD; 4000], grid: [0; 3145728],
+        trees: [Tree { x: 0.0, z: 0.0, scale: 0.0, yaw: 0.0, kind: 0 }; 12000],
         path: [Step { x: 0, y: 0, dir: 0, from: 0, kind: 0, z: 0, z2: 0 }; 120], dist: [0; 36864], queue: [0; 36864],
         body: RESTED, age: [1.0; 4000], ax: 0.0, az: 0.0, found: 0, gems: 0, places: 0, bumps: 0, rescues: 0, riding: 0,
-        cars: [NO_CAR; 8], seen: [0; 4096], land: [0.0; 103041], wide: 0.0, noon: 0, memo: NO_MEMO,
+        cars: [NO_CAR; 8], seen: [0; 16384], land: [0.0; 410881], wide: 0.0, noon: 0, memo: NO_MEMO,
         cycles: 0, bonus: [0; 8], charge: 0.0, clock: 0.5, ports: [NO_PORT; 64], marks: [NO_MARK; 16], cave: 0, cave_found: 0, cave_gems: 0, launches: 0,
-        stats: NO_STATS, floor: [0; 8192],
+        stats: NO_STATS, floor: [0; 32768],
     }
     reset(mut w, 5)
     w
@@ -524,7 +524,7 @@ test "l'île réunit cinq biomes, de l'eau et des gisements constructibles" {
     shape(mut w)
     assert ground(w, 48.0, 48.0) == 0.0 && ground(w, 1.0, 95.0) == 0.0
     let met: u32 = 0
-    for j in 0..60u64 { for i in 0..60u64 { met = met | (1 << biome(w, -180.0 + 7.6 * i.to_f32(), -180.0 + 7.6 * j.to_f32())) } }
+    for j in 0..60u64 { for i in 0..60u64 { met = met | (1 << biome(w, -440.0 + 16.0 * i.to_f32(), -440.0 + 16.0 * j.to_f32())) } }
     assert met == 63
     for i in 0..NODES { assert fits(w, MINER, NODE[i].x, NODE[i].y, 0) }
     // Chaque épave est dans la grille ; une au moins est sous l'eau.
@@ -540,7 +540,7 @@ test "l'île réunit cinq biomes, de l'eau et des gisements constructibles" {
 
 /// Creuse un bassin de profondeur `h` pour x compris entre 0 et 90, sur toute la largeur.
 fn flood(mut w: World, h: f32) {
-    for j in 0..LAND { for i in 136..181u64 { w.land[j * LAND + i] = h } }
+    for j in 0..LAND { for i in 296..341u64 { w.land[j * LAND + i] = h } }
 }
 
 test "au sol on ne bâtit pas sur l'eau, mais un convoyeur en hauteur la franchit" {
@@ -626,7 +626,7 @@ test "le drone laisse le joueur où il est" {
     stand(mut w, 20.0, 20.0)
     set_drone(mut w, true)
     go(mut w, 1.0, 0, 600)
-    assert w.px > 60.0 && w.px <= 100.1
+    assert w.px > 100.0 && w.px <= 160.1
     set_drone(mut w, false)
     assert w.px == 20.0 && w.pz == 20.0
 }
@@ -826,4 +826,59 @@ test "une machine qui enchaîne ses fournées ne clignote pas, le manque de cour
         simulate(mut w, DT)
     }
     assert w.ratio < 0.9 && w.stats.halt[i] == NO_POWER
+}
+
+test "le buggy file à plus de 30 m/s, dérape au frein à main et glisse le long d'un mur" {
+    let w = blank_world()
+    stand(mut w, 100.0, 80.0)
+    w.dir = 0
+    assert add_car(mut w, BUGGY, 100.0, 80.0) && board(mut w)
+    for _ in 0..180u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
+    assert w.cars[0].speed > 30.0
+    // Virage au frein à main : dérive latérale nette.
+    let max_slip: f32 = 0.0
+    for _ in 0..40u64 {
+        drive(mut w, 1.0, 1.0, true, 0.0167)
+        let (s, k) = w.cars[0].yaw.sin_cos()
+        let slip = (w.body.vz * k - w.body.vx * s).abs()
+        max_slip = std.f32.max(max_slip, slip)
+    }
+    assert max_slip > 2.0
+    // Glissade le long d'un mur pris en biais.
+    reset(mut w, 5)
+    for x in 10..40i32 { let _ = put_bld(mut w, WALL, x, 25, 0) }
+    stand(mut w, 12.0, 20.0)
+    assert add_car(mut w, BUGGY, 12.0, 20.0) && board(mut w)
+    w.cars[0].yaw = 0.45
+    let start_x = w.px
+    for _ in 0..120u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
+    assert w.px > start_x + 15.0 && w.pz < 25.0
+}
+
+test "le buggy passe à gué, freine en douceur avant l'eau profonde sans rebond, et le bateau s'échoue sans choc" {
+    let w = blank_world()
+    // Bassin peu profond (x dans [0..90]) : le buggy passe à gué avec swim == 1 et allure bridée.
+    flood(mut w, WATER - 0.5)
+    stand(mut w, 100.0, 80.0)
+    assert add_car(mut w, BUGGY, 100.0, 80.0) && board(mut w)
+    w.cars[0].yaw = std.f32.PI
+    for _ in 0..180u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
+    assert w.px < 85.0 && w.body.swim == 1 && w.cars[0].speed <= WADE + 0.5 && w.bumps == 0
+    // Eau profonde : arrêt doux sans choc ni rebond.
+    reset(mut w, 5)
+    flood(mut w, -4.0)
+    stand(mut w, 120.0, 80.0)
+    assert add_car(mut w, BUGGY, 120.0, 80.0) && board(mut w)
+    w.cars[0].yaw = std.f32.PI
+    for _ in 0..300u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
+    assert w.px > 88.0 && w.bumps == 0
+    // Bateau : échouage doux sur la rive sans choc.
+    reset(mut w, 5)
+    flood(mut w, -4.0)
+    stand(mut w, 40.5, 80.5)
+    w.py = WATER - 1.0
+    assert add_car(mut w, BOAT, 40.5, 80.5) && board(mut w)
+    w.cars[0].yaw = 0.0
+    for _ in 0..360u64 { drive(mut w, 1.0, 0.0, false, 0.0167) }
+    assert w.px > 80.0 && w.px < 91.0 && w.bumps == 0 && w.cars[0].speed.abs() < 0.1
 }

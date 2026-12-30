@@ -5,9 +5,9 @@
 namespace filon
 
 /// Le relief est un quadrillage de points espacés de 2 m.
-pub const LAND: u64 = 321
-pub const LAND_POINTS: u64 = 103041
-const ORIGIN: f32 = -272.0
+pub const LAND: u64 = 641
+pub const LAND_POINTS: u64 = 410881
+const ORIGIN: f32 = -592.0
 /// Niveau de la mer, des lacs et de la rivière.
 pub const WATER: f32 = -0.7
 
@@ -45,8 +45,8 @@ fn layered(x: f32, z: f32) -> f32 { noise(x, z) * 0.62 + noise(x * 2.3 + 7.0, z 
 
 /// Climat : premier axe, désert (+1) ou forêt (-1) ; second axe, neige (+1) ou marais (-1).
 pub fn climate(x: f32, z: f32) -> (f32, f32) {
-    let u = (x - 48.0) / 150.0 + 0.26 * (noise(x * 0.021, z * 0.021 + 9.0) - 0.5)
-    let v = (48.0 - z) / 150.0 + 0.26 * (noise(x * 0.021 + 31.0, z * 0.021) - 0.5)
+    let u = (x - 48.0) / 320.0 + 0.26 * (noise(x * 0.011, z * 0.011 + 9.0) - 0.5)
+    let v = (48.0 - z) / 320.0 + 0.26 * (noise(x * 0.011 + 31.0, z * 0.011) - 0.5)
     let a = smooth((u.abs() - 0.44) / 0.14) * smooth((u.abs() - v.abs() + 0.07) / 0.14)
     let b = smooth((v.abs() - 0.44) / 0.14) * smooth((v.abs() - u.abs() + 0.07) / 0.14)
     (if u > 0.0 { a } else { -a }, if v > 0.0 { b } else { -b })
@@ -56,7 +56,7 @@ pub fn climate(x: f32, z: f32) -> (f32, f32) {
 pub fn biome(w: World, x: f32, z: f32) -> u32 {
     let dx0 = x - 48.0
     let dz0 = z - 48.0
-    if ground(w, x, z) < WATER - 1.5 && dx0 * dx0 + dz0 * dz0 > 28900.0 { return OCEAN }
+    if ground(w, x, z) < WATER - 1.5 && dx0 * dx0 + dz0 * dz0 > 130000.0 { return OCEAN }
     let (a, b) = climate(x, z)
     if a.abs() < 0.5 && b.abs() < 0.5 { PRAIRIE } else if a.abs() > b.abs() { if a > 0.0 { DESERT } else { FOREST } } else if b > 0.0 { SNOW } else { SWAMP }
 }
@@ -76,8 +76,8 @@ fn relief(x: f32, z: f32) -> f32 {
     }
     let bend = 7.0 * (x * 0.03).sin()
     let turn = 7.0 * (z * 0.03).sin()
-    if x > -112.0 && x < 212.0 { k *= smooth(((z - 48.0 - bend).abs() - 5.0) / 11.0) }
-    if z > -112.0 && z < 212.0 { k *= smooth(((x - 48.0 - turn).abs() - 5.0) / 11.0) }
+    if x > -380.0 && x < 476.0 { k *= smooth(((z - 48.0 - bend).abs() - 5.0) / 11.0) }
+    if z > -380.0 && z < 476.0 { k *= smooth(((x - 48.0 - turn).abs() - 5.0) / 11.0) }
     k
 }
 
@@ -100,17 +100,17 @@ fn raw(x: f32, z: f32) -> f32 {
     h += swamp * (3.0 * smooth((n - 0.60) / 0.2) - 2.6 * smooth((m - 0.43) / 0.10))
     h *= relief(x, z)
     // Lac à l'est de la plaine, et rivière qui descend des montagnes vers le sud.
-    h = mix(h, -5.5, smooth((25.0 - far_from(x, z, 130.0, 96.0) + 7.0 * noise(x * 0.07, z * 0.07)) / 12.0))
-    let bed = -27.0 + 9.0 * (z * 0.034).sin() + 4.0 * (z * 0.083).sin()
-    h = mix(h, -3.0, smooth((8.0 - (x - bed).abs()) / 5.0) * smooth((z + 95.0) / 25.0))
+    h = mix(h, -5.5, smooth((42.0 - far_from(x, z, 240.0, 170.0) + 10.0 * noise(x * 0.045, z * 0.045)) / 16.0))
+    let bed = -58.0 + 13.0 * (z * 0.019).sin() + 5.0 * (z * 0.053).sin()
+    h = mix(h, -3.0, smooth((11.0 - (x - bed).abs()) / 7.0) * smooth((z + 220.0) / 40.0))
     // Côte découpée, puis plateau marin : peu profond au sud, où pousse le récif.
     let r = far_from(x, z, 48.0, 48.0)
-    let shore = 198.0 + 46.0 * (layered(x * 0.016 + 11.0, z * 0.016) - 0.5) - 18.0 * swamp
+    let shore = 435.0 + 70.0 * (layered(x * 0.008 + 11.0, z * 0.008) - 0.5) - 30.0 * swamp
     let deep = -4.5 - mix(14.0, 5.0, swamp) * smooth((r - shore) / 75.0) + 2.5 * noise(x * 0.06, z * 0.06)
     // Un îlot au large, au sud-est.
-    let isle = 5.0 * smooth((17.0 - far_from(x, z, 178.0, 236.0)) / 12.0)
+    let isle = 5.0 * smooth((24.0 - far_from(x, z, 390.0, 440.0)) / 17.0)
     h = mix(deep, h, smooth((shore - r) / 30.0))
-    if isle > 0.0 { h = mix(h, isle - 1.0, smooth((26.0 - far_from(x, z, 178.0, 236.0)) / 14.0)) }
+    if isle > 0.0 { h = mix(h, isle - 1.0, smooth((36.0 - far_from(x, z, 390.0, 440.0)) / 20.0)) }
     // Les gisements des biomes restent au sec et à plat, même près de la côte.
     for i in POOR..NODES { h *= 1.0 - smooth((21.0 - far_from(x, z, NODE[i].x.to_f32() + 0.5, NODE[i].y.to_f32() + 0.5)) / 11.0) }
     if h.abs() < 0.14 { 0.0 } else { h }
@@ -142,8 +142,8 @@ pub fn fell(mut w: World, x: i32, y: i32, r: f32) {
 
 /// Hauteur du terrain, sur les mêmes triangles que ceux qui sont affichés.
 pub fn ground(w: World, x: f32, z: f32) -> f32 {
-    let fx = clampf((x - ORIGIN) * 0.5, 0.0, 319.99)
-    let fz = clampf((z - ORIGIN) * 0.5, 0.0, 319.99)
+    let fx = clampf((x - ORIGIN) * 0.5, 0.0, 639.99)
+    let fz = clampf((z - ORIGIN) * 0.5, 0.0, 639.99)
     let u = fx - fx.floor()
     let v = fz - fz.floor()
     let o = fz.floor().to_u64() * LAND + fx.floor().to_u64()
@@ -191,8 +191,8 @@ pub const KELP: u32 = 8
 pub const CORAL: u32 = 9
 
 fn grow(mut w: World) -> Tree {
-    let x = -190.0 + rnd(mut w) * 476.0
-    let z = -190.0 + rnd(mut w) * 476.0
+    let x = -440.0 + rnd(mut w) * 976.0
+    let z = -440.0 + rnd(mut w) * 976.0
     let yaw = rnd(mut w) * 6.283
     let luck = rnd(mut w)
     let size = 0.7 + rnd(mut w) * 0.8
@@ -204,7 +204,7 @@ fn grow(mut w: World) -> Tree {
     let kind: u32 = none
     if h < WATER - 1.6 {
         kind = if h < -13.0 { none } else if luck < 0.42 { KELP } else if luck < 0.85 { CORAL } else { ROCK }
-        if far_from(x, z, 48.0, 48.0) < 165.0 && kind == CORAL { kind = KELP }
+        if far_from(x, z, 48.0, 48.0) < 350.0 && kind == CORAL { kind = KELP }
     } else if h > WATER - 0.6 && !steep {
         let place = biome(w, x, z)
         if place == PRAIRIE { kind = if grove < 0.35 { none } else if luck < 0.78 { TREE } else { ROCK } }
@@ -239,8 +239,8 @@ pub fn trunk(t: Tree) -> f32 {
 pub struct Spot { x: f32, z: f32 }
 pub const WRECKS: u64 = 8
 pub const WRECK: [Spot; 8] = [
-    Spot { x: -84.0, z: 66.0 }, Spot { x: 171.0, z: 22.0 }, Spot { x: 70.0, z: -72.0 }, Spot { x: 28.0, z: 168.0 },
-    Spot { x: 12.0, z: -122.0 }, Spot { x: 96.0, z: 262.0 }, Spot { x: 200.0, z: 92.0 }, Spot { x: -118.0, z: 4.0 },
+    Spot { x: -174.0, z: 124.0 }, Spot { x: 316.0, z: -64.0 }, Spot { x: 136.0, z: -188.0 }, Spot { x: -64.0, z: 314.0 },
+    Spot { x: -92.0, z: -284.0 }, Spot { x: 148.0, z: 448.0 }, Spot { x: 392.0, z: 186.0 }, Spot { x: -296.0, z: -86.0 },
 ]
 pub const UP_DRILL: u32 = 0
 pub const UP_BELT: u32 = 1
@@ -257,7 +257,7 @@ pub const GEMS: u64 = 30
 /// Cristaux d'énergie, en spirale autour de la plaine : terre, sommets et fonds marins.
 pub fn gem_at(i: u64) -> (f32, f32) {
     let a = i.to_f32() * 2.39996 + 0.7
-    let r = 72.0 + 4.7 * i.to_f32()
+    let r = 95.0 + 11.0 * i.to_f32()
     (48.0 + r * a.cos(), 48.0 + r * a.sin())
 }
 
@@ -272,7 +272,7 @@ pub fn hub_power(w: World) -> f32 { HUB_POWER + 3.0 * (ones(w.gems) + ones(w.cav
 pub fn belt_speed(w: World) -> f32 { (if has_up(w, UP_BELT) { BELT_SPEED * 1.5 } else { BELT_SPEED }) * perk(w, B_BELT) }
 
 /// Zones de 8 m déjà parcourues, pour la carte.
-pub const PATCHES: i32 = 64
+pub const PATCHES: i32 = 128
 pub fn explore(mut w: World) {
     discover_caves(mut w)
     let cx = ((w.px - LOW.to_f32()) / 8.0).floor().to_i32()
@@ -301,9 +301,9 @@ pub fn terrain(w: World, mut out: [f32]) -> u64 {
             let z = ORIGIN + 2.0 * j.to_f32()
             let n = math.Vec3.new(ground(w, x - 1.0, z) - ground(w, x + 1.0, z), 2.0, ground(w, x, z - 1.0) - ground(w, x, z + 1.0)).normalize_or_zero()
             let (a, b) = climate(x, z)
-            out[o] = if i == 0 { x - 900.0 } else if i == last { x + 900.0 } else { x }
+            out[o] = if i == 0 { x - 1400.0 } else if i == last { x + 1400.0 } else { x }
             out[o + 1] = w.land[j * LAND + i]
-            out[o + 2] = if j == 0 { z - 900.0 } else if j == last { z + 900.0 } else { z }
+            out[o + 2] = if j == 0 { z - 1400.0 } else if j == last { z + 1400.0 } else { z }
             out[o + 3] = n.x
             out[o + 4] = n.y
             out[o + 5] = n.z

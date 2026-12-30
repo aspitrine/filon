@@ -3,7 +3,7 @@
 namespace filon
 
 /// Mots de `World.floor`, et côté maximal d'un rectangle de dalles posé d'un coup.
-pub const FLOOR_WORDS: u64 = 8192
+pub const FLOOR_WORDS: u64 = 32768
 pub const FLOOR_SIDE: i32 = 32
 /// Hauteur d'un étage à pied : un peu plus que `RISE`, pour passer sous une passerelle debout
 /// sur un convoyeur.

@@ -13,7 +13,7 @@ const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", 
   "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat",
   "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
-const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
+const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. Traverse les eaux peu profondes et freine progressivement avant les eaux profondes. Maintenez Espace pour déraper.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
 const SOLAR = 19, WIND = 20, BATTERY = 21, LAMPPOST = 23, SOURCES = [SOLAR, WIND];
 const MIXER = 18, FUEL_GEN = 22;
@@ -101,7 +101,7 @@ async function loadGame() {
   return {
     frameFloats, size, gems,
     /** Taille de la plus grande sauvegarde connue, toutes versions confondues. */
-    limit: Math.max(kept, w.g_size_v1(), w.g_size_v2(), w.g_size_v3()),
+    limit: Math.max(kept, w.g_size_v1(), w.g_size_v2(), w.g_size_v3(), w.g_size_v4()),
     color: (i) => { const s = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2)); const [r, g, b] = items[i]; return `rgb(${s(r)} ${s(g)} ${s(b)})`; },
     recipes: recipes.map((r, id) => ({ id, machine: r[0], tier: r[1], time: r[2], out: r[3], n: r[4], in: lots(r, 5, 4) })),
     kinds: kinds.map((r, k) => ({ tier: r[0], watts: r[1], gives: r[2], store: r[9], burns: r[10], burn: r[11], cost: lots(r, 3, 3), half: looks[k][6] })),
@@ -120,7 +120,7 @@ async function loadGame() {
     warp: (x, z) => w.g_warp(world, x, z),
     board: () => w.g_board(world) === 1,
     pack: () => w.g_pack(world) === 1,
-    seen() { w.g_seen(world, scratch, scratchFloats); return view(scratch, 4096); },
+    seen() { w.g_seen(world, scratch, scratchFloats); return view(scratch, 16384); },
     walk: (f, s, flags, dt) => w.g_walk(world, f, s, flags, dt),
     simulate: (dt) => w.g_simulate(world, dt),
     look: (x, y) => w.g_look(world, x, y),
@@ -209,7 +209,7 @@ async function loadGame() {
       return true;
     },
     /** Version de la sauvegarde, ou 0 si elle n'est pas reconnue. */
-    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), [w.g_version()]: kept }[v] ? v : 0; },
+    readable(b) { if (b.length < 4) return 0; const v = new DataView(b.buffer, b.byteOffset).getUint32(0, true); return b.length === { 1: w.g_size_v1(), 2: w.g_size_v2(), 3: w.g_size_v3(), 4: w.g_size_v4(), [w.g_version()]: kept }[v] ? v : 0; },
   };
 }
 

@@ -587,43 +587,48 @@ function paintMap() {
   relief.getContext("2d").putImageData(image, 0, 0);
 }
 // Le brouillard de la carte, une case par pixel : seule l'opacité change ensuite.
-const fog = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), cloud = new ImageData(64, 64);
-for (let i = 0; i < 4096; i++) cloud.data.set([24, 28, 32], i * 4);
+const fog = Object.assign(document.createElement("canvas"), { width: 128, height: 128 }), cloud = new ImageData(128, 128);
+for (let i = 0; i < 16384; i++) cloud.data.set([24, 28, 32], i * 4);
 function refreshMap() {
-  const c = $("big").getContext("2d"), W = 1024, k = W / 512, X = (x) => (x + 208) * k;
+  const c = $("big").getContext("2d"), W = c.canvas.width;
+  const { x, z, span } = mapView, k = W / span, X = (v) => (v - x) * k, Y = (v) => (v - z) * k;
+  const left = x - MAP_LOW, top = z - MAP_LOW;
   c.imageSmoothingQuality = "high";
-  c.drawImage(relief, 32, 32, 256, 256, 0, 0, W, W);
-  const seen = game.seen(), known = (x, z) => seen[Math.floor((z + 208) / 8) * 64 + Math.floor((x + 208) / 8)] > 0;
-  for (let i = 0; i < 4096; i++) cloud.data[i * 4 + 3] = seen[i] ? 0 : 244;
+  c.drawImage(relief, 64 + left / 2, 64 + top / 2, span / 2, span / 2, 0, 0, W, W);
+  const seen = game.seen(), known = (x, z) => {
+    const i = Math.floor((x - MAP_LOW) / 8), j = Math.floor((z - MAP_LOW) / 8);
+    return i >= 0 && i < 128 && j >= 0 && j < 128 && seen[j * 128 + i] > 0;
+  };
+  for (let i = 0; i < 16384; i++) cloud.data[i * 4 + 3] = seen[i] ? 0 : 244;
   const stopped = game.halts().list;
-  const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
+  const dot = (x, z, r, color, line = "#14171a") => { c.beginPath(); c.arc(X(x), Y(z), r, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = line; c.stroke(); };
   for (const n of game.nodes) if (known(n.x, n.z)) dot(n.x, n.z, n.rich ? 11 : 8, game.color(n.item), "#f1efea");
   c.fillStyle = "#f1efea";
-  for (const m of LINES) spots(m, (x, z) => c.fillRect(X(x) - 1.5, X(z) - 1.5, 3, 3));
+  for (const m of LINES) spots(m, (x, z) => c.fillRect(X(x) - 1.5, Y(z) - 1.5, 3, 3));
   c.fillStyle = "#f59331";
-  for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, X(z) - 3, 6, 6));
+  for (const m of MACHINES) spots(m, (x, z) => c.fillRect(X(x) - 3, Y(z) - 3, 6, 6));
   fog.getContext("2d").putImageData(cloud, 0, 0);
-  c.drawImage(fog, 0, 0, W, W);
+  c.drawImage(fog, left / 8, top / 8, span / 8, span / 8, 0, 0, W, W);
   game.caves.forEach(({ x, z }, i) => {
     if (!(f[EXTRA + 49] & (2 << i))) return;
     dot(x, z, 14, "#ffcb70");
     c.fillStyle = "#14171a";
-    c.beginPath(); c.arc(X(x), X(z), 7, Math.PI, 2 * Math.PI); c.fill();
-    c.fillRect(X(x) - 7, X(z), 14, 8);
+    c.beginPath(); c.arc(X(x), Y(z), 7, Math.PI, 2 * Math.PI); c.fill();
+    c.fillRect(X(x) - 7, Y(z), 14, 8);
   });
-  game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), X(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
+  game.wrecks.forEach((w, i) => { const done = (f[PLAYER + 12] >> i) & 1; if (done || known(w.x, w.z)) { c.save(); c.translate(X(w.x), Y(w.z)); c.rotate(Math.PI / 4); c.fillStyle = done ? "#8b9195" : "#5ff0d6"; c.strokeStyle = "#14171a"; c.lineWidth = 2.5; c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); } });
   c.fillStyle = "#f59331"; c.strokeStyle = "#14171a"; c.lineWidth = 3;
-  c.fillRect(X(48.5) - 11, X(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, X(48.5) - 11, 22, 22);
-  for (const m of VEHICLES) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, X(z) - 8, 16, 16); c.strokeRect(X(x) - 8, X(z) - 8, 16, 16); });
-  for (const m of stopped) drawHalt(c, m.why, X(m.x), X(m.z), 19);
+  c.fillRect(X(48.5) - 11, Y(48.5) - 11, 22, 22); c.strokeRect(X(48.5) - 11, Y(48.5) - 11, 22, 22);
+  for (const m of VEHICLES) spots(m, (x, z) => { c.fillStyle = "#f1efea"; c.fillRect(X(x) - 8, Y(z) - 8, 16, 16); c.strokeRect(X(x) - 8, Y(z) - 8, 16, 16); });
+  for (const m of stopped) drawHalt(c, m.why, X(m.x), Y(m.z), 19);
   c.save();
-  c.translate(X(f[PLAYER + 24]), X(f[PLAYER + 25]));
+  c.translate(X(f[PLAYER + 24]), Y(f[PLAYER + 25]));
   c.rotate(Math.atan2(f[62], f[60]));
   c.beginPath(); c.moveTo(19, 0); c.lineTo(-12, 13); c.lineTo(-6, 0); c.lineTo(-12, -13); c.closePath();
   c.fillStyle = "#fff"; c.lineWidth = 4; c.stroke(); c.fill();
   c.restore();
-  drawTransport(c, X);
-  drawMarks(c, X);
+  drawTransport(c, X, Y);
+  drawMarks(c, X, Y);
 }
 const ones = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 function fillMapSide() {
@@ -1410,14 +1415,20 @@ function holdGesture(elapsed) {
   if (r === R.FOUND) { digging = false; sound.discover(); banner(`Épave fouillée : ${UPGRADE[wreck][1]}`, UPGRADE[wreck][0], 6000); gain(8, 40); gain(9, 25); gain(10, 60); save(); }
 }
 /** Sons et annonces déclenchés par les compteurs du joueur. */
+let nextSplash = 0;
 function react() {
   const P = (i) => f[PLAYER + i], now = { steps: P(3), lands: P(4), gems: P(13), places: P(14), bumps: P(16), rescues: P(17), swim: P(11), dim: f[EXTRA + 45] < 0.5 };
   if (was) {
     if (now.steps !== was.steps) sound.step(P(9) < -0.75);
     if (!below() && now.dim && !was.dim) toast(f[TALLY + SOLAR] ? "La nuit tombe : les panneaux solaires s'arrêtent" : "La nuit tombe", 3500);
     if (now.lands !== was.lands) sound.land();
-    if (now.swim && !was.swim) sound.step(true);
-    if (now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
+    const wading = P(18) > 0 && now.swim;
+    if (wading && Math.abs(P(21)) > 1 && performance.now() >= nextSplash) {
+      sound.splash(Math.abs(P(21)));
+      nextSplash = performance.now() + 180 + Math.random() * 80;
+    }
+    if (!wading && now.swim && !was.swim) sound.step(true);
+    if (!wading && now.bumps !== was.bumps && Math.abs(P(21)) > 1) sound.bump();
     if (now.gems > was.gems) { sound.gem(); toast(`Cristal d'énergie : 3 MW de plus (${now.gems} / ${game.gems})`); }
     if (now.rescues !== was.rescues) { panel()?.close(); digging = grabbing = false; toast("À bout de souffle. La base vous a récupéré.", 4000); }
     const met = now.places & ~was.places;

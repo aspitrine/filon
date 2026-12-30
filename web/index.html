@@ -146,7 +146,10 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .dests button:disabled { opacity: .45; cursor: default; border-color: transparent; }
 #flash { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff, #b7a2ff 45%, #3a2a8a); transition: opacity .6s; }
 #flash.on { opacity: 1; transition: none; }
-#big { cursor: crosshair; touch-action: manipulation; }
+#big { cursor: crosshair; touch-action: none; }
+#mapD header { flex-wrap: wrap; gap: 6px; }
+#mapZoom { display: flex; gap: 4px; }
+#mapZoom button { min-width: 38px; padding: 0 9px; }
 #markList { list-style: none; padding: 0; display: grid; gap: 4px; max-height: 190px; overflow-y: auto; } #markList:not(:empty) { margin: 6px 0; }
 #markList button { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 38px; padding: 0 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #markList button[aria-pressed="true"] { border-color: var(--gold); }
 #markList i { width: 12px; height: 12px; border-radius: 50%; }
@@ -287,7 +290,7 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
   <div class="in"><div id="groups"></div><div id="detail"></div></div></dialog>
 <dialog id="inv" aria-labelledby="invT"><header><h2 id="invT">Inventaire</h2><button class="x">Fermer <kbd data-act="inv"></kbd></button></header>
   <div class="in"><p class="soft" id="invP"></p><div class="slots" id="items"></div></div></dialog>
-<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
+<dialog id="mapD" aria-labelledby="mapT"><header><h2 id="mapT">Carte</h2><div id="mapZoom"><button class="go alt" id="mapOut" aria-label="Zoom arrière">−</button><button class="go alt" id="mapCenter">Centrer</button><button class="go alt" id="mapIn" aria-label="Zoom avant">+</button></div><button class="x">Fermer <kbd data-act="map"></kbd></button></header>
   <div class="in"><canvas id="big" width="1024" height="1024" tabindex="0" autofocus role="application" aria-label="Carte de l'île, nord en haut. Flèches pour déplacer le curseur, Entrée pour poser un repère."></canvas><div>
     <h3>Repères</h3><p class="soft" id="markTip"></p><ul id="markList"></ul>
     <div id="markEdit" hidden><div id="tints"></div><div class="row"><button class="go alt" id="markFollow">Suivre</button><button class="go alt" id="markDrop">Supprimer</button></div></div>

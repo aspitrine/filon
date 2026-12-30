@@ -184,7 +184,7 @@ function pollGamepad(elapsed, now) {
     // Carte ouverte avec focus sur la toile : le stick déplace le curseur.
     if (d?.id === "mapD" && document.activeElement === $("big")) {
       if (lx || ly) {
-        const speed = 220 * elapsed, keep = (v) => Math.min(304, Math.max(-208, v));
+        const speed = 360 * elapsed, keep = (v) => Math.min(560, Math.max(-464, v));
         cursor.x = keep(cursor.x + lx * speed);
         cursor.z = keep(cursor.z + ly * speed);
         cursor.on = true;
