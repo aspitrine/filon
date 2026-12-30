@@ -133,7 +133,6 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .slot .ic { width: 62px; height: 62px; } button.slot:hover, button.slot:focus-visible, .slot[aria-current="true"] { border-color: var(--gold); outline: 0; }
 .slot.off .ic { opacity: .28; filter: grayscale(1); } .slot.off { color: var(--soft); }
 #detail { background: #191c1f; padding: 14px; } #detail .ic.big { width: 120px; height: 120px; margin: 0 auto 6px; } #detail p { margin: 5px 0 10px; color: #cfcfca; font-size: .95rem; }
-
 #inv, #signD { width: min(760px, 96vw); } #inv .slot b { font-size: 1.02rem; font-weight: 650; } #inv .slot { min-height: 110px; }
 #scanD { width: min(610px, 96vw); }
 #scanChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 7px; }
@@ -191,7 +190,27 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #perks { margin-top: 16px; } #perkL { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #perkL button { display: grid; padding: 7px 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #perkL small { color: var(--soft); font-size: .86rem; line-height: 1.25; }
 #perkL button:enabled { border-color: var(--gold); } #perkL button:disabled { cursor: default; }
+#tempo { margin-top: 18px; } #tempo .pick { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+#tempoR { width: 100%; min-height: 38px; accent-color: var(--gold); } #tempo label { display: flex; align-items: center; gap: 5px; }
+#tempoN { width: 62px; height: 38px; padding: 0; border: 1px solid var(--line); background: var(--cell); color: inherit; font: inherit; text-align: center; appearance: textfield; } #tempoN::-webkit-inner-spin-button { appearance: none; }
+#tempoQ { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0 10px; } #tempoQ .go { min-height: 38px; padding: 0 4px; font-size: .92rem; } #tempoQ [aria-pressed=true] { color: var(--dark); background: var(--gold); }
+#tempoL { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; } #tempoL dt { color: var(--soft); } #tempoL dd { text-align: right; }
+#tempoP { margin: 8px 0; color: var(--soft); } #tempoP.bad { color: var(--bad); } #tempoP:empty { display: none; } #tempoA { width: 100%; margin-top: 8px; }
 #recipesT { margin-top: 18px; } #setup { margin-top: 14px; }
+#splitD { width: min(474px, 94vw); }
+#splitD .in { display: grid; gap: 12px; }
+#splitModes, #splitWeights > div { display: grid; gap: 5px; align-items: center; }
+#splitModes { grid-template-columns: repeat(3, 1fr); }
+#splitD .go { padding: 0 8px; min-height: 42px; font-size: 1rem; }
+#splitModes [aria-pressed=true] { color: var(--dark); background: var(--gold); }
+#splitWeights > div { grid-template-columns: 1fr 38px 52px 38px 65px; padding: 5px 0; }
+#splitWeights input { width: 100%; padding: 0; height: 42px; border: 1px solid var(--line); background: var(--cell); color: inherit; font: inherit; text-align: center; appearance: textfield; }
+#splitWeights input::-webkit-inner-spin-button { appearance: none; }
+#splitWeights output { color: var(--gold); text-align: right; font-variant-numeric: tabular-nums; }
+#splitD p { margin: 0; line-height: 1.4; }
+#splitD .row { margin: 0; }
+#splitApply { flex: 1; }
+@media (max-width: 410px) { #splitD .in { padding: 12px; } #splitWeights > div { grid-template-columns: 1fr 34px 40px 34px 58px; gap: 3px; font-size: .9rem; } }
 #sortD { width: min(440px, 94vw); } #sides { display: grid; gap: 10px; margin-bottom: 14px; } #sides label { display: grid; grid-template-columns: 76px 34px 1fr; gap: 10px; align-items: center; font-weight: 650; }
 #sides select { font: inherit; color: inherit; font-weight: 500; min-height: 40px; padding: 0 8px; border: 2px solid transparent; border-radius: 3px; background: var(--cell); }
 #chestD { width: min(420px, 94vw); } #chestD .in { display: grid; gap: 12px; } #chestC { display: grid; justify-content: center; text-align: center; } #chestC .slot { width: 150px; }
@@ -321,10 +340,24 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <p class="soft" id="flowsE">Aucune production pour l'instant.</p>
     <table id="flows"><thead><tr><th data-sort="name"><button>Objet</button></th><th data-sort="made"><button>Produit /min</button></th><th data-sort="used"><button>Consommé /min</button></th><th data-sort="balance"><button>Solde /min</button></th><th>5 min</th></tr></thead><tbody></tbody></table></div></dialog>
 <dialog id="mach" aria-labelledby="machT"><header><h2 id="machT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
-  <div class="in"><div id="flow"></div><h3 id="recipesT">Recette</h3><div id="recipes"></div>
+  <div class="in"><div id="flow"></div>
+    <section id="tempo"><h3 id="tempoT">Vitesse</h3>
+      <div class="pick"><input type="range" id="tempoR" min="1" max="250" step="1" aria-labelledby="tempoT"><label><input type="number" id="tempoN" min="1" max="250" step="1" inputmode="numeric" aria-labelledby="tempoT"> %</label></div>
+      <div id="tempoQ" role="group" aria-label="Vitesses courantes"></div>
+      <dl id="tempoL"></dl><p id="tempoP" role="status"></p><button class="go" id="tempoA">Appliquer</button></section>
+    <h3 id="recipesT">Recette</h3><div id="recipes"></div>
     <div class="row" id="setup"><button class="go alt" id="mCopy">Copier les réglages <kbd data-act="copy"></kbd></button><button class="go alt" id="mPaste">Coller <kbd data-act="paste"></kbd></button></div></div></dialog>
 <dialog id="chestD" aria-labelledby="chestT"><header><h2 id="chestT">Coffre</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><div id="chestC"></div><button class="go" id="take">Tout prendre</button></div></dialog>
+<dialog id="splitD" aria-labelledby="splitT"><header><h2 id="splitT">Répartiteur</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
+  <div class="in">
+    <div id="splitModes" role="group" aria-label="Mode de répartition"><button class="go alt">Auto</button><button class="go alt">Souple</button><button class="go alt">Strict</button></div>
+    <p id="splitHint" class="soft"></p>
+    <section id="splitEdit" hidden><h3>Poids des sorties</h3><p class="soft">Dans le sens d’arrivée de chaque objet. Un poids de 0 ferme la sortie.</p>
+      <div id="splitWeights"></div><p class="bad" role="status" id="splitError"></p>
+    </section>
+    <div class="row"><button id="splitTake" class="go alt" hidden></button><button id="splitApply" class="go">Appliquer</button></div>
+  </div></dialog>
 <dialog id="sortD" aria-labelledby="sortT"><header><h2 id="sortT">Répartiteur à filtre</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><div id="sides"></div><p id="sortS" role="status"></p><button class="go alt" id="sortTake" hidden></button></div></dialog>
 <dialog id="signD" aria-labelledby="signT"><header><h2 id="signT">Panneau</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>

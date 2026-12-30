@@ -85,7 +85,7 @@ pub fn contract(c: u32) -> Three {
     let k = draw_lot(c, 3, 14)
     if k >= std.num.min(i, j) { k += 1 }
     if k >= std.num.max(i, j) { k += 1 }
-    Three { a: grown(i, c), b: grown(j, c), c: grown(k, c) }
+    Three { a: grown(i, c), b: grown(j, c), c: grown(k, c), d: lot(0, 0) }
 }
 fn draw_lot(c: u32, salt: i32, n: u32) -> u32 { std.num.min((hash(c.to_i32(), salt) * n.to_f32()).to_u32(), n - 1) }
 fn grown(i: u32, c: u32) -> Lot {

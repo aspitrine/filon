@@ -191,6 +191,7 @@ pub fn valid_world(w: World) -> bool {
         if !valid_bld_common(b, ITEMS.to_u32(), MAX_RECIPES) { return false }
         if b.kind == CHEST && b.opt.to_u64() >= ITEMS { return false }
         if b.kind == SIGN && b.opt.to_u64() >= ITEMS { return false }
+        if b.kind == ROUTER && !valid_split(b.opt) || paced(b.kind) && !valid_tempo(b.opt) { return false }
         if b.kind == SORTER {
             for side in 0..3u32 {
                 let f = side_filter(b.opt, side)

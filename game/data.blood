@@ -46,6 +46,10 @@ pub const HABITAT: u32 = 36
 pub const COBALT_ORE: u32 = 37
 pub const COBALT: u32 = 38
 pub const COBALT_CELL: u32 = 39
+/// Monté dans une machine, chaque module lui permet 50 % de vitesse de plus (voir `tempo.blood`).
+pub const BOOSTER: u32 = 40
+/// Dernier numéro d'objet attribué.
+pub const LAST_ITEM: u32 = BOOSTER
 
 /// Sort-il d'un gisement ? Tout le reste se fabrique.
 pub fn is_raw(item: u32) -> bool { item >= IRON_ORE && item <= COAL || item >= QUARTZ && item <= RESIN || item == COBALT_ORE }
@@ -123,7 +127,7 @@ const NIL: Lot = Lot { item: 0, n: 0 }
 @derive(Copy)
 pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, c: Lot, d: Lot, out: Lot }
 
-pub const RECIPES: u32 = 30
+pub const RECIPES: u32 = 31
 /// Numéros de recettes exposés à la page ; `RECIPES` reste en dessous.
 pub const MAX_RECIPES: u32 = 48
 
@@ -162,6 +166,7 @@ pub fn recipe(id: u32) -> Recipe {
         28 => Recipe { c: lot(PANE, 4), ..r(MIXER, 9, 24.0, lot(HULL, 2), lot(COMPUTER, 1), lot(HABITAT, 1)) },
         29 => r(SMELTER, 0, 2.0, lot(COBALT_ORE, 1), NIL, lot(COBALT, 1)),
         30 => r(MAKER, 2, 4.0, lot(COBALT, 2), NIL, lot(COBALT_CELL, 1)),
+        31 => r(ASSEMBLER, 6, 12.0, lot(CIRCUIT, 2), lot(STATOR, 1), lot(BOOSTER, 1)),
         _ => r(0, 99, 1.0, NIL, NIL, NIL),
     }
 }
@@ -169,41 +174,42 @@ pub fn recipe(id: u32) -> Recipe {
 @inline
 pub fn lot(item: u32, n: u32) -> Lot { Lot { item, n } }
 
+/// Jusqu'à trois matériaux ; `d` ne sert qu'aux modules montés dans une machine (voir `price`).
 @derive(Copy)
-pub struct Three { a: Lot, b: Lot, c: Lot }
+pub struct Three { a: Lot, b: Lot, c: Lot, d: Lot }
 
 /// Matériaux d'un bâtiment, rendus en entier au démontage.
 pub fn cost(kind: u32) -> Three {
     match kind {
-        MINER => Three { a: lot(PLATE, 8), b: lot(ROD, 4), c: NIL },
-        BELT => Three { a: lot(PLATE, 1), b: NIL, c: NIL },
-        SMELTER => Three { a: lot(PLATE, 8), b: lot(ROD, 4), c: NIL },
-        MAKER => Three { a: lot(PLATE, 10), b: lot(ROD, 6), c: NIL },
-        ROUTER => Three { a: lot(PLATE, 2), b: lot(ROD, 1), c: NIL },
-        ASSEMBLER => Three { a: lot(PLATE, 16), b: lot(CABLE, 10), c: lot(CONCRETE, 10) },
-        GENERATOR => Three { a: lot(PLATE, 12), b: lot(CABLE, 8), c: lot(CONCRETE, 8) },
-        CROSS => Three { a: lot(PLATE, 2), b: NIL, c: NIL },
-        BUGGY => Three { a: lot(PLATE, 30), b: lot(ROD, 16), c: lot(SCREW, 40) },
-        BOAT => Three { a: lot(PLATE, 40), b: lot(ROD, 16), c: NIL },
-        LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL },
-        SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4) },
-        WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8) },
-        BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6) },
-        CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL },
-        SORTER => Three { a: lot(PLATE, 4), b: lot(SCREW, 8), c: lot(CABLE, 2) },
-        FAST_BELT => Three { a: lot(PLATE, 1), b: QUICK_PART, c: NIL },
-        MINER2 => Three { a: lot(FRAME, 1), b: lot(PIPE, 8), c: lot(CABLE, 12) },
-        MIXER => Three { a: lot(PLATE, 30), b: lot(REINFORCED, 10), c: lot(CIRCUIT, 8) },
-        FUEL_GEN => Three { a: lot(STEEL, 20), b: lot(PIPE, 12), c: lot(CIRCUIT, 6) },
-        LAMPPOST => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL },
-        FLOOR => Three { a: lot(CONCRETE, 1), b: NIL, c: NIL },
-        WALKWAY => Three { a: lot(PLATE, 1), b: lot(ROD, 1), c: NIL },
-        STAIRS => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL },
-        WALL => Three { a: lot(CONCRETE, 2), b: NIL, c: NIL },
-        SIGN => Three { a: lot(PLATE, 2), b: lot(ROD, 1), c: NIL },
-        DRONE_PORT => Three { a: lot(FRAME, 4), b: lot(MOTOR, 2), c: lot(CONCRETE, 20) },
-        TELEPORTER => Three { a: lot(FRAME, 4), b: lot(CABLE, 30), c: lot(STEEL, 20) },
-        _ => Three { a: NIL, b: NIL, c: NIL },
+        MINER => Three { a: lot(PLATE, 8), b: lot(ROD, 4), c: NIL, d: NIL },
+        BELT => Three { a: lot(PLATE, 1), b: NIL, c: NIL, d: NIL },
+        SMELTER => Three { a: lot(PLATE, 8), b: lot(ROD, 4), c: NIL, d: NIL },
+        MAKER => Three { a: lot(PLATE, 10), b: lot(ROD, 6), c: NIL, d: NIL },
+        ROUTER => Three { a: lot(PLATE, 2), b: lot(ROD, 1), c: NIL, d: NIL },
+        ASSEMBLER => Three { a: lot(PLATE, 16), b: lot(CABLE, 10), c: lot(CONCRETE, 10), d: NIL },
+        GENERATOR => Three { a: lot(PLATE, 12), b: lot(CABLE, 8), c: lot(CONCRETE, 8), d: NIL },
+        CROSS => Three { a: lot(PLATE, 2), b: NIL, c: NIL, d: NIL },
+        BUGGY => Three { a: lot(PLATE, 30), b: lot(ROD, 16), c: lot(SCREW, 40), d: NIL },
+        BOAT => Three { a: lot(PLATE, 40), b: lot(ROD, 16), c: NIL, d: NIL },
+        LIFT => Three { a: lot(PLATE, 3), b: lot(ROD, 1), c: NIL, d: NIL },
+        SOLAR => Three { a: lot(PLATE, 6), b: lot(WIRE, 12), c: lot(CONCRETE, 4), d: NIL },
+        WIND => Three { a: lot(ROD, 12), b: lot(CABLE, 6), c: lot(CONCRETE, 8), d: NIL },
+        BATTERY => Three { a: lot(PLATE, 8), b: lot(CABLE, 10), c: lot(STEEL, 6), d: NIL },
+        CHEST => Three { a: lot(PLATE, 10), b: lot(ROD, 4), c: NIL, d: NIL },
+        SORTER => Three { a: lot(PLATE, 4), b: lot(SCREW, 8), c: lot(CABLE, 2), d: NIL },
+        FAST_BELT => Three { a: lot(PLATE, 1), b: QUICK_PART, c: NIL, d: NIL },
+        MINER2 => Three { a: lot(FRAME, 1), b: lot(PIPE, 8), c: lot(CABLE, 12), d: NIL },
+        MIXER => Three { a: lot(PLATE, 30), b: lot(REINFORCED, 10), c: lot(CIRCUIT, 8), d: NIL },
+        FUEL_GEN => Three { a: lot(STEEL, 20), b: lot(PIPE, 12), c: lot(CIRCUIT, 6), d: NIL },
+        LAMPPOST => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL, d: NIL },
+        FLOOR => Three { a: lot(CONCRETE, 1), b: NIL, c: NIL, d: NIL },
+        WALKWAY => Three { a: lot(PLATE, 1), b: lot(ROD, 1), c: NIL, d: NIL },
+        STAIRS => Three { a: lot(PLATE, 2), b: lot(ROD, 2), c: NIL, d: NIL },
+        WALL => Three { a: lot(CONCRETE, 2), b: NIL, c: NIL, d: NIL },
+        SIGN => Three { a: lot(PLATE, 2), b: lot(ROD, 1), c: NIL, d: NIL },
+        DRONE_PORT => Three { a: lot(FRAME, 4), b: lot(MOTOR, 2), c: lot(CONCRETE, 20), d: NIL },
+        TELEPORTER => Three { a: lot(FRAME, 4), b: lot(CABLE, 30), c: lot(STEEL, 20), d: NIL },
+        _ => Three { a: NIL, b: NIL, c: NIL, d: NIL },
     }
 }
 
@@ -268,18 +274,18 @@ pub const ORDERS: u32 = 10
 /// Commande numéro `i`, à réunir dans le stock de la base.
 pub fn order(i: u32) -> Three {
     match i {
-        0 => Three { a: lot(IRON, 20), b: NIL, c: NIL },
-        1 => Three { a: lot(PLATE, 130), b: lot(ROD, 60), c: NIL },
-        2 => Three { a: lot(CABLE, 40), b: lot(CONCRETE, 40), c: lot(SCREW, 100) },
-        3 => Three { a: lot(REINFORCED, 15), b: lot(ROTOR, 10), c: NIL },
-        4 => Three { a: lot(PIPE, 60), b: lot(FRAME, 10), c: NIL },
-        5 => Three { a: lot(MOTOR, 10), b: lot(FRAME, 20), c: lot(CONCRETE, 100) },
+        0 => Three { a: lot(IRON, 20), b: NIL, c: NIL, d: NIL },
+        1 => Three { a: lot(PLATE, 130), b: lot(ROD, 60), c: NIL, d: NIL },
+        2 => Three { a: lot(CABLE, 40), b: lot(CONCRETE, 40), c: lot(SCREW, 100), d: NIL },
+        3 => Three { a: lot(REINFORCED, 15), b: lot(ROTOR, 10), c: NIL, d: NIL },
+        4 => Three { a: lot(PIPE, 60), b: lot(FRAME, 10), c: NIL, d: NIL },
+        5 => Three { a: lot(MOTOR, 10), b: lot(FRAME, 20), c: lot(CONCRETE, 100), d: NIL },
         // La station : un palier par biome.
-        6 => Three { a: lot(PANE, 80), b: lot(CIRCUIT, 50), c: lot(FRAME, 10) },
-        7 => Three { a: lot(PLASTIC, 100), b: lot(COMPUTER, 20), c: lot(FUEL, 80) },
-        8 => Three { a: lot(SHEET, 80), b: lot(SAIL, 30), c: lot(COMPUTER, 15) },
-        9 => Three { a: lot(HABITAT, 12), b: lot(THRUSTER, 12), c: lot(FUEL, 200) },
-        _ => Three { a: NIL, b: NIL, c: NIL },
+        6 => Three { a: lot(PANE, 80), b: lot(CIRCUIT, 50), c: lot(FRAME, 10), d: NIL },
+        7 => Three { a: lot(PLASTIC, 100), b: lot(COMPUTER, 20), c: lot(FUEL, 80), d: NIL },
+        8 => Three { a: lot(SHEET, 80), b: lot(SAIL, 30), c: lot(COMPUTER, 15), d: NIL },
+        9 => Three { a: lot(HABITAT, 12), b: lot(THRUSTER, 12), c: lot(FUEL, 200), d: NIL },
+        _ => Three { a: NIL, b: NIL, c: NIL, d: NIL },
     }
 }
 

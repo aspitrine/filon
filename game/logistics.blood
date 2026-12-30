@@ -35,7 +35,7 @@ pub fn price(b: Bld) -> Three {
     match b.kind {
         LIFT => Three { c: Lot { n: QUICK_PART.n * (b.opt & 1), ..QUICK_PART }, ..cost(LIFT) }
         CROSS => Three { b: Lot { n: QUICK_PART.n * ((b.opt & 1) + ((b.opt >> 1) & 1)), ..QUICK_PART }, ..cost(CROSS) }
-        _ => cost(b.kind),
+        _ => if paced(b.kind) { Three { d: lot(BOOSTER, boosters(b.opt)), ..cost(b.kind) } } else { cost(b.kind) },
     }
 }
 
@@ -136,18 +136,90 @@ fn glide(pos: f32, speed: f32, dt: f32) -> f32 {
     std.f32.min(pos + v, 1.0 + std.f32.min(v, 1.0))
 }
 
+// opt = 0 conserve le partage historique, y compris les jonctions à plusieurs entrées.
+// Sinon, trois poids de 7 bits (gauche, devant, droite) puis un bit pour le mode strict.
+// turn garde les trois compteurs du cycle en cours, dans le même ordre.
+const STRICT_SPLIT: u32 = 1 << 21
+fn weight(bits: u32, side: u32) -> u32 { (bits >> (7 * side)) & 127 }
+
+fn valid_split(opt: u32) -> bool {
+    if opt == 0 { return true }
+    if opt >= 2 * STRICT_SPLIT || opt == STRICT_SPLIT { return false }
+    for s in 0..3u32 { if weight(opt, s) > 100 { return false } }
+    true
+}
+
+pub fn set_split(mut w: World, id: u32, opt: u32) -> bool {
+    if id == 0 || id > w.top || !valid_split(opt) { return false }
+    let i = (id - 1).to_u64()
+    if w.blds[i].kind != ROUTER { return false }
+    if w.blds[i].opt != opt {
+        w.blds[i].opt = opt
+        w.blds[i].turn = 0
+    }
+    true
+}
+
+/// Prochain passage le plus tôt dans le cycle : comparer (déjà servis + ½) / poids
+/// sans arrondi. Ainsi 25/75 donne le même rythme que 1/3, sans longues rafales.
+fn next_side(opt: u32, sent: u32, blocked: u32) -> u32 {
+    let best: u32 = 3
+    for s in 0..3u32 {
+        let n = weight(sent, s)
+        let quota = weight(opt, s)
+        if n >= quota || blocked & (1 << s) != 0 { continue }
+        if best == 3 || (2 * n + 1) * weight(opt, best) < (2 * weight(sent, best) + 1) * quota { best = s }
+    }
+    best
+}
+
+fn weighted_pass(mut w: World, mut b: Bld, base: u64, depth: u32, dt: f32) {
+    let blocked: u32 = 0
+    let sent = b.turn
+    for _ in 0..3u32 {
+        let s = next_side(b.opt, sent, blocked)
+        if s == 3 {
+            sent = 0
+            s = next_side(b.opt, sent, blocked)
+            if s == 3 { return }
+        }
+        let d = (b.from0 + 3 + s) % 4
+        if pass(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0, b.pos0, base, depth, dt) {
+            // Les tours manqués des branches bloquées ne se rattrapent pas à la réouverture.
+            // Compter les passages jusqu'au milieu du créneau choisi, comme dans next_side.
+            if blocked != 0 {
+                let quota = weight(b.opt, s)
+                for k in 0..3u32 {
+                    if blocked & (1 << k) == 0 { continue }
+                    let due = ((2 * weight(sent, s) + 1) * weight(b.opt, k) + quota) / (2 * quota)
+                    if due > weight(sent, k) { sent += (due - weight(sent, k)) << (7 * k) }
+                }
+            }
+            b.turn = sent + (1 << (7 * s))
+            b.item0 = 0
+            return
+        }
+        if b.opt & STRICT_SPLIT != 0 { return }
+        blocked = blocked | (1 << s)
+    }
+}
+
 fn run_router(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
     let b = w.blds[i]
     if b.item0 == 0 { return }
     b.pos0 = glide(b.pos0, swift_pace(w, b.x, b.y, b.z), dt)
     if b.pos0 >= 1.0 - NEAR {
-        for k in 0..4u32 {
-            let d = (b.turn + k) % 4
-            if d == back(b.from0) { continue }
-            if pass(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0, b.pos0, base, depth, dt) {
-                b.turn = (d + 1) % 4
-                b.item0 = 0
-                break
+        if b.opt != 0 {
+            weighted_pass(mut w, mut b, base, depth, dt)
+        } else {
+            for k in 0..4u32 {
+                let d = (b.turn + k) % 4
+                if d == back(b.from0) { continue }
+                if pass(mut w, b.x + dx(d), b.y + dy(d), b.z, d, b.item0, b.pos0, base, depth, dt) {
+                    b.turn = (d + 1) % 4
+                    b.item0 = 0
+                    break
+                }
             }
         }
         b.pos0 = std.f32.min(b.pos0, 1.0)
@@ -298,7 +370,7 @@ fn run_sorter(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
     w.blds[i] = b
 }
 
-fn valid_filter(value: u32) -> bool { value == SORT_ANY || value <= COBALT_CELL }
+fn valid_filter(value: u32) -> bool { value == SORT_ANY || value <= LAST_ITEM }
 
 /// Règle un côté du répartiteur `id` (numéro plus un) : 0 rien, un objet, ou `SORT_ANY`.
 pub fn set_filter(mut w: World, id: u32, side: u32, value: u32) -> bool {
@@ -362,7 +434,7 @@ pub fn quote(w: World, s: Step, mut bill: [i32]) {
     add(mut bill, price(planned(w, s)), 1)
 }
 fn add(mut bill: [i32], c: Three, sign: i32) {
-    for l in [c.a, c.b, c.c] { if l.n > 0 { bill[l.item.to_u64()] += sign * l.n.to_i32() } }
+    for l in [c.a, c.b, c.c, c.d] { if l.n > 0 { bill[l.item.to_u64()] += sign * l.n.to_i32() } }
 }
 pub fn affords(w: World, bill: [i32]) -> bool {
     for k in 0..ITEMS { if bill[k] > 0 && w.stock[k].to_i32() < bill[k] { return false } }
@@ -402,7 +474,8 @@ pub fn lay_step(mut w: World, i: u64, mut noted: bool, mut bill: [i32]) -> bool 
         if next.kind == LIFT || next.kind == CROSS { w.blds[n].opt = next.opt }
         n
     }
-    let held = w.memo.held
+    // Sans assez de modules, la machine reprise à la pipette se pose à la vitesse qu'ils permettent.
+    let held = if paced(w.memo.held.kind) { Bld { opt: within_stock(w, w.memo.held.opt), ..w.memo.held } } else { w.memo.held }
     if id == 0 { let _ = tune(mut w, slot.to_u32() + 1, held) }
     let put = w.blds[slot]
     add(mut bill, price(was), -1)

@@ -1,0 +1,48 @@
+/// Vitesse réglable des machines de production. Au-delà de 100 %, elle demande des modules
+/// d'accélération, pris dans l'inventaire et rendus dès qu'on ralentit ou qu'on démonte.
+///
+/// La vitesse vit dans `Bld.opt`, en pour cent ; 0 vaut 100, comme dans les parties d'avant ce réglage.
+/// Les modules s'en déduisent : ils font partie du prix du bâtiment (voir `price`).
+namespace filon
+
+pub const FULL_SPEED: u32 = 100
+pub const TOP_SPEED: u32 = 250
+/// Vitesse que permet chaque module, en pour cent.
+pub const BOOST: u32 = 50
+/// La consommation monte plus vite que le débit : à 250 %, un objet coûte un tiers de courant en plus.
+const STRAIN: f32 = 1.321928
+
+/// Bâtiments dont la vitesse se règle.
+pub fn paced(kind: u32) -> bool { is_miner(kind) || kind == SMELTER || kind == MAKER || kind == ASSEMBLER || kind == MIXER }
+pub fn valid_tempo(opt: u32) -> bool { opt <= TOP_SPEED }
+
+/// Vitesse d'une machine, en pour cent puis en facteur.
+pub fn speed(b: Bld) -> u32 { if b.opt == 0 { FULL_SPEED } else { b.opt } }
+pub fn tempo_of(b: Bld) -> f32 { if b.opt == 0 { 1.0 } else { b.opt.to_f32() / 100.0 } }
+
+/// Modules que demande une vitesse : un par tranche de 50 % entamée au-delà de 100 %.
+pub fn boosters(percent: u32) -> u32 { if percent <= FULL_SPEED { 0 } else { (percent - FULL_SPEED + BOOST - 1) / BOOST } }
+
+/// Puissance d'une machine en marche à cette vitesse, en MW.
+pub fn draw_of(kind: u32, percent: u32) -> f32 {
+    if percent == 0 || percent == FULL_SPEED { watts(kind) } else { watts(kind) * std.f32.pow(percent.to_f32() / 100.0, STRAIN) }
+}
+
+/// La vitesse `opt`, ramenée à ce que permettent les modules en stock.
+pub fn within_stock(w: World, opt: u32) -> u32 {
+    if boosters(opt) <= w.stock[BOOSTER.to_u64()] { opt } else { FULL_SPEED + BOOST * w.stock[BOOSTER.to_u64()] }
+}
+
+/// Règle la machine `id` (numéro plus un) : `STARTED`, `LACKING` s'il manque des modules, `NOTHING` si
+/// elle ne se règle pas ou si la vitesse est hors limites. La fournée en cours continue.
+pub fn set_tempo(mut w: World, id: u32, percent: u32) -> u32 {
+    if id == 0 || id > w.top || percent == 0 || percent > TOP_SPEED { return NOTHING }
+    let i = (id - 1).to_u64()
+    if !paced(w.blds[i].kind) { return NOTHING }
+    let need = boosters(percent)
+    let have = w.stock[BOOSTER.to_u64()] + boosters(w.blds[i].opt)
+    if need > have { return LACKING }
+    w.stock[BOOSTER.to_u64()] = have - need
+    w.blds[i].opt = if percent == FULL_SPEED { 0 } else { percent }
+    STARTED
+}

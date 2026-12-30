@@ -461,22 +461,29 @@ fn run_machine(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
     if b.recipe == 0 { return 0.0 }
     let r = work(w, b)
-    if b.t <= 0.0 && supplied(b, r) && b.out <= r.out.n {
-        consume(mut b, r)
-        b.t = 0.0001
-    }
+    if b.t <= 0.0 { start(mut b, r, 0.0001) }
     let on = b.t > 0.0
     if on {
-        b.t += dt * w.ratio / r.time * haste(w, b.kind)
+        b.t += dt * w.ratio / r.time * haste(w, b.kind) * tempo_of(b)
         if b.t >= 1.0 {
+            let over = b.t - 1.0
             b.t = 0.0
             b.out += r.out.n
             count_made(mut w, r.out.item, r.out.n)
             for l in [r.a, r.b, r.c, r.d] { count_used(mut w, l.item, l.n) }
+            // Le temps qui dépasse compte pour la fournée suivante : à grande vitesse, sa perte se verrait.
+            start(mut b, r, clampf(over, 0.0001, 0.99))
         }
     }
     animate(mut b, on, w.ratio, dt)
     if b.out > 0 && push(mut w, exit_x(b), exit_y(b), b.dir, r.out.item) { b.out -= 1 }
     w.blds[i] = b
-    if on { watts(b.kind) } else { 0.0 }
+    if on { draw_of(b.kind, b.opt) } else { 0.0 }
+}
+
+/// Lance une fournée déjà avancée de `t`, si la machine a de quoi la faire et où la ranger.
+fn start(mut b: Bld, r: Recipe, t: f32) {
+    if !supplied(b, r) || b.out > r.out.n { return }
+    consume(mut b, r)
+    b.t = t
 }

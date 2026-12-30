@@ -11,9 +11,9 @@ const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", 
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
   "Quartz", "Pétrole", "Bauxite", "Résine", "Silice", "Verre", "Circuit", "Plastique", "Carburant", "Lingot d'aluminium", "Caoutchouc",
   "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat",
-  "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt"];
+  "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt", "Module d'accélération"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
-const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. Traverse les eaux peu profondes et freine progressivement avant les eaux profondes. Maintenez Espace pour déraper.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
+const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne ou réunit plusieurs entrées. Ouvrez-le pour régler la proportion envoyée de chaque côté.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. Traverse les eaux peu profondes et freine progressivement avant les eaux profondes. Maintenez Espace pour déraper.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
 const SOLAR = 19, WIND = 20, BATTERY = 21, LAMPPOST = 23, SOURCES = [SOLAR, WIND];
 const MIXER = 18, FUEL_GEN = 22;
@@ -45,11 +45,11 @@ const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage
 /** Les améliorations des commandes sans fin, dans l'ordre de Blood : nom, et ce qu'un niveau ajoute. */
 const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énergie", "de production"], ["Foreuses", "de rendement"], ["Batteries", "de réserve"], ["Propulseur", "d'autonomie"], ["Véhicules", "de vitesse"], ["Base", "de courant"]];
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, châssis, batteries et téléporteur débloqués", "Moteur, convoyeur rapide, foreuse avancée et drones débloqués",
-  "Quartz, verre et circuits débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
+  "Quartz, verre, circuits et modules d'accélération débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
-const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255, COBALT_CELL = 39;
+const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255, COBALT_CELL = 39, BOOSTER = 40;
 const isBelt = (k) => k === BELT || k === FAST_BELT;
-const isCarrier = (k) => isBelt(k) || k === ROUTER || k === CROSS || k === LIFT;
+const isCarrier = (k) => isBelt(k) || k === CROSS || k === LIFT;
 const isMiner = (k) => k === MINER || k === MINER2;
 const SIDES = ["Gauche", "Devant", "Droite"];
 // Logistique : ce qui s'ajoute aux noms, aux textes et au menu de construction.
@@ -150,6 +150,11 @@ async function loadGame() {
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     empty: (id) => w.g_empty(world, id) >>> 0,
     takeBelt: (id) => w.g_take_belt(world, id) >>> 0,
+    split: (id, opt) => w.g_split(world, id, opt) === 1,
+    /** Vitesse d'une machine, en pour cent ; et ce qu'une vitesse demande : puissance (MW) et modules. */
+    tempo: (id, percent) => w.g_tempo(world, id, percent) >>> 0,
+    drawOf: (kind, percent) => w.g_draw_of(kind, percent),
+    boosters: (percent) => w.g_boosters(percent) >>> 0,
     filter: (id, side, value) => w.g_filter(world, id, side, value) === 1,
     setSign: (id, item) => w.g_sign(world, id, item) === 1,
     ship: () => w.g_ship(world) === 1,

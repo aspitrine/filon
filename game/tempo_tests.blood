@@ -1,0 +1,162 @@
+/// Essais de la vitesse réglable : débit, courant, et modules qui ne se perdent ni ne se multiplient.
+namespace filon
+
+fn boosters_left(w: World) -> u32 { w.stock[BOOSTER.to_u64()] }
+
+/// Lingots sortis en deux minutes par une fonderie tournée vers la base, à cette vitesse.
+fn ingots(percent: u32) -> u32 {
+    let w = blank_world()
+    w.stock[BOOSTER.to_u64()] = 3
+    put_bld(mut w, SMELTER, 44, 48, 0)
+    let id = at(w, 44, 48)
+    assert set_recipe(mut w, id, 1) && set_tempo(mut w, id, percent) == STARTED
+    w.blds[(id - 1).to_u64()].a = 1000
+    for _ in 0..7200u64 { simulate(mut w, 1.0 / 60.0) }
+    w.stock[IRON.to_u64()]
+}
+
+test "le débit suit la vitesse, sans perte entre deux fournées" {
+    for (percent, made) in [(1u32, 0u32), (50, 30), (100, 60), (150, 90), (200, 120), (250, 150)] {
+        let n = ingots(percent)
+        assert n + 2 >= made && n <= made + 1
+    }
+}
+
+test "le courant monte plus vite que le débit et baisse quand on ralentit" {
+    assert draw_of(SMELTER, 0) == 4.0 && draw_of(SMELTER, 100) == 4.0 && draw_of(MINER2, 100) == 12.0
+    assert (draw_of(SMELTER, 50) - 1.6).abs() < 0.01 && (draw_of(SMELTER, 200) - 10.0).abs() < 0.01 && (draw_of(SMELTER, 250) - 13.43).abs() < 0.01
+    let w = blank_world()
+    w.stock[BOOSTER.to_u64()] = 2
+    put_bld(mut w, MINER, 33, 46, 0)
+    assert set_tempo(mut w, at(w, 33, 46), 200) == STARTED
+    simulate(mut w, 1.0 / 60.0)
+    assert (w.demand - 12.5).abs() < 0.01
+}
+
+test "un module par tranche de 50 % entamée, rendu en ralentissant ou au démontage" {
+    let w = blank_world()
+    assert boosters(0) == 0 && boosters(100) == 0 && boosters(101) == 1 && boosters(150) == 1 && boosters(151) == 2 && boosters(250) == 3
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    let id = at(w, 20, 20)
+    assert set_tempo(mut w, id, 40) == STARTED && set_tempo(mut w, id, 101) == LACKING && speed(w.blds[(id - 1).to_u64()]) == 40
+    w.stock[BOOSTER.to_u64()] = 3
+    assert set_tempo(mut w, id, 250) == STARTED && boosters_left(w) == 0
+    assert set_tempo(mut w, id, 160) == STARTED && boosters_left(w) == 1
+    assert set_tempo(mut w, id, 0) == NOTHING && set_tempo(mut w, id, 251) == NOTHING && set_tempo(mut w, 0, 100) == NOTHING && set_tempo(mut w, 1, 100) == NOTHING
+    assert valid_world(w)
+    take(mut w, REMOVE)
+    assert click_at(mut w, 20, 20) == REMOVED && boosters_left(w) == 3
+    // L'annulation repose la machine avec ses modules, ou attend qu'on les ait.
+    w.stock[BOOSTER.to_u64()] = 1
+    assert undo(mut w) == LACKING
+    w.stock[BOOSTER.to_u64()] = 3
+    assert undo(mut w) == PLACED && boosters_left(w) == 1 && speed(bld_at(w, 20, 20)) == 160
+}
+
+test "coller une vitesse prend ses modules ; s'il en manque, rien ne change" {
+    let w = blank_world()
+    w.stock[BOOSTER.to_u64()] = 3
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    put_bld(mut w, SMELTER, 30, 20, 0)
+    assert set_recipe(mut w, at(w, 20, 20), 1) && set_tempo(mut w, at(w, 20, 20), 200) == STARTED
+    face(mut w, 20, 20)
+    assert copy_setup(mut w) == STARTED
+    face(mut w, 30, 20)
+    assert paste_setup(mut w) == LACKING && bld_at(w, 30, 20).recipe == 0 && bld_at(w, 30, 20).opt == 0 && boosters_left(w) == 1
+    w.stock[BOOSTER.to_u64()] = 2
+    assert paste_setup(mut w) == STARTED && bld_at(w, 30, 20).recipe == 1 && speed(bld_at(w, 30, 20)) == 200 && boosters_left(w) == 0
+    // D'une foreuse à l'autre, seule la vitesse passe.
+    put_bld(mut w, MINER, 33, 46, 0)
+    put_bld(mut w, MINER, 47, 67, 0)
+    assert set_tempo(mut w, at(w, 33, 46), 60) == STARTED
+    face(mut w, 33, 46)
+    assert copy_setup(mut w) == STARTED
+    face(mut w, 47, 67)
+    assert paste_setup(mut w) == STARTED && speed(bld_at(w, 47, 67)) == 60 && bld_at(w, 47, 67).recipe == COAL
+}
+
+test "la pipette pose à la vitesse que permettent les modules restants" {
+    let w = blank_world()
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    w.stock[BOOSTER.to_u64()] = 6
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    assert set_tempo(mut w, at(w, 20, 20), 250) == STARTED
+    face(mut w, 20, 20)
+    assert sample(mut w)
+    w.stock[BOOSTER.to_u64()] = 4
+    let kept = owned(w)
+    assert click_at(mut w, 30, 20) == PLACED && speed(bld_at(w, 30, 20)) == 250 && boosters_left(w) == 1
+    assert click_at(mut w, 40, 20) == PLACED && speed(bld_at(w, 40, 20)) == 150 && boosters_left(w) == 0
+    assert click_at(mut w, 20, 30) == PLACED && speed(bld_at(w, 20, 30)) == 100 && conserved(w, kept)
+    // Ralentie après la pose, elle rend tout de même le compte juste.
+    assert set_tempo(mut w, at(w, 30, 20), 100) == STARTED
+    for _ in 0..3u64 { assert undo(mut w) == REMOVED }
+    assert conserved(w, kept) && boosters_left(w) == 4
+}
+
+test "améliorer une foreuse garde sa vitesse, et annuler garde celle du moment" {
+    let w = blank_world()
+    w.level = 5
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    w.stock[BOOSTER.to_u64()] = 3
+    put_bld(mut w, MINER, 33, 46, 0)
+    let kept = owned(w)
+    assert set_tempo(mut w, at(w, 33, 46), 250) == STARTED
+    take(mut w, MINER2)
+    face(mut w, 33, 46)
+    assert click(mut w) == PLACED && bld_at(w, 33, 46).kind == MINER2 && speed(bld_at(w, 33, 46)) == 250 && conserved(w, kept)
+    // Ses modules repris pour une autre machine, l'annulation ne les réclame pas.
+    assert set_tempo(mut w, at(w, 33, 46), 80) == STARTED && boosters_left(w) == 3
+    w.stock[BOOSTER.to_u64()] = 0
+    assert undo(mut w) == REMOVED && bld_at(w, 33, 46).kind == MINER && speed(bld_at(w, 33, 46)) == 80 && boosters_left(w) == 0
+}
+
+test "zones et plans emportent la vitesse, et comptent ses modules" {
+    let w = blank_world()
+    for i in 0..ITEMS { w.stock[i] = 500 }
+    w.stock[BOOSTER.to_u64()] = 3
+    put_bld(mut w, SMELTER, 20, 20, 0)
+    assert set_tempo(mut w, at(w, 20, 20), 200) == STARTED && zone_start(mut w) == STARTED
+    assert click_at(mut w, 18, 18) == STARTED && click_at(mut w, 22, 22) == STARTED && zone_copy(mut w) == STARTED
+    assert w.memo.zone.need[BOOSTER.to_u64()] == 2 && click_at(mut w, 30, 20) == LACKING
+    w.stock[BOOSTER.to_u64()] = 2
+    assert click_at(mut w, 30, 20) == PLACED && speed(bld_at(w, 30, 20)) == 200 && boosters_left(w) == 0
+    let data: [u32; 6] = [0; 6]
+    assert plan_write(w, mut data) == 6 && data[5] == 200 && plan_valid(data)
+    data[5] = 251
+    assert !plan_valid(data)
+}
+
+test "une vitesse hors limites rend la partie invalide" {
+    let w = blank_world()
+    put_bld(mut w, MAKER, 20, 20, 0)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].opt = 250
+    assert valid_world(w)
+    w.blds[i].opt = 251
+    assert !valid_world(w)
+}
+
+test "des réglages, copies, démontages et annulations au hasard gardent le compte des modules" (seed: u64, mut random: std.Tape) {
+    let w = blank_world()
+    w.level = 7
+    w.seed = seed.to_u32() | 1
+    for i in 0..ITEMS { w.stock[i] = 900 }
+    w.stock[BOOSTER.to_u64()] = 7
+    let kept = owned(w)
+    for _ in 0..80u64 {
+        if random.pick(3) == 0 { take(mut w, [SMELTER, MAKER, MINER, MINER2, REMOVE, 0][random.pick(6)]) }
+        let (x, y) = if random.pick(3) == 0 { (33i32, 46i32) } else { (20 + 4 * random.pick(4).to_i32(), 20 + 4 * random.pick(2).to_i32()) }
+        face(mut w, x, y)
+        match random.pick(6) {
+            0 => { let _ = undo(mut w) }
+            1 => { let _ = sample(mut w) }
+            2 => { let _ = copy_setup(mut w) }
+            3 => { let _ = paste_setup(mut w) }
+            4 => { let _ = set_tempo(mut w, w.hover, 1 + random.pick(250).to_u32()) }
+            _ => { let _ = click(mut w) }
+        }
+        assert conserved(w, kept)
+    }
+    assert valid_world(w)
+}

@@ -107,7 +107,7 @@ test "la copie reprend les réglages, jamais le contenu, se paie en entier et s'
     assert set_recipe(mut w, at(w, 20, 20), 3)
     let i = (at(w, 20, 20) - 1).to_u64()
     w.blds[i].a = 3
-    w.blds[i].opt = 0x80000007
+    w.blds[i].opt = 70
     put_bld(mut w, BELT, 20, 22, 1)
     w.blds[(at(w, 20, 22) - 1).to_u64()].item0 = IRON
     take_copy(mut w, 15, 15, 25, 25)
@@ -116,7 +116,7 @@ test "la copie reprend les réglages, jamais le contenu, se paie en entier et s'
     // La copie est centrée sur la case visée : le milieu de ce qu'elle recouvre, ici la fonderie.
     assert click_on(mut w, 40, 20) == PLACED
     let a = bld_at(w, 40, 20)
-    assert a.kind == SMELTER && a.recipe == 3 && a.opt == 0x80000007 && a.dir == 1 && a.a == 0
+    assert a.kind == SMELTER && a.recipe == 3 && a.opt == 70 && a.dir == 1 && a.a == 0
     let b = bld_at(w, 40, 22)
     assert b.kind == BELT && b.dir == 1 && b.item0 == 0
     assert have(w, PLATE) == stock[PLATE.to_u64()] - 9 && have(w, ROD) == stock[ROD.to_u64()] - 4
@@ -315,7 +315,7 @@ test "un plan écrit puis relu redonne la même copie" {
     w.stock[PLATE.to_u64()] = 500
     put_bld(mut w, SMELTER, 20, 20, 1)
     assert set_recipe(mut w, at(w, 20, 20), 3)
-    w.blds[(at(w, 20, 20) - 1).to_u64()].opt = 0xffffffff
+    w.blds[(at(w, 20, 20) - 1).to_u64()].opt = 70
     let _ = put_at(mut w, LIFT, 23, 20, 3, 2, 0)
     let _ = put_at(mut w, BELT, 20, 18, 0, 2, 2)
     take_copy(mut w, 15, 15, 25, 25)
@@ -332,7 +332,7 @@ test "un plan écrit puis relu redonne la même copie" {
     assert plan_write(w, mut again[..]) == n
     for i in 0..n.to_u64() { assert again[i] == words[i] }
     // La recette est reprise, le réglage aussi.
-    for i in 0..MAX_BLDS { if w.blds[i].kind == SMELTER { assert w.blds[i].recipe == 3 && w.blds[i].opt == 0xffffffff } }
+    for i in 0..MAX_BLDS { if w.blds[i].kind == SMELTER { assert w.blds[i].recipe == 3 && w.blds[i].opt == 70 } }
 }
 
 /// Une pièce au format des plans, à (x, y) de la case centrale.

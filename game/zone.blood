@@ -377,7 +377,7 @@ fn check(mut w: World) {
         let times: u32 = if !floor { 1 } else if seen { vacant(w, b) } else { b.recipe * b.opt }
         if floor { slabs += times } else { count += 1 }
         let c = scaled(if floor { cost(FLOOR) } else { price(b) }, times)
-        for l in [c.a, c.b, c.c] { if l.n > 0 { w.memo.zone.need[l.item.to_u64()] += l.n } }
+        for l in [c.a, c.b, c.c, c.d] { if l.n > 0 { w.memo.zone.need[l.item.to_u64()] += l.n } }
         if floor { continue }
         let q = recipe(b.recipe)
         if q.machine == b.kind && q.tier > w.level { unset += 1 }
@@ -475,6 +475,7 @@ fn read_piece(data: [u32], i: u64) -> Bld {
     if kind == SIGN && data[o + 5].to_u64() >= ITEMS { return NO_BLD }
     let opt = if is_source(kind) || is_transport(kind) { 0 } else { data[o + 5] }
     if kind == CHEST && opt != 0 || kind == LIFT && opt > 1 || kind == CROSS && opt > 3 { return NO_BLD }
+    if kind == ROUTER && !valid_split(opt) || paced(kind) && !valid_tempo(opt) { return NO_BLD }
     if kind == SORTER {
         if opt >> 24 != 0 { return NO_BLD }
         for side in 0..3u32 { if !valid_filter(side_filter(opt, side)) { return NO_BLD } }

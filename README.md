@@ -22,6 +22,7 @@ Lancez `NODE_PATH=/tmp/filon-bench/node_modules node bench/run.cjs` pour obtenir
 | `game/build.blood` | Poser, tracer un convoyeur, démonter, régler, expédier |
 | `game/story.blood` | La suite de l'histoire : expéditions, vols de la fusée, station, commandes sans fin et améliorations |
 | `game/story_models.blood`, `game/story_tests.blood` | Modèles des minerais de biome, des machines et de la station ; leurs règles |
+| `game/tempo.blood` | Vitesse réglable des machines : débit, courant, modules d'accélération |
 | `game/setup.blood` | Pipette et réglages repris d'une machine à l'autre |
 | `game/undo.blood` | Annulation des poses et des démontages |
 | `game/zone.blood` | Zones rectangulaires : démonter en bloc, copier et reposer, plans |
@@ -97,6 +98,12 @@ Un coffre garde jusqu'à 200 objets d'un seul type : il les reçoit par trois c�
 Le convoyeur rapide, au palier 5, va deux fois plus vite, amélioration de l'épave comprise. Il se trace comme l'autre, et ses élévateurs et croisements ne ralentissent pas la ligne. Posé sur un convoyeur normal, il le remplace sur place : orientation et objets restent, et l'ancien est rendu.
 
 La foreuse avancée, au palier 5 aussi, sort deux fois plus de minerai du même gisement et consomme 12 MW au lieu de 5. Posée sur une foreuse, elle la remplace : elle garde son orientation, et les matériaux de l'ancienne sont rendus.
+
+Ouvrez une foreuse, une fonderie, un constructeur, une assembleuse ou une façonneuse avec **E** pour régler sa **vitesse**, de 1 à 250 %. La fiche montre le débit, le courant et les modules avant d'appliquer. Jusqu'à 100 %, le réglage est gratuit et fait baisser la consommation. Au-delà, il faut un **module d'accélération** par tranche de 50 % entamée, trois au plus, pris dans l'inventaire et rendus dès qu'on ralentit ou qu'on démonte. Le courant monte plus vite que le débit : une fonderie passe de 4 à 13,4 MW à 250 %. Un module demande 2 circuits et 1 stator, à l'assembleuse ou au terminal, après le palier 6.
+
+La vitesse se copie avec la recette : G et H, pipette, zones et plans. Coller ou poser une copie prend les modules nécessaires, ou ne fait rien s'il en manque ; la pipette, elle, pose la machine à la vitesse que permettent les modules restants.
+
+Ouvrez un répartiteur avec **E**. **Auto** distribue à tour de rôle entre les sorties libres, comme dans les anciennes parties. En mode **Souple** ou **Strict**, réglez les poids de gauche, tout droit et droite dans le sens d’arrivée de chaque objet, puis cliquez sur **Appliquer**. Par exemple, 0 / 1 / 3 ferme la gauche et envoie un objet sur quatre tout droit et trois à droite. En mode Souple, les sorties ouvertes récupèrent le surplus si une branche est bloquée. En mode Strict, l’objet attend que la sortie prévue se libère. Les poids se copient avec G et H, la pipette et les plans.
 
 Le répartiteur à filtre reçoit par l'arrière. À gauche, devant et à droite, on choisit un objet, « tout le reste » ou « rien » ; un objet sans sortie attend et bloque la ligne. Pour tracer depuis l'une de ses sorties, tournez l'outil vers elle avant de cliquer dessus.
 

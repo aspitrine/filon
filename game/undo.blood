@@ -65,6 +65,13 @@ fn room(w: World, b: Bld) -> bool {
 fn present(w: World, b: Bld) -> bool { if b.kind == FLOOR { laid(w, b) > 0 } else { standing(w, b) != 0 } }
 fn applies(w: World, c: Change) -> bool { if c.put.kind != 0 { present(w, c.put) } else { room(w, c.was) } }
 
+/// Ce que l'annulation remet à la place : une foreuse améliorée garde sa vitesse du moment, donc ses modules.
+fn former(w: World, c: Change) -> Bld {
+    if !is_miner(c.put.kind) || !is_miner(c.was.kind) { return c.was }
+    let id = standing(w, c.put)
+    if id == 0 { c.was } else { Bld { opt: w.blds[(id - 1).to_u64()].opt, ..c.was } }
+}
+
 /// Ajoute au stock simulé ce que contiennent un coffre ou un port qui vont être démontés.
 fn refund_contents(mut w: World, b: Bld) {
     if b.kind == 0 || b.kind == FLOOR { return }
@@ -85,7 +92,8 @@ fn affordable(mut w: World, from: u64, len: u64) -> bool {
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
         if applies(w, c) {
-            refund(mut w, price_back(w, c.put))
+            // Un bâtiment vaut ce qu'il porte aujourd'hui : ses modules ont pu changer depuis la pose.
+            refund(mut w, if c.put.kind == FLOOR || c.put.kind == 0 { price_back(w, c.put) } else { price(w.blds[(standing(w, c.put) - 1).to_u64()]) })
             refund_contents(mut w, c.put)
         }
     }
@@ -93,7 +101,7 @@ fn affordable(mut w: World, from: u64, len: u64) -> bool {
     for i in 0..len {
         let c = w.memo.hist.log[(from + i) % LOG]
         if c.was.kind == 0 || !applies(w, c) { continue }
-        let due = price_again(w, c.was)
+        let due = price_again(w, former(w, c))
         if can_pay(w, due, 1) { pay(mut w, due) } else { ok = false }
     }
     w.stock = stock
@@ -147,10 +155,11 @@ pub fn undo(mut w: World) -> u32 {
             let _ = empty_chest(mut w, id)
             // Une amélioration sur place garde les objets présents, même s'ils ont changé depuis la pose.
             if in_place(c.was, c.put) {
-                add(mut bill, price(c.was), 1)
-                w.blds[i].kind = c.was.kind
-                w.blds[i].dir = c.was.dir
-                w.blds[i].opt = c.was.opt
+                let old = former(w, c)
+                add(mut bill, price(old), 1)
+                w.blds[i].kind = old.kind
+                w.blds[i].dir = old.dir
+                w.blds[i].opt = old.opt
                 done += 1
                 continue
             }

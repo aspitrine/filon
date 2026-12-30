@@ -53,7 +53,7 @@ test "les minerais nouveaux s'extraient à la main et à la foreuse, puis se tra
 }
 
 test "les ressources partagent le tampon et les deux objets de chaque convoyeur restent visibles" {
-    for item in 1..COBALT_CELL + 1 { assert CAP[item_model(item)] == 0 }
+    for item in 1..LAST_ITEM + 1 { assert CAP[item_model(item)] == 0 }
     let w = blank_world()
     for y in 100..117i32 {
         for x in 100..120i32 {
@@ -393,6 +393,6 @@ test "la foreuse avancée profite du rendement des foreuses, et le filtre conna�
     assert haste(w, MINER2) == haste(w, MINER) && haste(w, MINER2) > haste(w, MAKER)
     let _ = put_bld(mut w, SORTER, 20, 20, 0)
     let id = at(w, 20, 20)
-    assert set_filter(mut w, id, 0, QUARTZ) && set_filter(mut w, id, 2, HABITAT) && set_filter(mut w, id, 1, COBALT_CELL) && !set_filter(mut w, id, 1, COBALT_CELL + 1)
+    assert set_filter(mut w, id, 0, QUARTZ) && set_filter(mut w, id, 2, HABITAT) && set_filter(mut w, id, 1, COBALT_CELL) && !set_filter(mut w, id, 1, LAST_ITEM + 1)
     assert routable(bld(w, 20, 20).opt, HABITAT)
 }

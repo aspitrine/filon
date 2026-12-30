@@ -104,13 +104,14 @@ test "rien à copier sans recette, rien à coller sans copie ou hors d'une machi
     put_bld(mut w, MINER, 33, 46, 0)
     face(mut w, 20, 20)
     assert copy_setup(mut w) == NOTHING && paste_setup(mut w) == NOTHING
+    // Une foreuse n'a pas de recette à choisir, mais sa vitesse se copie.
     face(mut w, 33, 46)
-    assert copy_setup(mut w) == NOTHING
+    assert copy_setup(mut w) == STARTED
     assert set_recipe(mut w, at(w, 20, 20), 1)
     face(mut w, 20, 20)
     assert copy_setup(mut w) == STARTED
     face(mut w, 33, 46)
-    assert paste_setup(mut w) == NOTHING && bld_at(w, 33, 46).recipe == IRON_ORE
+    assert paste_setup(mut w) == BLOCKED && bld_at(w, 33, 46).recipe == IRON_ORE
     reset(mut w, 5)
     assert w.memo.clip.kind == 0
 }
@@ -121,7 +122,7 @@ fn owned(w: World) -> [u32; 48] {
     for i in 0..w.top.to_u64() {
         let b = w.blds[i]
         let c = price(b)
-        for l in [c.a, c.b, c.c] { if l.n > 0 { n[l.item.to_u64()] += l.n } }
+        for l in [c.a, c.b, c.c, c.d] { if l.n > 0 { n[l.item.to_u64()] += l.n } }
         if b.kind == CHEST { n[b.opt.to_u64()] += b.a }
     }
     n

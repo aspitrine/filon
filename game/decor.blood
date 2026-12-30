@@ -61,7 +61,7 @@ pub fn laid(w: World, b: Bld) -> u32 {
 }
 
 /// Le coût d'un bâtiment, `n` fois.
-pub fn scaled(c: Three, n: u32) -> Three { Three { a: lot(c.a.item, c.a.n * n), b: lot(c.b.item, c.b.n * n), c: lot(c.c.item, c.c.n * n) } }
+pub fn scaled(c: Three, n: u32) -> Three { Three { a: lot(c.a.item, c.a.n * n), b: lot(c.b.item, c.b.n * n), c: lot(c.c.item, c.c.n * n), d: lot(c.d.item, c.d.n * n) } }
 
 /// Ce que rend le démontage de ce qui est noté dans le journal, et ce que coûte sa repose.
 pub fn price_back(w: World, b: Bld) -> Three { if b.kind == FLOOR { scaled(cost(FLOOR), laid(w, b)) } else { price(b) } }

@@ -178,7 +178,17 @@ pub fn g_empty(mut w: World, id: u32) -> u32 { empty_chest(mut w, id) }
 /// Prend un objet sur un convoyeur, élévateur ou aiguillage ; renvoie son numéro, ou 0.
 @export("g_take_belt")
 pub fn g_take_belt(mut w: World, id: u32) -> u32 { take_belt(mut w, id) }
+/// Vitesse d'une machine, en pour cent (voir `set_tempo`) ; puis, pour l'aperçu, la puissance et les
+/// modules qu'une vitesse demande.
+@export("g_tempo")
+pub fn g_tempo(mut w: World, id: u32, percent: u32) -> u32 { set_tempo(mut w, id, percent) }
+@export("g_draw_of")
+pub fn g_draw_of(kind: u32, percent: u32) -> f32 { draw_of(kind, percent) }
+@export("g_boosters")
+pub fn g_boosters(percent: u32) -> u32 { boosters(percent) }
 /// Réglage d'un côté (0 gauche, 1 devant, 2 droite) d'un répartiteur à filtre.
+@export("g_split")
+pub fn g_split(mut w: World, id: u32, opt: u32) -> u32 { if set_split(mut w, id, opt) { 1 } else { 0 } }
 @export("g_filter")
 pub fn g_filter(mut w: World, id: u32, side: u32, value: u32) -> u32 { if set_filter(mut w, id, side, value) { 1 } else { 0 } }
 @export("g_sign")
@@ -359,6 +369,10 @@ pub fn root(old: WorldV1, older: WorldV2, last: WorldV3, latest: WorldV4, former
     n += g_recipe(mut w, 0, 0)
     n += g_empty(mut w, 0)
     n += g_take_belt(mut w, 0)
+    n += g_split(mut w, 0, 0)
+    n += g_tempo(mut w, 0, 0)
+    n += g_draw_of(0, 0).to_u32()
+    n += g_boosters(0)
     n += g_filter(mut w, 0, 0, 0)
     n += g_ship(mut w)
     n += g_improve(mut w, 0)

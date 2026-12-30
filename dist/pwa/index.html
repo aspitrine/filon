@@ -139,7 +139,6 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 .slot .ic { width: 62px; height: 62px; } button.slot:hover, button.slot:focus-visible, .slot[aria-current="true"] { border-color: var(--gold); outline: 0; }
 .slot.off .ic { opacity: .28; filter: grayscale(1); } .slot.off { color: var(--soft); }
 #detail { background: #191c1f; padding: 14px; } #detail .ic.big { width: 120px; height: 120px; margin: 0 auto 6px; } #detail p { margin: 5px 0 10px; color: #cfcfca; font-size: .95rem; }
-
 #inv, #signD { width: min(760px, 96vw); } #inv .slot b { font-size: 1.02rem; font-weight: 650; } #inv .slot { min-height: 110px; }
 #scanD { width: min(610px, 96vw); }
 #scanChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 7px; }
@@ -197,7 +196,27 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
 #perks { margin-top: 16px; } #perkL { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #perkL button { display: grid; padding: 7px 10px; text-align: left; border: 2px solid transparent; border-radius: 3px; background: var(--cell); } #perkL small { color: var(--soft); font-size: .86rem; line-height: 1.25; }
 #perkL button:enabled { border-color: var(--gold); } #perkL button:disabled { cursor: default; }
+#tempo { margin-top: 18px; } #tempo .pick { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+#tempoR { width: 100%; min-height: 38px; accent-color: var(--gold); } #tempo label { display: flex; align-items: center; gap: 5px; }
+#tempoN { width: 62px; height: 38px; padding: 0; border: 1px solid var(--line); background: var(--cell); color: inherit; font: inherit; text-align: center; appearance: textfield; } #tempoN::-webkit-inner-spin-button { appearance: none; }
+#tempoQ { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0 10px; } #tempoQ .go { min-height: 38px; padding: 0 4px; font-size: .92rem; } #tempoQ [aria-pressed=true] { color: var(--dark); background: var(--gold); }
+#tempoL { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; } #tempoL dt { color: var(--soft); } #tempoL dd { text-align: right; }
+#tempoP { margin: 8px 0; color: var(--soft); } #tempoP.bad { color: var(--bad); } #tempoP:empty { display: none; } #tempoA { width: 100%; margin-top: 8px; }
 #recipesT { margin-top: 18px; } #setup { margin-top: 14px; }
+#splitD { width: min(474px, 94vw); }
+#splitD .in { display: grid; gap: 12px; }
+#splitModes, #splitWeights > div { display: grid; gap: 5px; align-items: center; }
+#splitModes { grid-template-columns: repeat(3, 1fr); }
+#splitD .go { padding: 0 8px; min-height: 42px; font-size: 1rem; }
+#splitModes [aria-pressed=true] { color: var(--dark); background: var(--gold); }
+#splitWeights > div { grid-template-columns: 1fr 38px 52px 38px 65px; padding: 5px 0; }
+#splitWeights input { width: 100%; padding: 0; height: 42px; border: 1px solid var(--line); background: var(--cell); color: inherit; font: inherit; text-align: center; appearance: textfield; }
+#splitWeights input::-webkit-inner-spin-button { appearance: none; }
+#splitWeights output { color: var(--gold); text-align: right; font-variant-numeric: tabular-nums; }
+#splitD p { margin: 0; line-height: 1.4; }
+#splitD .row { margin: 0; }
+#splitApply { flex: 1; }
+@media (max-width: 410px) { #splitD .in { padding: 12px; } #splitWeights > div { grid-template-columns: 1fr 34px 40px 34px 58px; gap: 3px; font-size: .9rem; } }
 #sortD { width: min(440px, 94vw); } #sides { display: grid; gap: 10px; margin-bottom: 14px; } #sides label { display: grid; grid-template-columns: 76px 34px 1fr; gap: 10px; align-items: center; font-weight: 650; }
 #sides select { font: inherit; color: inherit; font-weight: 500; min-height: 40px; padding: 0 8px; border: 2px solid transparent; border-radius: 3px; background: var(--cell); }
 #chestD { width: min(420px, 94vw); } #chestD .in { display: grid; gap: 12px; } #chestC { display: grid; justify-content: center; text-align: center; } #chestC .slot { width: 150px; }
@@ -327,10 +346,24 @@ dialog .x { min-height: 40px; padding: 0 12px; border: 0; border-radius: 3px; ba
     <p class="soft" id="flowsE">Aucune production pour l'instant.</p>
     <table id="flows"><thead><tr><th data-sort="name"><button>Objet</button></th><th data-sort="made"><button>Produit /min</button></th><th data-sort="used"><button>Consommé /min</button></th><th data-sort="balance"><button>Solde /min</button></th><th>5 min</th></tr></thead><tbody></tbody></table></div></dialog>
 <dialog id="mach" aria-labelledby="machT"><header><h2 id="machT"></h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
-  <div class="in"><div id="flow"></div><h3 id="recipesT">Recette</h3><div id="recipes"></div>
+  <div class="in"><div id="flow"></div>
+    <section id="tempo"><h3 id="tempoT">Vitesse</h3>
+      <div class="pick"><input type="range" id="tempoR" min="1" max="250" step="1" aria-labelledby="tempoT"><label><input type="number" id="tempoN" min="1" max="250" step="1" inputmode="numeric" aria-labelledby="tempoT"> %</label></div>
+      <div id="tempoQ" role="group" aria-label="Vitesses courantes"></div>
+      <dl id="tempoL"></dl><p id="tempoP" role="status"></p><button class="go" id="tempoA">Appliquer</button></section>
+    <h3 id="recipesT">Recette</h3><div id="recipes"></div>
     <div class="row" id="setup"><button class="go alt" id="mCopy">Copier les réglages <kbd data-act="copy"></kbd></button><button class="go alt" id="mPaste">Coller <kbd data-act="paste"></kbd></button></div></div></dialog>
 <dialog id="chestD" aria-labelledby="chestT"><header><h2 id="chestT">Coffre</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><div id="chestC"></div><button class="go" id="take">Tout prendre</button></div></dialog>
+<dialog id="splitD" aria-labelledby="splitT"><header><h2 id="splitT">Répartiteur</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
+  <div class="in">
+    <div id="splitModes" role="group" aria-label="Mode de répartition"><button class="go alt">Auto</button><button class="go alt">Souple</button><button class="go alt">Strict</button></div>
+    <p id="splitHint" class="soft"></p>
+    <section id="splitEdit" hidden><h3>Poids des sorties</h3><p class="soft">Dans le sens d’arrivée de chaque objet. Un poids de 0 ferme la sortie.</p>
+      <div id="splitWeights"></div><p class="bad" role="status" id="splitError"></p>
+    </section>
+    <div class="row"><button id="splitTake" class="go alt" hidden></button><button id="splitApply" class="go">Appliquer</button></div>
+  </div></dialog>
 <dialog id="sortD" aria-labelledby="sortT"><header><h2 id="sortT">Répartiteur à filtre</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
   <div class="in"><div id="sides"></div><p id="sortS" role="status"></p><button class="go alt" id="sortTake" hidden></button></div></dialog>
 <dialog id="signD" aria-labelledby="signT"><header><h2 id="signT">Panneau</h2><button class="x">Fermer <kbd data-act="use"></kbd></button></header>
@@ -1422,9 +1455,9 @@ const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", 
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
   "Quartz", "Pétrole", "Bauxite", "Résine", "Silice", "Verre", "Circuit", "Plastique", "Carburant", "Lingot d'aluminium", "Caoutchouc",
   "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat",
-  "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt"];
+  "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt", "Module d'accélération"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
-const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. Traverse les eaux peu profondes et freine progressivement avant les eaux profondes. Maintenez Espace pour déraper.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
+const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne ou réunit plusieurs entrées. Ouvrez-le pour régler la proportion envoyée de chaque côté.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. Traverse les eaux peu profondes et freine progressivement avant les eaux profondes. Maintenez Espace pour déraper.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
 const SOLAR = 19, WIND = 20, BATTERY = 21, LAMPPOST = 23, SOURCES = [SOLAR, WIND];
 const MIXER = 18, FUEL_GEN = 22;
@@ -1456,11 +1489,11 @@ const ORDER = ["Première coulée", "Outillage", "Électrification", "Assemblage
 /** Les améliorations des commandes sans fin, dans l'ordre de Blood : nom, et ce qu'un niveau ajoute. */
 const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énergie", "de production"], ["Foreuses", "de rendement"], ["Batteries", "de réserve"], ["Propulseur", "d'autonomie"], ["Véhicules", "de vitesse"], ["Base", "de courant"]];
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, châssis, batteries et téléporteur débloqués", "Moteur, convoyeur rapide, foreuse avancée et drones débloqués",
-  "Quartz, verre et circuits débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
+  "Quartz, verre, circuits et modules d'accélération débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
-const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255, COBALT_CELL = 39;
+const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255, COBALT_CELL = 39, BOOSTER = 40;
 const isBelt = (k) => k === BELT || k === FAST_BELT;
-const isCarrier = (k) => isBelt(k) || k === ROUTER || k === CROSS || k === LIFT;
+const isCarrier = (k) => isBelt(k) || k === CROSS || k === LIFT;
 const isMiner = (k) => k === MINER || k === MINER2;
 const SIDES = ["Gauche", "Devant", "Droite"];
 // Logistique : ce qui s'ajoute aux noms, aux textes et au menu de construction.
@@ -1561,6 +1594,11 @@ async function loadGame() {
     setRecipe: (id, r) => w.g_recipe(world, id, r) === 1,
     empty: (id) => w.g_empty(world, id) >>> 0,
     takeBelt: (id) => w.g_take_belt(world, id) >>> 0,
+    split: (id, opt) => w.g_split(world, id, opt) === 1,
+    /** Vitesse d'une machine, en pour cent ; et ce qu'une vitesse demande : puissance (MW) et modules. */
+    tempo: (id, percent) => w.g_tempo(world, id, percent) >>> 0,
+    drawOf: (kind, percent) => w.g_draw_of(kind, percent),
+    boosters: (percent) => w.g_boosters(percent) >>> 0,
     filter: (id, side, value) => w.g_filter(world, id, side, value) === 1,
     setSign: (id, item) => w.g_sign(world, id, item) === 1,
     ship: () => w.g_ship(world) === 1,
@@ -2592,17 +2630,18 @@ function describe() {
   if (ALOFT.includes(kind) || kind === WALL) return name;
   if (kind === SIGN) return `${name} · ${f[EXTRA + SHOWN] ? ITEM[f[EXTRA + SHOWN]].toLowerCase() : "vierge"} · ${use("choisir")}`;
   if (kind === CHEST) return `${name} · ${chestText()} · ${use("ouvrir")}`;
+  if (kind === ROUTER) return `${name} · ${splitLabel(f[EXTRA])} · ${use("régler")}`;
   if (kind === SORTER) return `${name} · ${f[EXTRA + 2] ? bad(sortText()) : sortText()} · ${use("régler")}`;
   if (isCarrier(kind)) return f[56] ? `${name} · ${ITEM[f[56]].toLowerCase()} · ${use("prendre")}` : `${name} · vide`;
   const [text, good] = status();
-  return `${name} · ${good ? ok(text) : bad(text)} · ${use("ouvrir")}`;
+  return `${name} · ${good ? ok(text) : bad(text)}${speedOf() !== 100 ? ` · ${speedOf()} %` : ""} · ${use("ouvrir")}`;
 }
 /** Les deux lignes sous la barre d'une fiche : puissance, puis ce qui la fait varier. */
 function powerLines(kind, watts) {
   const line = (t) => el("div", "soft", t), percent = (v) => `${Math.round(v * 100)} %`;
   if (kind === BATTERY) return [line(`Réserve : ${number.format(Math.round(f[EXTRA + 11]))} / ${number.format(f[EXTRA + 12])} MJ`), line(`${number.format(Math.round(f[EXTRA + 12] / f[TALLY + BATTERY]))} MJ par batterie`)];
   if (SOURCES.includes(kind)) return [line(`Site : ${percent(f[EXTRA + 9])}`), line(`${kind === WIND ? "Vent" : "Ensoleillement"} ${percent(2 * f[40])}`)];
-  return [line(game.kinds[kind].burns ? `Fournit ${Math.round(f[EXTRA + 8])} MW` : `Consomme ${watts} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
+  return [line(game.kinds[kind].burns ? `Fournit ${Math.round(f[EXTRA + 8])} MW` : `Consomme ${number.format(Math.round(watts * 10) / 10)} MW`), line(`Activité ${percent(Math.min(1, f[44]))}`)];
 }
 /** État de la machine visée : texte, et vrai si tout va bien. */
 function status() {
@@ -2929,6 +2968,7 @@ function detail(k) {
   $("detail").replaceChildren(...bits);
 }
 
+const recipeFor = (item) => game.recipes.find((r) => r.id && r.out === item);
 function refreshInventory() {
   const seen = ITEM.map((_, i) => i).filter((i) => i && f[STOCK + i] > 0);
   set("inv", seen.map((i) => f[STOCK + i]).join() + seen.join("-"), () => {
@@ -2994,30 +3034,82 @@ function openMachine() {
   if (openTransport(kind)) return;
   if (kind === SIGN) { openSign(); return; }
   if (kind === CHEST) { openChest(); return; }
+  if (kind === ROUTER) { openSplitter(); return; }
   if (kind === SORTER) { openSorter(); return; }
   if (isCarrier(kind)) { pickupBelt(); return; }
   if (!isMiner(kind) && !game.kinds[kind].burns && !SOURCES.includes(kind) && kind !== BATTERY && !game.recipes.some((r) => r.machine === kind)) return;
   machine = f[55];
   $("machT").textContent = KIND[kind];
   const list = game.recipes.filter((r) => r.machine === kind && r.id && r.tier <= f[48]);
-  $("recipesT").hidden = $("setup").hidden = !list.length;
+  $("recipesT").hidden = !list.length;
+  $("setup").hidden = $("tempo").hidden = !PACED.includes(kind);
   $("recipes").replaceChildren(...list.map((r) => {
     const from = r.in.map(([i, n]) => `${n} ${ITEM[i].toLowerCase()}`).join(" + ");
     const b = el("button", "", itemIcon(r.out), el("strong", "", ITEM[r.out]), el("small", "", `${from} · ${perMinute(r.n, r.time / f[EXTRA + 41])}`));
+    b.title = "Débit à 100 % de vitesse";
     b.dataset.recipe = r.id;
     b.onclick = () => { game.setRecipe(machine, r.id); sound.act(R.STARTED); };
     return b;
   }));
   forget("flow");
+  if (PACED.includes(kind)) openTempo();
   open("mach");
+}
+
+// ── Vitesse d'une machine ───────────────────────────────────────────────────
+const PACED = [MINER, MINER2, SMELTER, 4, 6, MIXER], PRESETS = [50, 100, 150, 200, 250];
+/** Vitesse de la machine visée, en pour cent. */
+const speedOf = () => (PACED.includes(f[38]) && f[EXTRA]) || 100;
+/** Durée d'un cycle de foreuse à 100 %, en secondes. */
+const drillTime = () => ((f[PLAYER + 12] & 1) ? 1 : 1.5) / f[EXTRA + 41];
+let pace = 100;
+function openTempo() {
+  const choose = (v) => { pace = v; $("tempoR").value = v || 1; $("tempoN").value = v; refreshTempo(); };
+  if (!$("tempoQ").children.length) $("tempoQ").replaceChildren(...PRESETS.map((v) => { const b = el("button", "go alt", `${v} %`); b.onclick = () => choose(v); return b; }));
+  $("tempoR").oninput = () => choose($("tempoR").valueAsNumber);
+  $("tempoN").oninput = () => { pace = $("tempoN").valueAsNumber; if (pace >= 1 && pace <= 250) $("tempoR").value = pace; refreshTempo(); };
+  $("tempoN").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); if (!$("tempoA").disabled) $("tempoA").click(); } };
+  $("tempoA").onclick = () => {
+    const r = game.tempo(machine, pace);
+    sound.act(r);
+    if (r !== R.STARTED) return;
+    toast(`${KIND[f[38]]} réglée à ${pace} %`.replace(/^Constructeur réglée/, "Constructeur réglé"));
+    save();
+  };
+  forget("tempo");
+  choose(speedOf());
+}
+/** Aperçu de la vitesse choisie : débit, courant et modules, comparés au réglage actuel. */
+function refreshTempo() {
+  const kind = f[38], id = f[39], now = speedOf(), stock = f[STOCK + BOOSTER], belt = 120 * f[PLAYER + 23];
+  set("tempo", [kind, id, pace, now, stock, belt, f[EXTRA + 5], f[EXTRA + 41], f[48]].join(), () => {
+    const valid = Number.isInteger(pace) && pace >= 1 && pace <= 250, r = game.recipes[id];
+    const full = isMiner(kind) ? (60 * f[EXTRA + 5]) / drillTime() : id ? (60 * r.n * f[EXTRA + 41]) / r.time : 0;
+    const show = (v, unit) => `${number.format(Math.round(v * 10) / 10)}${unit}`;
+    const row = (name, of, unit) => { const a = show(of(now), unit), b = valid ? show(of(pace), unit) : "—"; return [el("dt", "", name), el("dd", "", a === b ? a : `${number.format(Math.round(of(now) * 10) / 10)} → ${b}`)]; };
+    $("tempoL").replaceChildren(
+      ...(full ? row("Production", (v) => (full * v) / 100, " / min") : []),
+      ...row("Consommation en marche", (v) => game.drawOf(kind, v), " MW"),
+      ...row("Modules d'accélération", game.boosters, ""),
+      el("dt", "", "Modules en stock"), el("dd", "", number.format(stock)));
+    const missing = valid ? game.boosters(pace) - game.boosters(now) - stock : 0, rate = (full * pace) / 100, tier = recipeFor(BOOSTER).tier;
+    $("tempoP").className = !valid || missing > 0 ? "bad" : "";
+    $("tempoP").textContent = !valid ? "Choisissez un entier de 1 à 250."
+      : missing > 0 ? `Il manque ${many(missing, "module")} d'accélération. ${tier > f[48] ? `Débloqué après le palier ${tier}.` : "À fabriquer à l'assembleuse ou au terminal de la base."}`
+      : rate > 2 * belt + 0.1 ? `Un convoyeur rapide emporte ${show(2 * belt, "")} objets par minute au plus : la sortie limitera la machine.`
+      : rate > belt + 0.1 ? `Il faut un convoyeur rapide en sortie : un convoyeur normal emporte ${show(belt, "")} objets par minute.` : "";
+    $("tempoA").disabled = !valid || missing > 0 || pace === now;
+    [...$("tempoQ").children].forEach((b, i) => b.setAttribute("aria-pressed", String(PRESETS[i] === pace)));
+  });
 }
 function refreshMachine() {
   const kind = f[38], id = f[39];
   if (f[55] !== machine) { $("mach").close(); return; }
   const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
-  const r = game.recipes[id] ?? {}, [text, good] = status(), haste = f[EXTRA + 41], drill = ((f[PLAYER + 12] & 1) ? 1 : 1.5) / haste;
+  const r = game.recipes[id] ?? {}, [text, good] = status(), fast = speedOf() / 100, haste = f[EXTRA + 41] * fast, drill = drillTime() / fast;
+  if (PACED.includes(kind)) refreshTempo();
   set("flow", [id, f[EXTRA], ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
-    let ins = [], outs = [], watts = game.kinds[kind].watts;
+    let ins = [], outs = [], watts = PACED.includes(kind) ? game.drawOf(kind, speedOf()) : game.kinds[kind].watts;
     if (isMiner(kind)) outs = [slot(id, f[43], perMinute(f[EXTRA + 5], drill))];
     else if (game.kinds[kind].burns) {
       const cell = f[EXTRA] === COBALT_CELL;
@@ -3054,6 +3146,68 @@ function takeAll() {
   if (!n) return;
   gain(item, n);
   sound.act(R.REMOVED);
+}
+
+// ── Répartiteur : trois poids sur 7 bits puis le mode strict, comme dans logistics.blood.
+const SPLIT_STRICT = 1 << 21;
+const splitWeights = (opt) => [0, 1, 2].map((s) => (opt >> (7 * s)) & 127);
+const splitLabel = (opt) => opt ? `${opt & SPLIT_STRICT ? "strict" : "souple"} · ${splitWeights(opt).join(" / ")}` : "auto";
+function openSplitter() {
+  machine = f[55];
+  const opt = f[EXTRA], values = opt ? splitWeights(opt) : [1, 1, 1];
+  const modes = [...$("splitModes").children], rows = $("splitWeights");
+  let mode = !opt ? 0 : opt & SPLIT_STRICT ? 2 : 1;
+  function preview() {
+    const total = values.reduce((a, b) => a + b, 0);
+    const valid = values.every((v) => Number.isInteger(v) && v >= 0 && v <= 100);
+    $("splitApply").disabled = !!mode && (!valid || !total);
+    $("splitError").textContent = !valid ? "Choisissez des entiers de 0 à 100." : !total ? "Ouvrez au moins une sortie." : "";
+    [...rows.children].forEach((row, i) => {
+      row.querySelector("output").textContent = valid && total ? number.format(Math.round(1000 * values[i] / total) / 10) + " %" : "—";
+    });
+  }
+  function chooseMode(i) {
+    mode = i;
+    modes.forEach((b, j) => b.setAttribute("aria-pressed", String(j === mode)));
+    $("splitEdit").hidden = !mode;
+    $("splitHint").textContent = [
+      "Chaque sortie libre reçoit un objet à tour de rôle. Les entrées peuvent aussi se rejoindre ici.",
+      "Si une sortie est bloquée, les autres sorties ouvertes se partagent le surplus.",
+      "Si la sortie prévue est bloquée, l’objet attend. Une sortie sans convoyeur peut arrêter toute la ligne.",
+    ][mode];
+    preview();
+  }
+  rows.replaceChildren(...["Gauche", "Tout droit", "Droite"].map((side, i) => {
+    const input = el("input"), label = el("label", "", side);
+    input.id = label.htmlFor = "splitWeight" + i;
+    Object.assign(input, { type: "number", min: 0, max: 100, step: 1, inputMode: "numeric", value: values[i] });
+    input.oninput = () => { values[i] = input.valueAsNumber; preview(); };
+    const step = (delta) => {
+      const button = el("button", "go alt", delta < 0 ? "−" : "+");
+      button.setAttribute("aria-label", (delta < 0 ? "Diminuer" : "Augmenter") + " le poids · " + side);
+      button.onclick = () => { input.value = Math.max(0, Math.min(100, Math.round(values[i] || 0) + delta)); input.oninput(); };
+      return button;
+    };
+    return el("div", "", label, step(-1), input, step(1), el("output"));
+  }));
+  modes.forEach((b, i) => { b.onclick = () => chooseMode(i); });
+  $("splitApply").onclick = () => {
+    const bits = values[0] | (values[1] << 7) | (values[2] << 14);
+    if (!game.split(machine, mode ? bits | (mode === 2 ? SPLIT_STRICT : 0) : 0)) return;
+    sound.act(R.STARTED);
+    save();
+    $("splitD").close();
+  };
+  $("splitTake").onclick = pickupBelt;
+  chooseMode(mode);
+  open("splitD");
+  refreshSplitter();
+  modes[mode].focus();
+}
+function refreshSplitter() {
+  if (f[55] !== machine || f[38] !== ROUTER) { $("splitD").close(); return; }
+  $("splitTake").hidden = !f[56];
+  if (f[56]) $("splitTake").textContent = `Prendre · ${ITEM[f[56]]}`;
 }
 
 // ── Répartiteur à filtre ────────────────────────────────────────────────────
@@ -3303,11 +3457,12 @@ function sample() {
 /** Copie les réglages de la machine visée, ou les colle. */
 function setup(paste) {
   if (surfaceOnly()) return;
-  const kind = f[38], sign = kind === SIGN, machine = sign || [SMELTER, 4, 6, MIXER, SORTER].includes(kind), item = sign ? f[EXTRA + SHOWN] : game.recipes[f[39]]?.out;
+  const kind = f[38], sign = kind === SIGN, machine = sign || [...PACED, ROUTER, SORTER].includes(kind), item = sign ? f[EXTRA + SHOWN] : isMiner(kind) ? 0 : game.recipes[f[39]]?.out, percent = speedOf();
   const r = game.setup(paste);
   sound.act(r);
   if (r === R.BLOCKED) toast("Machines de types différents : rien n'est collé");
-  else if (r === R.STARTED) toast(paste ? "Réglages collés" : kind === SORTER ? "Filtres copiés" : `Réglages copiés : ${ITEM[item].toLowerCase()}`);
+  else if (r === R.LACKING) toast("Il manque des modules d'accélération : rien n'est collé");
+  else if (r === R.STARTED) toast(paste ? "Réglages collés" : kind === ROUTER ? "Répartition copiée" : kind === SORTER ? "Filtres copiés" : `Réglages copiés : ${[item && ITEM[item].toLowerCase(), (percent !== 100 || !item) && `${percent} %`].filter(Boolean).join(" · ")}`);
   else toast(!machine ? "Visez une machine" : paste ? "Rien à coller : copiez d'abord une machine" : sign ? "Ce panneau n'affiche encore rien" : "Cette machine n'a pas encore de recette");
 }
 /** Annule la dernière pose ou le dernier démontage. */
@@ -3365,7 +3520,7 @@ const digitOf = (code) => { const m = /^Digit(\d)$/.exec(code); return m ? (Numb
 function panelKey(e, d) {
   // Dans un champ de saisie, les lettres s'écrivent.
   if (e.target.matches?.("input[type=text]")) return;
-  const toggle = { build: "build", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", signD: "use", tele: "use", port: "use" }[d.id];
+  const toggle = { build: "build", inv: "inv", mapD: "map", scanD: "scan", mach: "use", hubD: "use", plans: "plans", stats: "stats", chestD: "use", sortD: "use", splitD: "use", signD: "use", tele: "use", port: "use" }[d.id];
   // Espace et Entrée sur un bouton le pressent : elles ne referment pas le panneau à la place.
   // Dans une liste, les lettres cherchent un nom : elles ne ferment pas le panneau.
   const same = toggle && actionFor(e) === toggle && !e.target.matches?.("select") && !((e.code === "Space" || e.code === "Enter") && e.target.closest?.("button:not(.x)"));
@@ -3538,7 +3693,7 @@ function bindTouch() {
 function refreshTouch() {
   if (!isTouch()) return;
   const k = f[36], zm = zoneMode(), driving = f[PLAYER + 18] > 0, kind = f[38];
-  const cfg = kind === SIGN || [SMELTER, 4, 6, MIXER, SORTER].includes(kind);
+  const cfg = kind === SIGN || [...PACED, ROUTER, SORTER].includes(kind);
   set("touch", `${k}|${zm}|${driving}|${drone}|${kind}|${cfg}`, () => {
     $("touchAct").hidden = drone;
     const hasAct = k > 0 || zm > 0;
@@ -3745,6 +3900,7 @@ function frame(now) {
     if (d?.id === "inv") refreshInventory();
     if (d?.id === "mach") refreshMachine();
     if (d?.id === "chestD") refreshChest();
+    if (d?.id === "splitD") refreshSplitter();
     if (d?.id === "sortD") refreshSorter();
     if (d?.id === "signD" && f[55] !== machine) d.close();
     if (d?.id === "tele") refreshTele();

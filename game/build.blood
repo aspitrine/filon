@@ -13,15 +13,15 @@ pub const GAINED: u32 = 7
 pub const FOUND: u32 = 8
 
 pub fn can_pay(w: World, c: Three, times: u32) -> bool {
-    has(w, c.a, times) && has(w, c.b, times) && has(w, c.c, times)
+    has(w, c.a, times) && has(w, c.b, times) && has(w, c.c, times) && has(w, c.d, times)
 }
 fn has(w: World, l: Lot, times: u32) -> bool { l.n == 0 || w.stock[l.item.to_u64()] >= l.n * times }
 
 fn pay(mut w: World, c: Three) {
-    for l in [c.a, c.b, c.c] { if l.n > 0 { w.stock[l.item.to_u64()] -= l.n } }
+    for l in [c.a, c.b, c.c, c.d] { if l.n > 0 { w.stock[l.item.to_u64()] -= l.n } }
 }
 fn refund(mut w: World, c: Three) {
-    for l in [c.a, c.b, c.c] { if l.n > 0 { w.stock[l.item.to_u64()] += l.n } }
+    for l in [c.a, c.b, c.c, c.d] { if l.n > 0 { w.stock[l.item.to_u64()] += l.n } }
 }
 
 /// Le bâtiment tient-il ici ? Une foreuse doit être centrée sur un gisement, le reste à côté.
