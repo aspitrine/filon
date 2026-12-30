@@ -52,6 +52,49 @@ test "les minerais nouveaux s'extraient à la main et à la foreuse, puis se tra
     assert push(mut w, 30, 20, 0, OIL) && set_recipe(mut w, at(w, 30, 20), 20)
 }
 
+test "les ressources partagent le tampon et les deux objets de chaque convoyeur restent visibles" {
+    for item in 1..COBALT_CELL + 1 { assert CAP[item_model(item)] == 0 }
+    let w = blank_world()
+    for y in 100..117i32 {
+        for x in 100..120i32 {
+            assert put_bld(mut w, FAST_BELT, x, y, 0)
+            let i = (at(w, x, y) - 1).to_u64()
+            w.blds[i].item0 = OIL
+            w.blds[i].pos0 = 0.75
+            w.blds[i].item1 = OIL
+            w.blds[i].pos1 = 0.25
+        }
+    }
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    let pool = item_pool()
+    assert out[pool] == 680.0
+    assert out[COUNTS + item_model(OIL)] == 680.0
+    // Même tampon à l'image suivante, avec deux modèles entremêlés.
+    for i in 0..w.top.to_u64() {
+        if w.blds[i].kind == FAST_BELT { w.blds[i].item1 = PLASTIC }
+    }
+    let _ = draw(w, 1.6, mut out)
+    assert out[pool] == 680.0
+    assert out[COUNTS + item_model(OIL)] == 340.0 && out[COUNTS + item_model(PLASTIC)] == 340.0
+    for k in 0..340u64 {
+        assert out[pool + 1 + 2 * k] == item_model(OIL).to_f32()
+        assert out[pool + 2 + 2 * k] == item_model(PLASTIC).to_f32()
+    }
+}
+
+test "un répartiteur bloqué peut montrer cinq objets dans le tampon partagé" {
+    let w = blank_world()
+    let _ = sorting(mut w, IRON, COPPER, COAL)
+    let i = (at(w, 20, 20) - 1).to_u64()
+    w.blds[i].item0 = OIL
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    let _ = draw(w, 1.6, mut out)
+    assert out[item_pool()] == 5.0
+    assert out[COUNTS + item_model(OIL)] == 2.0 && out[COUNTS + item_model(IRON)] == 2.0
+    assert out[COUNTS + item_model(COAL)] == 1.0
+}
+
 test "les chaînes des biomes ne s'ouvrent qu'avec leur palier" {
     for item in [PANE, CIRCUIT, PLASTIC, FUEL, ALUMINIUM, LATEX] { assert !reachable(item, 5) }
     assert reachable(PANE, 6) && reachable(CIRCUIT, 6) && !reachable(PLASTIC, 6)

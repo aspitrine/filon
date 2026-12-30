@@ -23,6 +23,7 @@ edit("game/scene.blood", "if n >= CAP[m].to_f32() { return }", `if n >= CAP[m].t
         if m == M_PUFF { out[42] += 1.0 }
         return
     }`);
+edit("game/scene.blood", "if k >= ITEM_CAP { return }", "if k >= ITEM_CAP { out[41] += 1.0\n            return }");
 edit("game/scene.blood", "    status(w, mut out)", "    out[41] = 0.0\n    out[42] = 0.0\n    status(w, mut out)");
 execFileSync("./build.sh", { cwd: dir, stdio: "inherit" });
 
@@ -117,7 +118,8 @@ async function run({ big, air, night, samples }) {
   result.kinds = Array.from(f.slice(TALLY, TALLY + 31));
   result.full = [];
   for (let m = 0; m < MODELS; m++) {
-    if (max[m] >= game.base(m + 1) - game.base(m)) result.full.push(m);
+    const capacity = game.base(m + 1) - game.base(m);
+    if (capacity && max[m] >= capacity) result.full.push(m);
   }
   result.smoke = max[PUFF];
   const times = [];

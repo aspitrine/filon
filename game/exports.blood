@@ -189,7 +189,8 @@ pub fn g_texture(which: u32, mut out: [u8]) {
 }
 @export("g_model")
 pub fn g_model(id: u32, mut out: [f32]) -> u32 { model(id.to_u64(), mut out).to_u32() }
-/// Première instance du modèle `id` dans le tampon d'image.
+/// Début de la zone fixe du modèle `id`. Deux débuts identiques indiquent un modèle partagé.
+/// Pour MODELS, renvoie la fin des zones fixes.
 @export("g_base")
 pub fn g_base(id: u32) -> u32 { base_of(id.to_u64()).to_u32() }
 

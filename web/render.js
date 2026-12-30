@@ -1,11 +1,11 @@
 // Rendu WebGL 2 : ciel, terrain, instances préparées par Blood, ombres portées et halo.
 const LAND = 641, CARD = 12, WATER = -0.7;
 // Places dans l'image et numéros de modèles : donnés par Blood (`g_layout`) au chargement.
-let HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON, ATMO;
+let HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON, ATMO, ITEM_CAP;
 // Familles de modèles : feuillage, petits et grands repères de carte, véhicules.
 let LEAFY, LINES, MACHINES, VEHICLES;
 function readLayout(v) {
-  [HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON, ATMO] = v;
+  [HEADER, STRIDE, MODELS, FIRST_COUNT, STOCK, PLAYER, POSE, FAR_SUN, TALLY, RESERVES, EXTRA, PUFF, GUN, GRASS, BEACON, ATMO, ITEM_CAP] = v;
   const flags = Array.from(v.subarray(v.length - MODELS));
   [LEAFY, LINES, MACHINES, VEHICLES] = [1, 2, 4, 8].map((bit) => flags.flatMap((f, id) => (f & bit ? [id] : [])));
 }
@@ -604,7 +604,19 @@ function makeRenderer(canvas, game) {
   // tournent, pour ne jamais écrire dans celui que la carte graphique est en train de lire.
   let packed = new Float32Array(1 << 16), pack = 0, ring = 0;
   const rings = [0, 1, 2].map(() => ({ buffer: gl.createBuffer(), size: 0 }));
-  const cap = Math.max(...models.map((m, i) => ((models[i + 1]?.base ?? (game.frameFloats - HEADER) / STRIDE) - m.base)));
+  const fixedEnd = game.base(MODELS), pool = HEADER + fixedEnd * STRIDE, objects = pool + 1 + ITEM_CAP;
+  const capacities = models.map((m, i) => (models[i + 1]?.base ?? fixedEnd) - m.base);
+  const cap = Math.max(ITEM_CAP, ...capacities);
+  // Les objets arrivent dans l'ordre des bâtiments. Regrouper leurs indices par modèle sans
+  // recopier les instances. Après le parcours à rebours, chaque curseur indique le début du groupe.
+  const cursor = new Uint32Array(MODELS), indices = new Uint32Array(ITEM_CAP);
+  function groupItems(f) {
+    let end = 0;
+    for (let id = 0; id < MODELS; id++) {
+      if (!capacities[id]) cursor[id] = end += f[FIRST_COUNT + id];
+    }
+    for (let i = f[pool] - 1; i >= 0; i--) indices[--cursor[f[pool + 1 + i]]] = i;
+  }
   // Numéros des instances retenues : caméra, aperçus transparents, puis les deux vues du soleil.
   const [inView, veiled, ...cast] = [0, 1, 2, 3].map(() => new Uint32Array(cap)), bucket = new Uint8Array(cap), starts = new Uint32Array(33);
   const lists = () => ({ first: new Uint32Array(MODELS), count: new Uint32Array(MODELS) });
@@ -648,13 +660,16 @@ function makeRenderer(canvas, game) {
     // Les deux vues ont les mêmes axes. Garder une marge pour le décalage et les neuf lectures de tap.
     const shadowScale = Math.hypot(f[20], f[24], f[28]);
     pack = 0;
+    groupItems(f);
     const ex = f[16], ey = f[17], ez = f[18];
     for (let id = 0; id < MODELS; id++) {
-      const m = models[id], total = f[FIRST_COUNT + id], from = HEADER + m.base * STRIDE;
+      const m = models[id], total = f[FIRST_COUNT + id], shared = !capacities[id];
+      const from = shared ? objects : HEADER + m.base * STRIDE;
       const shady = !f[EXTRA + 43] && id !== PUFF && id !== GRASS && id !== BEACON, sorted = m.cards > 0;
       let n = 0, nv = 0, n0 = 0, n1 = 0;
       if (id === GUN) { if (total) inView[n++] = 0; } // dans le repère de la caméra : toujours visible
-      else for (let i = 0; i < total; i++) {
+      else for (let j = 0; j < total; j++) {
+        const i = shared ? indices[cursor[id] + j] : j;
         const o = from + i * STRIDE, size = f[o + 3], extra = f[o + 11], x = f[o], y = f[o + 1] + m.mid * size, z = f[o + 2];
         // Rayon englobant, avec de la marge pour le vent (0,5 m) et l'inclinaison des véhicules.
         const r = m.reach * size * (extra > 4.5 ? 1.7 : 1) + (extra > 0.5 && extra < 1.5 ? 0.55 : 0.02);
