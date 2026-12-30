@@ -350,6 +350,6 @@ test "la foreuse avancÃ©e profite du rendement des foreuses, et le filtre connaÃ
     assert haste(w, MINER2) == haste(w, MINER) && haste(w, MINER2) > haste(w, MAKER)
     let _ = put_bld(mut w, SORTER, 20, 20, 0)
     let id = at(w, 20, 20)
-    assert set_filter(mut w, id, 0, QUARTZ) && set_filter(mut w, id, 2, HABITAT) && !set_filter(mut w, id, 1, HABITAT + 1)
+    assert set_filter(mut w, id, 0, QUARTZ) && set_filter(mut w, id, 2, HABITAT) && set_filter(mut w, id, 1, COBALT_CELL) && !set_filter(mut w, id, 1, COBALT_CELL + 1)
     assert routable(bld(w, 20, 20).opt, HABITAT)
 }

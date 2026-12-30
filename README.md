@@ -129,7 +129,7 @@ Sensibilité, zone morte et inversion verticale se règlent dans les réglages.
 
 Cherchez les porches éclairés dans quatre régions. Au nord, les monts gelés abritent la grotte de glace. À l’est, le désert cache la cathédrale de sel. À l’ouest, les racines des arbres géants descendent dans la grotte de la forêt. Au sud, le marais recouvre une galerie inondée. À moins de 30 m, un point jaune apparaît sur la carte. À pied, appuyez sur E près du porche pour entrer. La lampe frontale s’allume automatiquement. Dans chaque salle, approchez des trois cristaux pour les ramasser, chacun fournit 3 MW de plus à la base.
 
-Maintenez E près d’une géode violette pour récupérer 60 unités du minerai local (bauxite, quartz, résine ou pétrole) ou près d’une foreuse abandonnée pour en tirer 12 circuits. Ces réserves ne se renouvellent pas. Aucune commande ne demande de visiter une grotte.
+Maintenez E près d’une géode violette pour récupérer 60 unités du minerai local (bauxite, quartz, résine ou pétrole) ou près d’une foreuse abandonnée pour en tirer 12 circuits. Ces réserves ne se renouvellent pas. Chaque salle abrite aussi un filon bleu de **cobalt** exploitable à volonté (2 minerais par extraction), exclusif aux grottes : fondu en lingot puis assemblé en **cellule au cobalt**, il alimente une centrale à charbon (25 s) ou à carburant (24 s) bien plus longtemps que son combustible habituel. Aucune commande ne demande de visiter une grotte.
 
 Dans la galerie inondée, la rive descend en pente douce. Plongez avec C pour atteindre les cristaux et les réserves du fond. Remontez avec Espace. À bout de souffle, vous regagnez la base avec vos trouvailles.
 

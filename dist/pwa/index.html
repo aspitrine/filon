@@ -1364,7 +1364,8 @@ const isPad = () => inputMode === "gamepad";
 const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", "Lingot de fer", "Lingot de cuivre", "Lingot d'acier", "Plaque de fer", "Tige de fer", "Vis",
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
   "Quartz", "Pétrole", "Bauxite", "Résine", "Silice", "Verre", "Circuit", "Plastique", "Carburant", "Lingot d'aluminium", "Caoutchouc",
-  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat"];
+  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat",
+  "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
 const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
@@ -1400,7 +1401,7 @@ const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énerg
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, châssis, batteries et téléporteur débloqués", "Moteur, convoyeur rapide, foreuse avancée et drones débloqués",
   "Quartz, verre et circuits débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
-const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255;
+const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255, COBALT_CELL = 39;
 const isBelt = (k) => k === BELT || k === FAST_BELT;
 const isCarrier = (k) => isBelt(k) || k === ROUTER || k === CROSS || k === LIFT;
 const isMiner = (k) => k === MINER || k === MINER2;
@@ -2473,6 +2474,7 @@ function describe() {
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
   const use = (t) => (isTouch() ? `<strong>Utiliser</strong> : ${t}` : isPad() ? `<kbd>${padGlyph("x")}</kbd> ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
   if (f[EXTRA + 48]) return use(below() ? "revenir à la surface" : "entrer · " + CAVE[f[EXTRA + 48]]);
+  if (f[EXTRA + 51] === 3) return `<strong>Gisement souterrain : ${ITEM[f[EXTRA + 58]].toLowerCase()}</strong> · ${use("maintenir pour extraire")}`;
   if (f[EXTRA + 51]) return use((f[EXTRA + 51] === 1 ? "maintenir pour extraire la géode" : "maintenir pour fouiller la foreuse") + " · " + f[EXTRA + 59] + " × " + ITEM[f[EXTRA + 58]]);
   if (below()) return "";
   if (P(18)) return isTouch() ? use("descendre") : isPad() ? `<kbd>${padGlyph("x")}</kbd> descendre · <kbd>↓</kbd> ranger le véhicule` : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
@@ -2843,10 +2845,13 @@ function refreshMachine() {
   if (f[55] !== machine) { $("mach").close(); return; }
   const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
   const r = game.recipes[id] ?? {}, [text, good] = status(), haste = f[EXTRA + 41], drill = ((f[PLAYER + 12] & 1) ? 1 : 1.5) / haste;
-  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
+  set("flow", [id, f[EXTRA], ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
     if (isMiner(kind)) outs = [slot(id, f[43], perMinute(f[EXTRA + 5], drill))];
-    else if (game.kinds[kind].burns) ins = [slot(game.kinds[kind].burns, f[RESERVES], perMinute(1, game.kinds[kind].burn))];
+    else if (game.kinds[kind].burns) {
+      const cell = f[EXTRA] === COBALT_CELL;
+      ins = [slot(cell ? COBALT_CELL : game.kinds[kind].burns, f[RESERVES], perMinute(1, cell ? (kind === GENERATOR ? 25 : 24) : game.kinds[kind].burn))];
+    }
     else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time / haste))); outs = [slot(r.out, f[43], perMinute(r.n, r.time / haste))]; }
     const bar = el("i", "", el("b", "p"));
     $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, ...powerLines(kind, watts)), el("div", "side", ...outs));
@@ -3486,9 +3491,13 @@ function holdGesture(elapsed) {
   }
   const wreck = f[PLAYER + 22], item = f[45];
   const dismantling = (mouse.down || pad.dismantle || gp.dismantle) && f[36] === REMOVE && !panel();
-  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] || wreck < game.wrecks.length ? SEARCH : DIG) : dismantling ? DISMANTLE : 0;
+  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] === 1 || f[EXTRA + 51] === 2 || wreck < game.wrecks.length ? SEARCH : DIG) : dismantling ? DISMANTLE : 0;
   const r = game.hold(what, bench, elapsed);
-  if (r === R.GAINED && below()) { digging = false; gain(f[EXTRA + 58], f[EXTRA + 59]); sound.discover(); save(); }
+  if (r === R.GAINED && below()) {
+    gain(f[EXTRA + 58], f[EXTRA + 59]);
+    if (what === SEARCH) { digging = false; sound.discover(); save(); }
+    else sound.dig();
+  }
   else if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
   if (r === R.REMOVED) sound.act(r);
   if (r === R.FOUND) { digging = false; sound.discover(); banner(`Épave fouillée : ${UPGRADE[wreck][1]}`, UPGRADE[wreck][0], 6000); gain(8, 40); gain(9, 25); gain(10, 60); save(); }

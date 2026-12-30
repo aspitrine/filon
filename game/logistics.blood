@@ -296,7 +296,7 @@ fn run_sorter(mut w: World, i: u64, base: u64, depth: u32, dt: f32) {
     w.blds[i] = b
 }
 
-fn valid_filter(value: u32) -> bool { value == SORT_ANY || value <= HABITAT }
+fn valid_filter(value: u32) -> bool { value == SORT_ANY || value <= COBALT_CELL }
 
 /// Règle un côté du répartiteur `id` (numéro plus un) : 0 rien, un objet, ou `SORT_ANY`.
 pub fn set_filter(mut w: World, id: u32, side: u32, value: u32) -> bool {

@@ -141,3 +141,41 @@ test "la foreuse continue de livrer pendant l'exploration, même en pleine temp�
     assert out[EXTRA + X_STORM] > 0.0
     assert out[COUNTS + M_MINER] == 1.0 && out[COUNTS + M_ROOM] == 0.0
 }
+
+test "filon souterrain de cobalt : exploitable à volonté, transformable et combustible haute densité" {
+    let w = blank_world()
+    shape(mut w)
+    // Présent dans les quatre grottes, libre d'accès, et renouvelable à la main.
+    for id in 1..CAVES + 1 {
+        w.cave = id
+        let p = vein_at(id)
+        w.px = p.x
+        w.pz = p.z
+        w.py = p.y
+        assert blocked(w, w.px, w.pz, w.py) == 0 && near_vein(w) && can_dig(w)
+        assert hold(mut w, DIG, 0, 0.55) == GAINED
+    }
+    assert have(w, COBALT_ORE) == 8
+    // Deuxième prise sur le même filon : le gisement ne s'épuise pas.
+    assert hold(mut w, DIG, 0, 0.55) == GAINED && have(w, COBALT_ORE) == 10
+    let out = Vec.filled<f32>(frame_floats(), 0.0)
+    draw(w, 1.6, mut out)
+    assert out[EXTRA + 51] == VEIN.to_f32() && out[EXTRA + 58] == COBALT_ORE.to_f32() && out[EXTRA + 59] == 2.0
+    assert out[COUNTS + M_QUARTZ_PATCH] == 1.0
+
+    // Retour à la surface : fonte en lingot, fabrication en cellule, puis combustion longue en centrale.
+    w.cave = 0
+    w.level = 7
+    let _ = put_bld(mut w, SMELTER, 20, 20, 0)
+    assert push(mut w, 20, 20, 0, COBALT_ORE) && w.blds[(at(w, 20, 20) - 1).to_u64()].recipe == 29
+    let _ = put_bld(mut w, MAKER, 24, 20, 0)
+    assert push(mut w, 24, 20, 0, COBALT) && w.blds[(at(w, 24, 20) - 1).to_u64()].recipe == 30
+    let _ = put_bld(mut w, GENERATOR, 28, 20, 0)
+    let _ = put_bld(mut w, FUEL_GEN, 32, 20, 0)
+    assert push(mut w, 28, 20, 0, COBALT_CELL) && push(mut w, 32, 20, 0, COBALT_CELL)
+    // Une cellule au cobalt alimente bien plus longtemps que le charbon (5 s) ou le carburant (8 s).
+    run(mut w, 12)
+    assert w.supply == HUB_POWER + COAL_POWER + FUEL_POWER
+    run(mut w, 15)
+    assert w.supply == HUB_POWER
+}

@@ -351,7 +351,9 @@ pub fn deliver(mut w: World, x: i32, y: i32, z: u32, m: u32, item: u32, lead: f3
         }
         DRONE_PORT => return feed_port(mut w, b, item),
         GENERATOR | FUEL_GEN => {
-            if item != burns(b.kind) || b.a >= 8 { return false }
+            let fuel = if b.a > 0 && b.opt != 0 { b.opt } else { 0 }
+            if item != burns(b.kind) && item != COBALT_CELL || b.a >= 8 || fuel != 0 && item != fuel { return false }
+            b.opt = item
             b.a += 1
         }
         SMELTER | MAKER | ASSEMBLER | MIXER => {
@@ -417,12 +419,21 @@ pub fn simulate(mut w: World, dt: f32) {
 fn run_generator(mut w: World, i: u64, dt: f32) -> f32 {
     let b = w.blds[i]
     if b.t <= 0.0 && b.a > 0 {
+        b.turn = if b.opt != 0 { b.opt } else { burns(b.kind) }
         b.a -= 1
         b.t = 1.0
     }
     let on = b.t > 0.0
-    b.t = clampf(b.t - dt / burn_time(b.kind), 0.0, 1.0)
-    if on && b.t <= 0.0 { count_used(mut w, burns(b.kind), 1) }
+    let active = if b.turn != 0 { b.turn } else { burns(b.kind) }
+    let dur = if active == COBALT_CELL { cell_burn_time(b.kind) } else { burn_time(b.kind) }
+    b.t = clampf(b.t - dt / dur, 0.0, 1.0)
+    if on && b.t <= 0.0 {
+        count_used(mut w, active, 1)
+        if b.a == 0 {
+            b.opt = 0
+            b.turn = 0
+        }
+    }
     animate(mut b, on, 1.0, dt)
     w.blds[i] = b
     if on { rating(b.kind) * perk(w, B_ENERGY) } else { 0.0 }

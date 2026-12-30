@@ -10,7 +10,8 @@ const isPad = () => inputMode === "gamepad";
 const ITEM = ["", "Minerai de fer", "Minerai de cuivre", "Calcaire", "Charbon", "Lingot de fer", "Lingot de cuivre", "Lingot d'acier", "Plaque de fer", "Tige de fer", "Vis",
   "Fil de cuivre", "Câble", "Béton", "Plaque renforcée", "Rotor", "Tube d'acier", "Châssis", "Stator", "Moteur",
   "Quartz", "Pétrole", "Bauxite", "Résine", "Silice", "Verre", "Circuit", "Plastique", "Carburant", "Lingot d'aluminium", "Caoutchouc",
-  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat"];
+  "Tôle d'aluminium", "Ordinateur", "Moteur de fusée", "Coque", "Voile solaire", "Module habitat",
+  "Minerai de cobalt", "Lingot de cobalt", "Cellule au cobalt"];
 const KIND = ["", "Foreuse", "Convoyeur", "Fonderie", "Constructeur", "Répartiteur", "Assembleuse", "Centrale à charbon", "Croisement", "Base", "Démonter", "Élévateur", "Buggy", "Bateau"];
 const ABOUT = { 1: "Extrait le minerai d'un gisement. Les gisements riches, loin de la plaine, en donnent deux fois plus.", 2: "Transporte les objets, et vous avec. Changez sa hauteur pour franchir une ligne, une machine ou un cours d'eau.", 3: "Fond le minerai en lingots.", 4: "Fabrique une pièce à partir d'un seul ingrédient.", 5: "Partage une ligne entre plusieurs sorties, ou en réunit plusieurs.", 6: "Assemble deux ingrédients en une pièce complexe.", 7: "Brûle du charbon et fournit 75 MW.", 12: "Rapide et léger, il saute les bosses et renverse les arbustes. S'arrête devant l'eau.", 13: "Pour la rivière, le lac et l'océan. À mettre à l'eau depuis la rive." };
 const GROUPS = [["Production", [1, 17, 3, 4, 6, 18]], ["Logistique", [2, 16, 5, 15, 14, 23]], ["Énergie", [7, 22, 19, 20, 21]], ["Véhicules", [12, 13]]];
@@ -46,7 +47,7 @@ const PERK = [["Machines", "de vitesse"], ["Convoyeurs", "de vitesse"], ["Énerg
 const NEWS = ["", "Constructeur et répartiteur débloqués", "Cuivre, vis, câble, béton et centrale débloqués", "Assembleuse, solaire et éolien débloqués", "Acier, châssis, batteries et téléporteur débloqués", "Moteur, convoyeur rapide, foreuse avancée et drones débloqués",
   "Quartz, verre et circuits débloqués", "Façonneuse, plastique et centrale à carburant débloqués", "Aluminium, tôles et voiles solaires débloqués", "Coques, habitats et moteurs débloqués"];
 const MINER = 1, BELT = 2, SMELTER = 3, GENERATOR = 7, ROUTER = 5, CROSS = 8, HUB = 9, REMOVE = 10, LIFT = 11, BUGGY = 12, BOAT = 13;
-const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255;
+const CHEST = 14, SORTER = 15, FAST_BELT = 16, MINER2 = 17, SORT_ANY = 255, COBALT_CELL = 39;
 const isBelt = (k) => k === BELT || k === FAST_BELT;
 const isCarrier = (k) => isBelt(k) || k === ROUTER || k === CROSS || k === LIFT;
 const isMiner = (k) => k === MINER || k === MINER2;

@@ -315,7 +315,7 @@ test "valid_world accepte chaque étape d'une vraie partie complète et simulée
     let w = blank_world()
     shape(mut w)
     w.level = 10
-    for k in 1..HABITAT + 1 { w.stock[k.to_u64()] = 50000 }
+    for k in 1..COBALT_CELL + 1 { w.stock[k.to_u64()] = 50000 }
     assert valid_world(w)
 
     // Pose de machines, énergie, lampe, recette et remplacement sur place.

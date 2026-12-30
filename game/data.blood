@@ -42,9 +42,13 @@ pub const THRUSTER: u32 = 33
 pub const HULL: u32 = 34
 pub const SAIL: u32 = 35
 pub const HABITAT: u32 = 36
+/// Minerai exclusif des grottes et ses dérivés.
+pub const COBALT_ORE: u32 = 37
+pub const COBALT: u32 = 38
+pub const COBALT_CELL: u32 = 39
 
 /// Sort-il d'un gisement ? Tout le reste se fabrique.
-pub fn is_raw(item: u32) -> bool { item >= IRON_ORE && item <= COAL || item >= QUARTZ && item <= RESIN }
+pub fn is_raw(item: u32) -> bool { item >= IRON_ORE && item <= COAL || item >= QUARTZ && item <= RESIN || item == COBALT_ORE }
 
 // Bâtiments. Les outils 1 à 7 portent le même numéro ; CROSS est posé par le tracé des convoyeurs.
 pub const MINER: u32 = 1
@@ -119,7 +123,7 @@ const NIL: Lot = Lot { item: 0, n: 0 }
 @derive(Copy)
 pub struct Recipe { machine: u32, tier: u32, time: f32, a: Lot, b: Lot, c: Lot, d: Lot, out: Lot }
 
-pub const RECIPES: u32 = 28
+pub const RECIPES: u32 = 30
 /// Numéros de recettes exposés à la page ; `RECIPES` reste en dessous.
 pub const MAX_RECIPES: u32 = 48
 
@@ -156,6 +160,8 @@ pub fn recipe(id: u32) -> Recipe {
         26 => r(ASSEMBLER, 8, 10.0, lot(PANE, 2), lot(SHEET, 2), lot(SAIL, 1)),
         27 => r(ASSEMBLER, 9, 10.0, lot(SHEET, 3), lot(LATEX, 2), lot(HULL, 1)),
         28 => Recipe { c: lot(PANE, 4), ..r(MIXER, 9, 24.0, lot(HULL, 2), lot(COMPUTER, 1), lot(HABITAT, 1)) },
+        29 => r(SMELTER, 0, 2.0, lot(COBALT_ORE, 1), NIL, lot(COBALT, 1)),
+        30 => r(MAKER, 2, 4.0, lot(COBALT, 2), NIL, lot(COBALT_CELL, 1)),
         _ => r(0, 99, 1.0, NIL, NIL, NIL),
     }
 }
@@ -235,6 +241,8 @@ pub const FUEL_POWER: f32 = 200.0
 /// Combustible d'une centrale (0 : n'en brûle pas) et durée d'une unité, en secondes.
 pub fn burns(kind: u32) -> u32 { match kind { GENERATOR => COAL, FUEL_GEN => FUEL, _ => 0 } }
 pub fn burn_time(kind: u32) -> f32 { match kind { GENERATOR => 5.0, FUEL_GEN => 8.0, _ => 0.0 } }
+/// Durée d'une cellule au cobalt dans une centrale : bien plus dense que le charbon ou le carburant.
+pub fn cell_burn_time(kind: u32) -> f32 { match kind { GENERATOR => 25.0, FUEL_GEN => 24.0, _ => 0.0 } }
 /// Les sources gratuites à l'usage donnent bien moins que le charbon ; le lieu fait varier ce chiffre.
 pub const SOLAR_POWER: f32 = 18.0
 /// En plaine et par vent moyen ; jusqu'à deux fois et demie plus sur un sommet.

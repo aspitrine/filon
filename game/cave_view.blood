@@ -58,11 +58,17 @@ fn cave_view(w: World, c: Cam, mut out: [f32], base: Base) -> bool {
     out[EXTRA + 49] = w.cave_found.to_f32()
     out[EXTRA + 50] = EXIT_X
     let kind = near_cache(w)
-    out[EXTRA + 51] = kind.to_f32()
     if kind != 0 {
+        out[EXTRA + 51] = kind.to_f32()
         let l = cache_lot(w.cave, kind)
         out[EXTRA + 58] = l.item.to_f32()
         out[EXTRA + 59] = l.n.to_f32()
+    } else if near_vein(w) {
+        out[EXTRA + 51] = VEIN.to_f32()
+        out[EXTRA + 58] = COBALT_ORE.to_f32()
+        out[EXTRA + 59] = 2.0
+    } else {
+        out[EXTRA + 51] = 0.0
     }
     out[EXTRA + 60] = 0.0
     if w.cave == 0 {
@@ -76,6 +82,7 @@ fn cave_view(w: World, c: Cam, mut out: [f32], base: Base) -> bool {
     cave_light(w, c, mut out)
     draw_cache(w, mut out, base, GEODE)
     draw_cache(w, mut out, base, BORER)
+    draw_vein(w, mut out, base)
     if w.body.raise > 0.02 { draw_gun(w, c, mut out, base) }
     let room = Inst { p: v(0.0, 0.0, 0.0), color, extra: 1.0 }
     let flooded = w.cave == POOL_CAVE
@@ -159,6 +166,15 @@ fn draw_cache(w: World, mut out: [f32], base: Base, kind: u32) {
         put_light(mut out, LIGHTS + 4 + out[LIGHTS].to_u64() * 8, p.add(v(0.0, 2.6, 0.0)), 9.0, color.scale(5.0), 0.0)
         out[LIGHTS] += 1.0
     }
+}
+
+/// Filon de cobalt, exploitable à la main à volonté.
+fn draw_vein(w: World, mut out: [f32], base: Base) {
+    let p = vein_at(w.cave)
+    let color = item_color(COBALT_ORE)
+    emit(mut out, base, M_QUARTZ_PATCH, Inst { p, color, glow: 1.5 })
+    put_light(mut out, LIGHTS + 4 + out[LIGHTS].to_u64() * 8, p.add(v(0.0, 1.8, 0.0)), 8.5, v(0.4, 1.6, 5.0), 0.0)
+    out[LIGHTS] += 1.0
 }
 
 const M_GALLERY: u64 = 121

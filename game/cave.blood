@@ -123,6 +123,20 @@ fn cross_threshold(mut w: World) -> bool {
 /// Les bits bas de cave_found marquent les entrées, les suivants les prises définitives.
 const GEODE: u32 = 1
 const BORER: u32 = 2
+/// Gisement souterrain exploitable à volonté : un filon de cobalt par grotte.
+const VEIN: u32 = 3
+
+fn vein_at(id: u32) -> math.Vec3 {
+    let x: f32 = 4.5
+    let z: f32 = -2.5
+    v(x, cave_floor(id, x), if id == SALT_CAVE || id == POOL_CAVE { -z } else { z })
+}
+
+fn near_vein(w: World) -> bool {
+    if w.cave == 0 { return false }
+    let p = vein_at(w.cave)
+    far_from(w.px, w.pz, p.x, p.z) < 3.2 && (w.py - p.y).abs() < 1.9
+}
 
 fn cache_bit(id: u32, kind: u32) -> u32 { 1 << (8 + 2 * (id - 1) + kind) }
 

@@ -4,8 +4,8 @@ Effort : **S** petit, **M** moyen, **L** gros chantier. Les points cochés sont 
 
 ## Reste à faire
 
-- [ ] À décider : poteaux et câbles (section 4), agrandir la carte ou ajouter une île (section 7).
-- [ ] Grottes : un minerai qu'on ne trouve que sous terre. Aujourd'hui, chaque salle a des cristaux, une géode et une épave à prise unique, sans gisement à exploiter. **M**
+- [ ] À décider : agrandir la carte ou ajouter une île (section 7).
+- [x] Grottes : un minerai qu'on ne trouve que sous terre (filon de cobalt exploitable à volonté, lingots et cellules au cobalt pour les centrales). **M**
 - [ ] Essayer sur un vrai iPad et avec de vraies manettes, et écouter la musique et les sons de biome.
 - [ ] Jouer une partie entière à la main : l'équilibre des paliers 7 à 10 n'est que calculé.
 
@@ -43,14 +43,14 @@ Le courant est global et sans fil.
 - [x] Éoliennes, meilleures en altitude. **S**
 - [x] Batteries. **S**
 - [x] Centrale à carburant, une fois le pétrole en place. **M**
-- [ ] À décider : poteaux et câbles. Plus réaliste, mais plus contraignant pour le joueur. **L**
+- ~~À décider : poteaux et câbles.~~ Abandonné : le courant reste global et sans fil.
 
 ## 5. Grottes
 
 Le terrain est une grille de hauteurs : il ne peut contenir ni plafond ni tunnel. Une grotte sera donc un lieu séparé, avec une entrée dans l'île.
 
 - [x] Une première grotte dans les montagnes : entrée, salle, lampe frontale, cristaux. **L**
-- [ ] Gisements rares et épaves qu'on ne trouve que sous terre. **M** Épaves et géodes faites, gisements non.
+- [x] Gisements rares et épaves qu'on ne trouve que sous terre. **M** Épaves, géodes et filons de cobalt en place.
 - [x] Une grotte par biome : sel (désert), racines (forêt), galerie inondée (marais). **L**
 
 ## 6. Ambiance

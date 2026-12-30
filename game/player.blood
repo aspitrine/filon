@@ -350,9 +350,9 @@ fn sway(mut w: World, speed: f32, grounded: bool, calm: bool, dt: f32) {
     w.body = b
 }
 
-/// Peut-on extraire à la main le gisement visé ?
+/// Peut-on extraire à la main le gisement visé (ou un filon souterrain) ?
 pub fn can_dig(w: World) -> bool {
-    if w.cave != 0 { return false }
+    if w.cave != 0 { return near_vein(w) }
     if w.tool != 0 || w.hover != 0 || !inside(w.hx, w.hy) || node_at(w.hx, w.hy) >= NODES { return false }
     let x = w.hx.to_f32() + 0.5 - w.px
     let z = w.hy.to_f32() + 0.5 - w.pz
@@ -369,7 +369,7 @@ pub fn by_hand(w: World, id: u32) -> bool {
 pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
     let r = recipe(arg)
     let target: u32 = match what {
-        DIG => if can_dig(w) { node_at(w.hx, w.hy).to_u32() + 1 } else { 0 },
+        DIG => if w.cave != 0 { if near_vein(w) { NODES.to_u32() + 1 } else { 0 } } else if can_dig(w) { node_at(w.hx, w.hy).to_u32() + 1 } else { 0 },
         DISMANTLE => if w.tool != REMOVE { 0 } else if w.hover == 0 { floor_target(w) } else if w.blds[(w.hover - 1).to_u64()].kind != HUB { w.hover } else { 0 },
         CRAFT => if w.cave == 0 && by_hand(w, arg) { arg } else { 0 },
         SEARCH => if w.cave != 0 { near_cache(w) } else if near_wreck(w) < WRECKS { near_wreck(w).to_u32() + 1 } else { 0 },
@@ -405,7 +405,11 @@ pub fn hold(mut w: World, what: u32, arg: u32, dt: f32) -> u32 {
         return FOUND
     }
     if what == DIG {
-        w.stock[NODE[(target - 1).to_u64()].item.to_u64()] += 1
+        if w.cave != 0 {
+            w.stock[COBALT_ORE.to_u64()] += 2
+        } else {
+            w.stock[NODE[(target - 1).to_u64()].item.to_u64()] += 1
+        }
     } else {
         use_stock(mut w, r)
         w.stock[r.out.item.to_u64()] += r.out.n

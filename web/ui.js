@@ -381,6 +381,7 @@ function describe() {
   const bad = (t) => `<span class="bad">${t}</span>`, ok = (t) => `<span class="ok">${t}</span>`;
   const use = (t) => (isTouch() ? `<strong>Utiliser</strong> : ${t}` : isPad() ? `<kbd>${padGlyph("x")}</kbd> ${t}` : `<kbd>${kk("use")}</kbd> ${t}`);
   if (f[EXTRA + 48]) return use(below() ? "revenir à la surface" : "entrer · " + CAVE[f[EXTRA + 48]]);
+  if (f[EXTRA + 51] === 3) return `<strong>Gisement souterrain : ${ITEM[f[EXTRA + 58]].toLowerCase()}</strong> · ${use("maintenir pour extraire")}`;
   if (f[EXTRA + 51]) return use((f[EXTRA + 51] === 1 ? "maintenir pour extraire la géode" : "maintenir pour fouiller la foreuse") + " · " + f[EXTRA + 59] + " × " + ITEM[f[EXTRA + 58]]);
   if (below()) return "";
   if (P(18)) return isTouch() ? use("descendre") : isPad() ? `<kbd>${padGlyph("x")}</kbd> descendre · <kbd>↓</kbd> ranger le véhicule` : `<kbd>${kk("use")}</kbd> descendre · <kbd>${kk("remove")}</kbd> ranger le véhicule`;
@@ -751,10 +752,13 @@ function refreshMachine() {
   if (f[55] !== machine) { $("mach").close(); return; }
   const slot = (item, count, note) => el("div", "slot", itemIcon(item), el("b", "", String(count)), ITEM[item], el("small", "", note));
   const r = game.recipes[id] ?? {}, [text, good] = status(), haste = f[EXTRA + 41], drill = ((f[PLAYER + 12] & 1) ? 1 : 1.5) / haste;
-  set("flow", [id, ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
+  set("flow", [id, f[EXTRA], ...f.subarray(RESERVES, RESERVES + 4), f[43], text, Math.round(f[44] * 20), Math.round(f[40] * 50), Math.round(f[EXTRA + 11] / 10), f[EXTRA + 12], f[EXTRA + 8], haste].join(), () => {
     let ins = [], outs = [], watts = game.kinds[kind].watts;
     if (isMiner(kind)) outs = [slot(id, f[43], perMinute(f[EXTRA + 5], drill))];
-    else if (game.kinds[kind].burns) ins = [slot(game.kinds[kind].burns, f[RESERVES], perMinute(1, game.kinds[kind].burn))];
+    else if (game.kinds[kind].burns) {
+      const cell = f[EXTRA] === COBALT_CELL;
+      ins = [slot(cell ? COBALT_CELL : game.kinds[kind].burns, f[RESERVES], perMinute(1, cell ? (kind === GENERATOR ? 25 : 24) : game.kinds[kind].burn))];
+    }
     else if (id) { ins = r.in.map(([i, n], k) => slot(i, f[RESERVES + k], perMinute(n, r.time / haste))); outs = [slot(r.out, f[43], perMinute(r.n, r.time / haste))]; }
     const bar = el("i", "", el("b", "p"));
     $("flow").replaceChildren(el("div", "side", ...ins), el("div", "mid", el("div", good ? "ok" : "bad", text[0].toUpperCase() + text.slice(1)), bar, ...powerLines(kind, watts)), el("div", "side", ...outs));
@@ -1394,9 +1398,13 @@ function holdGesture(elapsed) {
   }
   const wreck = f[PLAYER + 22], item = f[45];
   const dismantling = (mouse.down || pad.dismantle || gp.dismantle) && f[36] === REMOVE && !panel();
-  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] || wreck < game.wrecks.length ? SEARCH : DIG) : dismantling ? DISMANTLE : 0;
+  const what = crafting ? CRAFT : digging ? (f[EXTRA + 51] === 1 || f[EXTRA + 51] === 2 || wreck < game.wrecks.length ? SEARCH : DIG) : dismantling ? DISMANTLE : 0;
   const r = game.hold(what, bench, elapsed);
-  if (r === R.GAINED && below()) { digging = false; gain(f[EXTRA + 58], f[EXTRA + 59]); sound.discover(); save(); }
+  if (r === R.GAINED && below()) {
+    gain(f[EXTRA + 58], f[EXTRA + 59]);
+    if (what === SEARCH) { digging = false; sound.discover(); save(); }
+    else sound.dig();
+  }
   else if (r === R.GAINED) { if (what === CRAFT) { const { out, n } = game.recipes[bench]; gain(out, n); sound.act(R.STARTED); } else { gain(item, 1); sound.dig(); } }
   if (r === R.REMOVED) sound.act(r);
   if (r === R.FOUND) { digging = false; sound.discover(); banner(`Épave fouillée : ${UPGRADE[wreck][1]}`, UPGRADE[wreck][0], 6000); gain(8, 40); gain(9, 25); gain(10, 60); save(); }
