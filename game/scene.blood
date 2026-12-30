@@ -436,6 +436,9 @@ pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
     let far: f32 = if w.drone == 1 { 160.0 } else { 18.0 }
     // Pour mettre un bateau à l'eau, on vise la surface et non le fond.
     let boating = w.tool == BOAT
+    // En hauteur, on vise la case au sol à travers les constructions.
+    let project = raisable(w.tool) && w.height > 0 && dir.y < 0.0
+    let gap: f32 = 0.0
     let x: i32 = -1
     let y: i32 = -1
     let id: u32 = 0
@@ -443,23 +446,33 @@ pub fn pick(mut w: World, ndc_x: f32, ndc_y: f32, aspect: f32) {
         let p = c.eye.add(dir.scale(t))
         let cx = p.x.floor().to_i32()
         let cy = p.z.floor().to_i32()
-        let here = struck(w, cx, cy, p)
-        if here != 0 || p.y <= std.f32.max(ground(w, p.x, p.z), if boating { WATER } else { -99.0 }) {
+        let here = if project { 0 } else { struck(w, cx, cy, p) }
+        let above = p.y - std.f32.max(ground(w, p.x, p.z), if boating || project { WATER } else { -99.0 })
+        if here != 0 || above <= 0.0 {
+            // Interpoler entre les deux sondes évite de viser la case suivante au ras du sol.
+            if here == 0 && raisable(w.tool) && gap > 0.0 {
+                let q = p.sub(dir.scale(0.12 * (-above) / (gap - above)))
+                cx = q.x.floor().to_i32()
+                cy = q.z.floor().to_i32()
+            }
             if inside(cx, cy) {
                 x = cx
                 y = cy
                 id = here
+                if project {
+                    let hit = at_level(w, x, y, w.height)
+                    if hit != 0 {
+                        let b = w.blds[(hit - 1).to_u64()]
+                        // Une machine peut occuper plusieurs étages mais ses ports restent au sol.
+                        let port = if w.laying == 0 { b.z2 } else { b.z }
+                        if port == w.height { id = hit }
+                    }
+                }
             }
             break
         }
+        gap = above
         t += 0.12
-    }
-    if id == 0 && w.height > 0 && dir.y < -0.01 && raisable(w.tool) {
-        // Le curseur suit l'étage choisi et non le sol en dessous.
-        let q = c.eye.add(dir.scale((DECK + w.height.to_f32() * RISE - c.eye.y) / dir.y))
-        x = q.x.floor().to_i32()
-        y = q.z.floor().to_i32()
-        if !inside(x, y) || c.eye.sub(q).length() > far + 12.0 { x = -1 }
     }
     // Passerelles et escaliers se posent à leur étage : le curseur suit ce plan, d'en haut comme d'en dessous.
     let lift: u32 = if w.tool == WALKWAY { w.height } else if w.tool == STAIRS { w.height - 1 } else { 0 }
@@ -1168,6 +1181,12 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
     let stamping = w.memo.zone.mode == ZONE_STAMP && aimed(w)
     let n = if stamping { w.memo.zone.n.to_u64() } else { w.path_n.to_u64() }
     let verdict = stamp_state(w)
+    let guide = !zoning(w) && raisable(w.tool) && w.height > 0 && aimed(w)
+    if guide {
+        flag(w, mut out, base, w.hx, w.hy, color)
+        let p = center(w.hx, w.hy)
+        emit(mut out, base, M_MARK, Inst { p: v(p.x, w.height.to_f32() * RISE + DECK + 0.06, p.z), color, extra: 2.0 })
+    }
     for i in 0..n {
         let st = if stamping { ghost_step(w, i) } else { w.path[i] }
         let color = if stamping { ghost_color(w, i, verdict) } else { color }
@@ -1211,9 +1230,16 @@ fn draw_ghost(w: World, mut out: [f32], base: Base) {
             _ => sped(st.kind, if st.from == st.dir { M_STRAIGHT } else if st.from == (st.dir + 1) % 4 { M_LEFT } else { M_RIGHT }),
         }
         emit(mut out, base, m, g)
+        if guide && is_belt(w.tool) {
+            let floor = std.f32.max(ground(w, g.p.x, g.p.z), 0.0)
+            // Décoller les flèches des pieds des poteaux et des herbes.
+            emit(mut out, base, M_ARROW, Inst { p: v(g.p.x, floor + 0.30, g.p.z), scale: 1.35, color: math.Vec3.ONE, alpha: 0.98, ..g })
+        }
         if is_miner(st.kind) { emit(mut out, base, M_DRILL, g) }
         if st.kind == WIND { emit(mut out, base, M_BLADES, g) }
-        if half(st.kind) == 0 { draw_pole(w, mut out, base, st.x, st.y, lo, g) }
+        if half(st.kind) == 0 && ((st.x + st.y) % 2 == 0 || !is_belt(st.kind)) {
+            draw_pole(w, mut out, base, st.x, st.y, lo, g)
+        }
         let h = half(st.kind)
         let lone = is_belt(st.kind) && (i % 3 == 0 || i + 1 == n)
         if has_exit(st.kind) || st.kind == SORTER || lone {
