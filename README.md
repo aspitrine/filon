@@ -48,7 +48,15 @@ Lancez `NODE_PATH=/tmp/filon-bench/node_modules node bench/run.cjs` pour obtenir
 | `web/settings.js` | Réglages : volume, souris, champ de vision, touches |
 | `web/sound.js` | Son, entièrement synthétisé : gestes, moteur, musique et ambiance de chaque biome |
 | `web/main.js` | Lien avec le module Blood, sauvegarde |
+| `web/gamepad.js` | Manettes : lecture, boutons affichés, navigation dans les menus |
+| `web/pwa.js`, `web/sw.js`, `web/manifest.webmanifest` | Installation, mode hors ligne, mises à jour |
 | `web/transport.js` | Repères sur la carte et la boussole, liste des téléporteurs, fiche des ports |
+
+## iPad et hors ligne
+
+`./build.sh` produit aussi `dist/pwa/`, la version installable. `./serve.sh` la sert sur `http://localhost:8080/` pour l'essayer. Pour l'héberger, servez le contenu de ce dossier en HTTPS, sans quoi ni l'installation ni le mode hors ligne ne marchent ; `Dockerfile` et `nginx.conf` le font derrière un proxy HTTPS. `dist/pwa/` doit être reconstruit avant l'image Docker, qui ne fait que le copier.
+
+Sur iPad, ouvrez l'adresse dans Safari, puis Partager, « Sur l'écran d'accueil ». Le jeu se lance ensuite sans réseau. Quand une nouvelle version est en ligne, le menu principal propose la mise à jour. La sauvegarde reste sur l'appareil : passez par Exporter et Importer pour changer d'appareil.
 
 ## Commandes
 
@@ -99,6 +107,23 @@ La façonneuse réunit jusqu'à quatre ingrédients (ordinateur, moteur de fusé
 La sixième commande fait partir la fusée et ouvre la suite : les paliers 7 à 10 assemblent une station en orbite, un lancement par palier. La fusée revient se poser après 40 secondes, et la station grandit dans le ciel, visible depuis le sol. Une partie d'avant, déjà arrivée au sixième palier, reprend au septième.
 
 Après le dixième palier, les commandes continuent sans fin : trois objets avancés, tirés du numéro de la commande, en quantités croissantes (jusqu'à vingt fois). Chacune vaut une amélioration, à choisir au terminal de la base : vitesse des machines, des convoyeurs ou des véhicules, rendement des foreuses, production et réserve d'énergie, propulseur. Une fois tout au maximum, les commandes restent ouvertes pour le score.
+
+### Manette
+
+Les manettes Xbox, PlayStation et Switch Pro sont reconnues ; l'aide affiche leurs propres boutons. Le jeu suit le dernier appareil utilisé : tactile, manette ou clavier. Noms Xbox ci-dessous, à lire selon la position du bouton :
+
+| Bouton | Action |
+|---|---|
+| Stick gauche, stick droit | Marcher ou déplacer le drone, regarder (en vue drone : tourner et zoomer) |
+| A, B, X, Y | Sauter (poser en vue drone), glisser ou annuler l'outil, utiliser (maintenir pour extraire), construire |
+| RT, LT | Poser ou démonter (maintenir), annuler ou pipette ; en véhicule, accélérer et freiner |
+| LB, RB | Changer d'outil, ou d'onglet dans les menus |
+| Croix ↑ → ↓ ← | Hauteur, tourner, pipette (en véhicule : le ranger), défaire |
+| LB + croix ↑ ↓ ← → | Zone, plans, copier les réglages, les coller |
+| L3, R3 | Courir, vue drone |
+| Vue, Menu | Carte, pause |
+
+Sensibilité, zone morte et inversion verticale se règlent dans les réglages.
 
 ## Grottes
 
